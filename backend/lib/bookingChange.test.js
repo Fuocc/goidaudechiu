@@ -277,7 +277,7 @@ test('Cả nhóm + đổi khách đặt → mọi khách cùng khách đặt m�
 
   const plan = planChange({ booking: groupA(), customer: mia, group: [groupB()], service: service(), scope: 'group', change: { ...slotA, customer_update: miaUpdate({ phone: '0902222222' }) } });
   assert.deepEqual(plan.customerUpdate, { id: 'c1', data: { name: 'Miss Mia', phone: '0902222222', email: '', habits: null } });
-  // ROADMAP › Contact (24/10): chỉ sửa SĐT → không gắn lại khách, hồ sơ chung đã đủ
+  // docs/booking-rules.md › Contact (24/10): chỉ sửa SĐT → không gắn lại khách, hồ sơ chung đã đủ
   assert.equal('customer_id' in byId(plan).B.set, false);
 });
 
@@ -473,7 +473,7 @@ test('hoàn tác bỏ qua trạng thái lạ và field ngoài danh sách khôi p
   assert.equal(only(plan).placementChanged, false);
 });
 
-// --- AI dồn lịch của 1 NV (#16) — ROADMAP › "Booking rules" (AI reassign) ---
+// --- AI dồn lịch của 1 NV (#16) — docs/booking-rules.md › "Booking rules" (AI reassign) ---
 const { planReassign } = require('./bookingChange');
 
 test('dồn lịch: chỉ lịch chưa bắt đầu (pending / confirmed, kể cả giữ chỗ); NV nhận nếu rảnh, không thì tự xếp theo tour, trừ NV nghỉ; giữ giờ bắt đầu', () => {

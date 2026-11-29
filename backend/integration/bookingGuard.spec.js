@@ -1,5 +1,5 @@
 /**
- * Booking guard — đặc tả bằng test (viết TRƯỚC khi sửa code). Xem ROADMAP.md › "Booking rules".
+ * Booking guard — đặc tả bằng test (viết TRƯỚC khi sửa code). Xem docs/booking-rules.md › "Booking rules".
  *
  *   | Ai đặt               | Buffer | Ca / giường | Được chồng lịch?            |
  *   | Khách online         | có     | có (luôn cần giường) | không bao giờ                          |
@@ -10,7 +10,7 @@
  * AI bị chặn vì trùng → { success: false, blocked: true, reason, confirm_token } — gửi lại kèm confirm_token mới lưu.
  *
  * Chạy: npm run test:guard   (cần backend/.env — dùng Supabase thật, chỉ ghi dữ liệu TEST-GUARD và tự dọn)
- * KHÔNG sửa test để cho qua: đổi hành vi thì đổi ROADMAP.md trước, rồi mới đổi test.
+ * KHÔNG sửa test để cho qua: đổi hành vi thì đổi docs/booking-rules.md trước, rồi mới đổi test.
  */
 const { describe, test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
@@ -303,7 +303,7 @@ describe('Nhân viên / admin trên dashboard', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Quyết định 19/10 (ROADMAP.md › Booking rules) — viết trước khi sửa code
+// Quyết định 19/10 (docs/booking-rules.md › Booking rules) — viết trước khi sửa code
 const conflictTypes = (r) => (r.data?.conflicts || []).map(c => c.type);
 const savedRow = (r) => (Array.isArray(r.data) ? r.data[0] : r.data);
 const aiCreateWithToken = ({ start, employeeId, name, token }) => h.aiTool('create_booking', {
@@ -403,7 +403,7 @@ describe('Nhân viên: cảnh báo đủ lý do, cùng 1 xác nhận', () => {
     assert.ok(ok(confirmed), JSON.stringify(confirmed.data));
   });
 
-  // ROADMAP 19/10: dời lịch mà giường cũ bận → tự lấy giường trống khác; chỉ cảnh báo khi hết giường
+  // docs/booking-rules.md (19/10): dời lịch mà giường cũ bận → tự lấy giường trống khác; chỉ cảnh báo khi hết giường
   test('dời lịch sang giờ giường cũ đang được dùng → tự đổi sang giường trống, không hỏi', T, async () => {
     const bed = h.ctx.beds[0];
     await h.insertFixture({ employeeId: h.employee(0).id, bedId: bed.id, start: '15:00', end: '16:00', name: 'On bed' });
@@ -531,7 +531,7 @@ describe('AI đổi chi nhánh', () => {
   });
 });
 
-// #10 — ROADMAP › "Group rules", ADR 0001: nhân viên dời nhóm, hỏi "Cả nhóm / Chỉ khách này"
+// #10 — docs/booking-rules.md › "Group rules", ADR 0001: nhân viên dời nhóm, hỏi "Cả nhóm / Chỉ khách này"
 describe('Nhân viên dời nhóm khách', () => {
   // A 14:00–15:00 (NV 0), B 14:30–16:00 (NV 1), cùng nhóm
   async function groupOfTwo() {
@@ -599,7 +599,7 @@ describe('Nhân viên dời nhóm khách', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Giờ nhận khách muộn nhất (Last booking time = `close` của chi nhánh) — ROADMAP.md › "Time limits"
+// Giờ nhận khách muộn nhất (Last booking time = `close` của chi nhánh) — docs/booking-rules.md › "Time limits"
 describe('Giờ nhận khách muộn nhất + nửa đêm', () => {
   const LONG = 'Ý ngủ một giấc'; // 90 phút
   const closingAt20 = (fn) => h.withHours(h.ctx.branch.id, { close: '20:00' }, fn);
@@ -686,7 +686,7 @@ describe('Giờ nhận khách muộn nhất + nửa đêm', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Check-in một khách hoặc cả nhóm + Late arrival grace (#14) — ROADMAP.md › "Group rules", "Time limits"
+// Check-in một khách hoặc cả nhóm + Late arrival grace (#14) — docs/booking-rules.md › "Group rules", "Time limits"
 describe('Check-in nhóm khách + Late arrival grace', () => {
   const nowMin = h.vnNowMinutes();
   const checkInSkip = nowMin < 10 * 60 + 30 || nowMin > 20 * 60 ? 'chỉ chạy được trong khoảng 10:30–20:00 giờ VN' : false;
@@ -781,7 +781,7 @@ describe('Check-in nhóm khách + Late arrival grace', () => {
 });
 
 // ---------------------------------------------------------------------------
-// #12 — ROADMAP › "Group rules": dịch vụ, chi nhánh, ghi chú, khách đặt áp cho cả nhóm
+// #12 — docs/booking-rules.md › "Group rules": dịch vụ, chi nhánh, ghi chú, khách đặt áp cho cả nhóm
 describe('Nhân viên đổi field áp cho cả nhóm', () => {
   // A 14:00–15:00 (NV 0), B 14:30–16:00 (NV 1), cùng nhóm
   async function groupOfTwo({ customerId = null, employeeA = h.employee(0).id } = {}) {
@@ -890,7 +890,7 @@ describe('Nhân viên đổi field áp cho cả nhóm', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Hủy = status cancelled, đổi trạng thái theo "Cả nhóm / Chỉ khách này" (#13) — ROADMAP.md › "Group rules"
+// Hủy = status cancelled, đổi trạng thái theo "Cả nhóm / Chỉ khách này" (#13) — docs/booking-rules.md › "Group rules"
 describe('Hủy lịch và đổi trạng thái theo nhóm', () => {
   // A 14:00–15:00 (NV 0), B 14:30–16:00 (NV 1), cùng nhóm
   async function groupOfTwo(status = 'confirmed') {
@@ -1040,7 +1040,7 @@ describe('Hủy lịch và đổi trạng thái theo nhóm', () => {
   });
 });
 
-// #15 — AI update_booking qua Booking change (ROADMAP › "Group rules", ADR 0001)
+// #15 — AI update_booking qua Booking change (docs/booking-rules.md › "Group rules", ADR 0001)
 describe('AI sửa lịch qua Booking change', () => {
   // A 14:00–15:00 (NV 0), B 14:30–16:00 (NV 1), cùng nhóm
   async function groupOfTwo({ date, nameA = 'AI Group A', nameB = 'AI Group B', notes } = {}) {
@@ -1209,7 +1209,7 @@ describe('AI check-in nhóm: token + hỏi khách nào', () => {
   });
 });
 
-// #16 — Hoàn tác thao tác AI qua Booking change (ROADMAP › "Booking rules": Undo; "Group rules": Undo)
+// #16 — Hoàn tác thao tác AI qua Booking change (docs/booking-rules.md › "Booking rules": Undo; "Group rules": Undo)
 describe('Hoàn tác thao tác AI', () => {
   // A 14:00–15:00 (NV 0, giường 0), B 14:30–16:00 (NV 1, giường 1), cùng nhóm
   async function groupOfTwo() {
@@ -1295,7 +1295,7 @@ describe('Hoàn tác thao tác AI', () => {
   });
 });
 
-// #16 — AI dồn lịch của 1 NV qua Booking change (ROADMAP › "Booking rules": AI reassign)
+// #16 — AI dồn lịch của 1 NV qua Booking change (docs/booking-rules.md › "Booking rules": AI reassign)
 describe('AI dồn lịch của nhân viên nghỉ', () => {
   test('dồn sang NV rảnh; lịch không ai nhận được thì giữ nguyên và được báo lại', T, async () => {
     const from = h.employee(0);
@@ -1330,7 +1330,7 @@ describe('AI dồn lịch của nhân viên nghỉ', () => {
   });
 });
 
-// 28/10 — AI gắn khách đặt (Contact) qua update_booking: tên + vài số SĐT (ROADMAP › "Group rules" › AI tools)
+// 28/10 — AI gắn khách đặt (Contact) qua update_booking: tên + vài số SĐT (docs/booking-rules.md › "Group rules" › AI tools)
 describe('AI sửa lịch: gắn khách đặt theo tên + số SĐT', () => {
   async function groupOfTwo() {
     const groupId = crypto.randomUUID();

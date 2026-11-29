@@ -15,7 +15,7 @@ const { branchDayHours } = require('../lib/branchHours');
 const { issueConfirmToken, consumeConfirmToken, rememberPending, peekPending } = require('../lib/confirmToken');
 
 /*
- * AI không bao giờ tự chồng lịch (ROADMAP.md › Booking rules). Bị chặn (NV bận / ngoài ca / hết giường / không ai
+ * AI không bao giờ tự chồng lịch (docs/booking-rules.md › Booking rules). Bị chặn (NV bận / ngoài ca / hết giường / không ai
  * rảnh) → trả blocked + confirm_token gắn với ĐÚNG thay đổi này. Người dùng đồng ý "Vẫn lưu" → AI gọi lại cùng
  * tham số kèm confirm_token → lưu như nhân viên đã xác nhận. Không có token hợp lệ thì không lưu được.
  */
@@ -699,7 +699,7 @@ async function executeTool(toolName, params, context) {
       }
 
       // Bắt đầu trước giờ mở cửa → từ chối. Bắt đầu sau giờ nhận khách muộn nhất → booking engine chặn
-      // + confirm_token như mọi vướng mắc khác (ROADMAP.md › "Time limits"); kết thúc sau `close` vẫn được.
+      // + confirm_token như mọi vướng mắc khác (docs/booking-rules.md › "Time limits"); kết thúc sau `close` vẫn được.
       if (bookingParams.booking_date && bookingParams.start_time) {
         const branch = (dbBranches || []).find(b => b.id === branch_id);
         const { open: openTime } = branchDayHours(branch?.opening_hours, bookingParams.booking_date);
@@ -797,7 +797,7 @@ async function executeTool(toolName, params, context) {
       if (ask) return ask;
       // Tên (+ số SĐT) khách đặt → gắn hồ sơ / tên riêng; nhiều hồ sơ cùng tên + số → chưa lưu, hỏi lại
       let contact;
-      // "Chỉ khách này" trong nhóm: khách đó mang tên riêng, không gắn hồ sơ khác nhóm (ROADMAP › Contact)
+      // "Chỉ khách này" trong nhóm: khách đó mang tên riêng, không gắn hồ sơ khác nhóm (docs/booking-rules.md › Contact)
       if (params.customer_name && scope === 'booking' && booking.group_booking_id) {
         contact = { temporaryName: String(params.customer_name).trim() };
       } else if (params.customer_name) {
@@ -1077,7 +1077,7 @@ async function executeTool(toolName, params, context) {
   }
 
     case 'reassign_staff_bookings': {
-    // Adapter mỏng quanh Booking change: chỉ dồn lịch chưa bắt đầu, khách đã đến / đã xong giữ NV (ROADMAP › Booking rules)
+    // Adapter mỏng quanh Booking change: chỉ dồn lịch chưa bắt đầu, khách đã đến / đã xong giữ NV (docs/booking-rules.md › Booking rules)
     if (!params.from_employee_id) return { error: 'Thiếu from_employee_id.' };
     const { moved, unassignedIds: unassigned } = await reassignEmployee(supabase, {
       source: 'ai',

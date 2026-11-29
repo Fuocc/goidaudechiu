@@ -16,31 +16,32 @@ Run locally: `npm run dev --prefix backend` (port 3000) and `npm run dev --prefi
 ## Rules that are easy to break
 
 - **Every booking placement goes through `backend/lib/bookingEngine.js`.** Creating or moving a booking (time, therapist, bed, branch) from any source (web, hold, staff, check-in, AI) uses the engine, which writes through the SQL function `booking_guard_write` (lock the day, re-check, write in one transaction). Never write those fields with a direct `supabase.from('bookings')` insert or update.
-- **Booking rules per source** (buffer, beds, overlap, confirmation) are in `ROADMAP.md` › "Booking rules". Don't guess them.
+- **Booking rules per source** (buffer, beds, overlap, confirmation) are in `docs/booking-rules.md`. Don't guess them.
 - **`backend/.env` points at the production Supabase** (not live yet, but real data). Test bookings created by hand start with `TEST · ` and are deleted afterwards.
 - **Database changes** go into a new SQL file in `backend/sql/` named `YYYY-MM-DD_<topic>.sql`. It must be transactional and include a rollback. The owner runs it in Supabase; never run it yourself.
 - **Language:** UI text and code comments are in Vietnamese; keep new ones in Vietnamese.
-- **Markdown files are git-ignored** except `CLAUDE.md`, `GLOSSARY.md`, `ROADMAP.md` and `docs/**`. `ROADMAP.md` holds the agreed booking rules and the ticket order (which tickets can run in parallel).
+- **Markdown files are git-ignored** except `CLAUDE.md`, `GLOSSARY.md` and `docs/**`.
+- **Planned work lives in GitHub Issues** (see "Agent skills"). There is no roadmap file.
 
 ## Change process (required for every change)
 
 **Research → Agree tests → Plan → Approval → Execute → Re-test**
 
-1. **Research**: read the code involved and the rules in `ROADMAP.md`. Ask the owner specific questions until the intended behaviour is 100% clear (e.g. "when the AI changes a booking's branch, what should happen?"). If a rule is new or changed, update `ROADMAP.md` first.
+1. **Research**: read the code involved and the GitHub issue and the rules in `docs/booking-rules.md`. Ask the owner specific questions until the intended behaviour is 100% clear (e.g. "when the AI changes a booking's branch, what should happen?"). If a rule is new or changed, update `docs/booking-rules.md` first.
 2. **Agree tests**: list the seams (public interfaces to test at) and the behaviours each test will check, with what each one catches. For a one-off fix, write the single failing test and show it fails for the right reason: the behaviour is missing, not a typo or a missing file.
 3. **Plan**: name the files to change, how each one changes, and which tests cover it. List the decisions the owner still has to make, each with a recommendation. Say how the change will be checked in the real app.
 4. **Approval**: stop and wait for the owner's explicit approval of the seams, test list and plan. No code before approval, even for small fixes (their plan can be short).
 5. **Execute**: build one slice at a time: a failing test, shown failing for the right reason, then the code that passes it. If something new comes up that changes the plan, stop and ask.
-6. **Re-test**: run every related test suite and the dashboard build, and check the change in the real app. Report results honestly, including anything skipped. Tick the item in `ROADMAP.md` and close the GitHub issue (or put `Closes #n` in the PR).
+6. **Re-test**: run every related test suite and the dashboard build, and check the change in the real app. Report results honestly, including anything skipped. Close the GitHub issue (or put `Closes #n` in the PR).
 
-**Never edit a test to make code pass.** If a rule changes, update `ROADMAP.md` first, then the test.
+**Never edit a test to make code pass.** If a rule changes, update `docs/booking-rules.md` first, then the test.
 
 ## Tests
 
 | What | Command | Notes |
 |---|---|---|
 | Backend unit | `cd backend && npm test` | `lib/*.test.js`: engine, tokens, holds, check-in |
-| Booking guard (integration) | `cd backend && npm run test:guard` | `integration/bookingGuard.spec.js`, against the Supabase in `backend/.env`. Check-in tests only run between 10:30 and 20:00 Vietnam time. |
+| Booking guard (integration) | `cd backend && npm run test:guard` | `integration/bookingGuard.spec.js`, against the Supabase in `backend/.env`. Check-in tests only run between 10:30 and 20:00 Vietnam time. Never run it in two sessions at once: each run wipes all `TEST-GUARD · ` data in the shared Supabase. |
 | Dashboard unit | `cd dashboard && npm test` | Pure logic only (`src/**/*.test.js`, no JSX) |
 | Dashboard build | `cd dashboard && npm run build` | Must pass before any dashboard change is done |
 

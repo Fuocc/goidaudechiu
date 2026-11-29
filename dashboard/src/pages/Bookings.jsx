@@ -1244,7 +1244,7 @@ function Bookings() {
       if (isAvail || seq !== ref.seq || !cur) return;
       const sameInput = ['employee_id', 'booking_date', 'start_time', 'end_time'].every(k => cur[k] === next[k]);
       if (!sameInput) return;
-      // Giữ đúng NV đã chọn (ROADMAP P0) — chỉ báo trước; bấm Lưu thì backend hỏi "Vẫn lưu?"
+      // Giữ đúng NV đã chọn (docs/booking-rules.md) — chỉ báo trước; bấm Lưu thì backend hỏi "Vẫn lưu?"
       toast.warn(`${message} Khi lưu sẽ hỏi xác nhận.`, { position: 'bottom-right' });
     }, 400);
   };

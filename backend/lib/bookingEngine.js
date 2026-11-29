@@ -1,6 +1,6 @@
 /**
  * Booking engine dùng chung cho MỌI đường ghi lịch: khách online, giữ chỗ, nhân viên (tạo / sửa / kéo thả /
- * check-in) và trợ lý AI. Quy tắc theo nguồn — xem ROADMAP.md › "Booking rules":
+ * check-in) và trợ lý AI. Quy tắc theo nguồn — xem docs/booking-rules.md › "Booking rules":
  *
  *   | Nguồn  | Buffer        | Ca / giường        | Chồng lịch                                         |
  *   | web    | setting       | bắt buộc           | không bao giờ                                      |

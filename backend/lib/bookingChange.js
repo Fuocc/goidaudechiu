@@ -24,7 +24,7 @@ function planChange({ booking, service, change, scope, group = [], customer = nu
   const startChanged = toMinutes(start_time) !== toMinutes(booking.start_time);
   const timingChanged = booking_date !== booking.booking_date || startChanged;
 
-  // Field áp cho cả nhóm (ROADMAP › "Group rules"); NV và giờ kết thúc luôn chỉ cho khách này
+  // Field áp cho cả nhóm (docs/booking-rules.md › "Group rules"); NV và giờ kết thúc luôn chỉ cho khách này
   // Dashboard luôn gửi lại mọi field: "" và null cùng nghĩa là trống → không tính là đổi
   const changed = (key) => change[key] !== undefined && (change[key] || null) !== (booking[key] || null);
   const serviceChanged = changed('service_id');
@@ -213,7 +213,7 @@ function planRestore(rows) {
 }
 
 /**
- * Bước lên kế hoạch dồn lịch của 1 NV (thuần) — ROADMAP › "Booking rules" (AI reassign).
+ * Bước lên kế hoạch dồn lịch của 1 NV (thuần) — docs/booking-rules.md › "Booking rules" (AI reassign).
  * Chỉ lịch chưa bắt đầu (pending / confirmed, kể cả giữ chỗ); khách đã đến / đã xong giữ NV (lịch sử, đang làm).
  * Mỗi lịch: NV nhận nếu rảnh + trong ca, không thì người rảnh đầu tiên theo tour (trừ NV nghỉ); giữ giờ bắt đầu.
  * @returns item booking engine cho từng lịch (mỗi lịch xếp riêng: không ai nhận lịch này vẫn dồn được lịch khác)
@@ -516,7 +516,7 @@ async function changeStatus(supabase, { source, bookingId, scope, status, confir
 }
 
 /**
- * Hoàn tác thao tác AI: đưa các lịch về đúng snapshot, không hỏi "Vẫn lưu?" (ROADMAP › "Booking rules": Undo).
+ * Hoàn tác thao tác AI: đưa các lịch về đúng snapshot, không hỏi "Vẫn lưu?" (docs/booking-rules.md › "Booking rules": Undo).
  * Mọi dòng ghi qua booking engine (khóa theo ngày, 1 lệnh cho mỗi chi nhánh + ngày đích): NV cũ giữ đúng người
  * dù đã có lịch khác; giường cũ đã có người → lấy giường trống khác, không chồng giường.
  * Người gọi đã lọc lịch bị sửa sau thao tác của AI (dấu vân tay — lib/undoToken.js).

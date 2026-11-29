@@ -1,5 +1,5 @@
 /**
- * Token xác nhận một lần cho AI (ROADMAP.md › Booking rules).
+ * Token xác nhận một lần cho AI (docs/booking-rules.md › Booking rules).
  *
  * AI bị chặn vì chồng lịch / ngoài ca / hết giường → server cấp confirm_token gắn với ĐÚNG thay đổi đó
  * (tên tool + tham số + danh sách vướng mắc) và đúng người dùng, hạn 5 phút. AI hỏi "Vẫn lưu?", người dùng
