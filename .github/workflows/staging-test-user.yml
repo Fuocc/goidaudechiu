@@ -1,4 +1,4 @@
-# Tạo (hoặc cập nhật) tài khoản nhân viên thử "claude-test" trên Clerk, để trình duyệt
+# Tạo (hoặc cập nhật) tài khoản nhân viên thử "cltest" trên Clerk, để trình duyệt
 # cloud đăng nhập vào bản staging. Dùng Clerk Backend API, không cần mở trang Clerk.
 # Secret: CLERK_SECRET_KEY và STAGING_TEST_PASSWORD (chủ dự án tự đặt).
 # Không in mật khẩu hay khóa ra log. Thiếu secret thì bỏ qua.
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Tạo hoặc cập nhật tài khoản claude-test
+      - name: Tạo hoặc cập nhật tài khoản cltest
         env:
           CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
           PASSWORD: ${{ secrets.STAGING_TEST_PASSWORD }}
@@ -26,7 +26,7 @@ jobs:
           node <<'JS'
           const key = process.env.CLERK_SECRET_KEY, password = process.env.PASSWORD;
           if (!key || !password) { console.log('Chưa có secret CLERK_SECRET_KEY hoặc STAGING_TEST_PASSWORD, bỏ qua.'); process.exit(0); }
-          const USERNAME = 'claude-test', ROLE = 'staff';
+          const USERNAME = 'cltest', ROLE = 'staff';
           const api = async (method, path, body) => {
             const res = await fetch('https://api.clerk.com/v1' + path, {
               method, headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
