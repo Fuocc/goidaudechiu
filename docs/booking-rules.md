@@ -59,3 +59,14 @@ Words as in `GLOSSARY.md`: **Booking** = one guest, **Group** = Bookings of gues
 - Start after Last booking time (or check-in later than the grace): online refused; staff "Vẫn lưu?" reason; AI blocked + confirm token.
 - **Closing time** (future setting): fixed time → a treatment ending after it is refused online and gets a "Vẫn lưu?" reason for staff / AI; "after last service" (YOi, and every branch until the setting exists) → no check.
 - A treatment never crosses midnight (hard refusal). Therapist shifts must still cover the whole treatment.
+
+## Several Services in one Booking (spec #36, ADR 0002, agreed 29/11)
+
+- A Booking holds an ordered list of **one or more** Services, done back to back by the same therapist on the same bed. Its length is the sum of the Services' lengths; its price is the sum of their prices.
+- Each Service's price and length are **fixed when it was picked**. Reordering, or adding / removing another Service, keeps the price and length of the Services already on the Booking; a newly added Service takes the menu's current price and length.
+- `bookings.service_id` always equals the first Service, so the website and older code keep working.
+- An empty list is refused ("Lịch phải có ít nhất 1 dịch vụ"). Picking any real Service drops the "Giữ chỗ" placeholder; a list of only "Giữ chỗ" stays as it is.
+- Staff edit sends `service_ids` (ordered); `service_id` alone still means a list of one. It works after check-in too.
+- A changed list re-places the Booking from its own start through the booking engine: a longer Booking that now clashes gets the usual conflict and "Vẫn lưu".
+- Moves, drags, branch changes and check-in keep the whole list and its summed length. Undo restores the list that was there before.
+- Groups: the Service list is group-wide (scope question). Until #39 lands, "Cả nhóm" with more than one Service is refused and staff are asked to use "Chỉ khách này"; a single Service for the whole Group works as before.
