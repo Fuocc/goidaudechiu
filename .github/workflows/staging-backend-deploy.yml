@@ -1,0 +1,26 @@
+# Báo Render build lại backend staging mỗi khi có push lên dev.
+# Link deploy hook của Render được lưu trong secret RENDER_STAGING_DEPLOY_HOOK.
+name: Deploy backend staging
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/staging-backend-deploy.yml'
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Gọi deploy hook của Render
+        env:
+          HOOK: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "Chưa có secret RENDER_STAGING_DEPLOY_HOOK, bỏ qua."
+            exit 0
+          fi
+          curl -fsS -X POST "$HOOK" > /dev/null
+          echo "Đã báo Render build lại backend staging."
