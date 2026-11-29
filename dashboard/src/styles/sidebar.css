@@ -121,8 +121,8 @@
   width: 20px;
   height: 20px;
   flex-shrink: 0;
-  stroke: #44403C;
-  transition: stroke 0.2s ease-out;
+  color: #44403C;
+  transition: color 0.2s ease-out;
 }
 
 .sidebar-link:hover {
@@ -135,7 +135,7 @@
 }
 
 .sidebar-link.active svg {
-  stroke: #25836B;
+  color: #25836B;
 }
 
 .sidebar-link .sidebar-label {
@@ -292,7 +292,7 @@
 }
 
 .logout-popover-btn svg {
-  stroke: currentColor;
+  color: currentColor;
   width: 20px;
   height: 20px;
 }
@@ -412,8 +412,8 @@
 .mobile-nav-item svg {
   width: 22px;
   height: 22px;
-  stroke: #A8A29E;
-  transition: stroke 0.2s, transform 0.2s;
+  color: #A8A29E;
+  transition: color 0.2s, transform 0.2s;
 }
 
 .mobile-nav-item.active {
@@ -421,7 +421,7 @@
 }
 
 .mobile-nav-item.active svg {
-  stroke: #25836B;
+  color: #25836B;
   transform: scale(1.05);
 }
 

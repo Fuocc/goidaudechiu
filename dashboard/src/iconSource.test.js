@@ -10,12 +10,6 @@ const SRC = path.dirname(fileURLToPath(import.meta.url));
 
 // File chưa chuyển sang Phosphor. Mỗi ticket (#45 đến #48) xoá các file của mình khỏi đây; #49 làm danh sách rỗng.
 const CHUA_CHUYEN = [
-  // #45 khung app: sidebar, thanh điều hướng mobile, chọn chi nhánh, sáng/tối, tài khoản
-  'components/sidebar/SidebarIcons.jsx',
-  'components/sidebar/MobileBottomNav.jsx',
-  'components/BranchDropdown.jsx',
-  'components/ui/color-mode.jsx',
-  'pages/UserSettings.jsx',
   // #46 các trang quản lý
   'pages/Services.jsx',
   'pages/Customers.jsx',

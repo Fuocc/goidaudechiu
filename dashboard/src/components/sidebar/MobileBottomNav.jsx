@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router-dom';
+import { List } from '@phosphor-icons/react';
 import { CalendarIcon, BellIcon, SmileIcon, UsersIcon } from './SidebarIcons';
 
 // Thanh điều hướng dưới cùng trên mobile: Lịch hẹn, Thông báo, Nhân viên/Khách, Menu
@@ -64,11 +65,7 @@ export default function MobileBottomNav({
             className={`mobile-nav-item${mobileOpen ? ' active' : ''}`}
             onClick={toggleMobile}
           >
-            <svg className="sidebar-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="3" y1="6" x2="21" y2="6"></line>
-              <line x1="3" y1="12" x2="21" y2="12"></line>
-              <line x1="3" y1="18" x2="21" y2="18"></line>
-            </svg>
+            <List className="sidebar-icon" size={22} />
             <span>Menu</span>
           </button>
         </div>
