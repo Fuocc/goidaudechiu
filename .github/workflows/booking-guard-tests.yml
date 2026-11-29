@@ -1,0 +1,50 @@
+# Chạy bộ test booking guard (integration/bookingGuard.spec.js) trên GitHub,
+# để kiểm tra từ cloud mà không cần máy cá nhân.
+# Dùng Supabase thật qua secret SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY;
+# test chỉ ghi dữ liệu "TEST-GUARD · " và tự dọn.
+# Chỉ chạy tay (workflow_dispatch), và không bao giờ chạy hai lần cùng lúc,
+# vì mỗi lần chạy xóa toàn bộ dữ liệu TEST-GUARD trong Supabase dùng chung.
+name: Booking guard tests
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: booking-guard-tests
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - run: npm ci
+
+      - name: Chạy test guard
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "Thiếu secret SUPABASE_URL hoặc SUPABASE_SERVICE_ROLE_KEY."
+            exit 1
+          fi
+          # Khóa VAPID và khóa ký hoàn tác tạo mới cho mỗi lần chạy:
+          # route cần chúng khi nạp, và khóa giả bảo đảm test không gửi thông báo thật.
+          KEYS=$(node -e "const k=require('web-push').generateVAPIDKeys();console.log(k.publicKey+' '+k.privateKey)")
+          export VAPID_PUBLIC_KEY=${KEYS% *}
+          export VAPID_PRIVATE_KEY=${KEYS#* }
+          export VAPID_SUBJECT=mailto:test-guard@example.com
+          export UNDO_SIGNING_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
+          npm run test:guard
