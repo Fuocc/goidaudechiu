@@ -2,12 +2,17 @@
 # để kiểm tra từ cloud mà không cần máy cá nhân.
 # Dùng Supabase thật qua secret SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY;
 # test chỉ ghi dữ liệu "TEST-GUARD · " và tự dọn.
-# Chỉ chạy tay (workflow_dispatch), và không bao giờ chạy hai lần cùng lúc,
+# Chạy tay (workflow_dispatch), hoặc khi chính file này thay đổi trên dev
+# (để GitHub nhận workflow). Không bao giờ chạy hai lần cùng lúc,
 # vì mỗi lần chạy xóa toàn bộ dữ liệu TEST-GUARD trong Supabase dùng chung.
 name: Booking guard tests
 
 on:
   workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - '.github/workflows/booking-guard-tests.yml'
 
 concurrency:
   group: booking-guard-tests
