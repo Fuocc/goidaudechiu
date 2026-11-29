@@ -4,10 +4,10 @@ A cloud copy of the `dev` branch for testing and visual checks. Nothing in it de
 
 | What | Where | Updates |
 |---|---|---|
-| Dashboard | https://goidaudechiu-staging.netlify.app (Netlify site `goidaudechiu-staging`, team "Y Oi Spa") | Republishes on every push to `dev` that changes `dashboard/` |
+| Dashboard | https://goidaudechiu-staging.netlify.app (Netlify site `goidaudechiu-staging`, team "Y Oi Spa") | Only when someone runs "Deploy dashboard staging" (`.github/workflows/staging-dashboard-deploy.yml`) on `dev`. The site's production branch is `staging-deploy`; the workflow force-pushes `dev` onto it and Netlify builds once. Deploy previews are off. |
 | Backend | https://goidaudechiu-staging-api.onrender.com (Render web service `goidaudechiu-staging-api`, free plan, Singapore) | `.github/workflows/staging-backend-deploy.yml` calls the Render deploy hook on every push to `dev` that changes `backend/` |
 
-**Deploy limit:** the Netlify plan allows about 19 deploys a month (likely shared by every Netlify site in the team), and the owner wants a deploy only when it's a must. Every push to `dev` that changes `dashboard/` spends one. Batch dashboard changes into one push, and don't push `dashboard/` only to look at a small change. Changing Netlify settings needs the owner's yes.
+**Deploy limit:** the Netlify plan allows about 19 deploys a month (likely shared by every Netlify site in the team), and the owner wants a deploy only when it's a must. Pushing to `dev` no longer deploys anything. Run "Deploy dashboard staging" from the Actions tab on `dev` only when a batch of dashboard changes needs a look; each run spends one deploy. `staging-deploy` is a mirror the workflow overwrites: never commit to it. Changing Netlify settings needs the owner's yes.
 
 The free Render plan sleeps when idle, so the first request after a while can take up to a minute. Health check: `/api/health` returns `{"status":"ok"}`.
 
