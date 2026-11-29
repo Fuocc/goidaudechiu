@@ -193,12 +193,16 @@
   transition: all 0.25s ease-out;
 }
 
-.cal-view-btn.active path {
-  stroke: #292524;
+.cal-view-btn svg {
+  color: #D6D3D1;
 }
 
-.cal-view-btn:hover path {
-  stroke: #292524;
+.cal-view-btn.active svg {
+  color: #292524;
+}
+
+.cal-view-btn:hover svg {
+  color: #292524;
 }
 
 .cal-toolbar-right .btn-create {
