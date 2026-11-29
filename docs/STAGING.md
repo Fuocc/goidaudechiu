@@ -7,6 +7,8 @@ A cloud copy of the `dev` branch for testing and visual checks. Nothing in it de
 | Dashboard | https://goidaudechiu-staging.netlify.app (Netlify site `goidaudechiu-staging`, team "Y Oi Spa") | Republishes on every push to `dev` that changes `dashboard/` |
 | Backend | https://goidaudechiu-staging-api.onrender.com (Render web service `goidaudechiu-staging-api`, free plan, Singapore) | `.github/workflows/staging-backend-deploy.yml` calls the Render deploy hook on every push to `dev` that changes `backend/` |
 
+**Deploy limit:** the Netlify plan allows about 19 deploys a month (likely shared by every Netlify site in the team), and the owner wants a deploy only when it's a must. Every push to `dev` that changes `dashboard/` spends one. Batch dashboard changes into one push, and don't push `dashboard/` only to look at a small change. Changing Netlify settings needs the owner's yes.
+
 The free Render plan sleeps when idle, so the first request after a while can take up to a minute. Health check: `/api/health` returns `{"status":"ok"}`.
 
 ## Data: staging uses live
