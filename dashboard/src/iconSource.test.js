@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const SRC = path.dirname(fileURLToPath(import.meta.url));
 
-// File chưa chuyển sang Phosphor. Mỗi ticket (#45 đến #48) xoá các file của mình khỏi đây; #49 làm danh sách rỗng.
+// File chưa chuyển sang Phosphor. Đã chuyển hết (#45 đến #48), giữ danh sách rỗng.
 const CHUA_CHUYEN = [
 ];
 
@@ -52,4 +52,20 @@ test('danh sách chưa chuyển chỉ giữ file còn icon cũ (xoá file đã c
   const theoTen = new Map(files);
   const thua = CHUA_CHUYEN.filter((rel) => !theoTen.has(rel) || viPham(rel, theoTen.get(rel)).length === 0);
   assert.deepEqual(thua, [], 'Xoá khỏi CHUA_CHUYEN:\n' + thua.join('\n'));
+});
+
+// #49: chỉ còn 1 bộ icon trong gói, và không giữ file ảnh icon không dùng tới.
+test('package.json không còn react-icons', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(SRC, '..', 'package.json'), 'utf8'));
+  const goi = { ...pkg.dependencies, ...pkg.devDependencies };
+  assert.equal(goi['react-icons'], undefined, 'Gỡ react-icons: npm uninstall react-icons');
+});
+
+test('mọi file trong assets đều được dùng', () => {
+  const ASSETS = path.join(SRC, 'assets');
+  const css = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? css(path.join(dir, e.name)) : e.name.endsWith('.css') ? [path.join(dir, e.name)] : []);
+  const nguon = [...danhSachFile(SRC), ...css(SRC)].map((p) => fs.readFileSync(p, 'utf8')).join('\n');
+  const thua = fs.readdirSync(ASSETS).filter((f) => !nguon.includes(`assets/${f}`));
+  assert.deepEqual(thua, [], 'Xoá file không dùng trong src/assets:\n' + thua.join('\n'));
 });
