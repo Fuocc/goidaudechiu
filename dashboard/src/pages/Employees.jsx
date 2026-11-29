@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { FiPlus, FiEdit2, FiTrash2 } from 'react-icons/fi';
+import { Plus, PencilSimple, Trash, X } from '@phosphor-icons/react';
 import { getEmployees, createEmployee, updateEmployee, deleteEmployee, getBranches } from '../api';
 import { toast } from 'react-toastify';
 import { TableSkeleton, MobileCardSkeleton } from '../components/ui/Skeleton';
@@ -63,10 +63,10 @@ function EmployeeTable({ title, employees, loading, isMobile, openEdit, handleDe
                     </td>
                     <td>
                       <div className="actions-cell">
-                        <button className="btn-icon" aria-label="Sửa" onClick={() => openEdit(emp)}><FiEdit2 size={14} /></button>
+                        <button className="btn-icon" aria-label="Sửa" onClick={() => openEdit(emp)}><PencilSimple size={14} /></button>
                         <button className="btn-icon btn-danger" aria-label="Xóa" onClick={() => handleDelete(emp.id)}
                           disabled={isBusy(`delete:${emp.id}`)} aria-busy={isBusy(`delete:${emp.id}`)}>
-                          <BusyLabel busy={isBusy(`delete:${emp.id}`)}><FiTrash2 size={14} /></BusyLabel>
+                          <BusyLabel busy={isBusy(`delete:${emp.id}`)}><Trash size={14} /></BusyLabel>
                         </button>
                       </div>
                     </td>
@@ -96,10 +96,10 @@ function EmployeeTable({ title, employees, loading, isMobile, openEdit, handleDe
                   {emp.is_active ? 'Hoạt động' : 'Nghỉ'}
                 </span>
                 <div className="mobile-card-actions" onClick={e => e.stopPropagation()}>
-                  <button className="btn-icon" aria-label="Sửa" onClick={() => openEdit(emp)}><FiEdit2 size={14} /></button>
+                  <button className="btn-icon" aria-label="Sửa" onClick={() => openEdit(emp)}><PencilSimple size={14} /></button>
                   <button className="btn-icon btn-danger" aria-label="Xóa" onClick={() => handleDelete(emp.id)}
                     disabled={isBusy(`delete:${emp.id}`)} aria-busy={isBusy(`delete:${emp.id}`)}>
-                    <BusyLabel busy={isBusy(`delete:${emp.id}`)}><FiTrash2 size={14} /></BusyLabel>
+                    <BusyLabel busy={isBusy(`delete:${emp.id}`)}><Trash size={14} /></BusyLabel>
                   </button>
                 </div>
               </div>
@@ -217,7 +217,7 @@ function Employees() {
           <p className="page-subtitle">Quản lý danh sách nhân viên</p>
         </div>
         <button className="btn btn-primary" onClick={openCreate}>
-          <FiPlus /> Thêm nhân viên
+          <Plus /> Thêm nhân viên
         </button>
       </div>
 
@@ -258,10 +258,7 @@ function Employees() {
             <div className="modal-header">
               <h3>{editing ? 'Sửa nhân viên' : 'Thêm nhân viên'}</h3>
               <button className="modal-close" aria-label="Đóng" onClick={() => setModalOpen(false)}>
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M19 5L5 19" stroke="black" stroke-miterlimit="10"></path>
-                  <path d="M5 5L19 19" stroke="black" stroke-miterlimit="10"></path>
-                </svg>
+                <X size={24} />
               </button>
             </div>
             <form onSubmit={handleSubmit}>

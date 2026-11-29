@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { toast } from 'react-toastify';
-import { FiCopy, FiCheck, FiExternalLink } from 'react-icons/fi';
+import { Copy, Check, ArrowSquareOut, ShareNetwork, ChatCircleText, FacebookLogo, MessengerLogo, TiktokLogo, MapPin, Link } from '@phosphor-icons/react';
 import '../styles/sharelink.css';
 
 const shareLinks = [
@@ -64,57 +64,19 @@ const shareLinks = [
   }
 ];
 
+// Icon theo loại link (Phosphor, #43). Phosphor không có logo Zalo nên dùng bong bóng chat.
+const LINK_ICONS = {
+  booking: ShareNetwork,
+  zalo: ChatCircleText,
+  facebook: FacebookLogo,
+  messenger: MessengerLogo,
+  tiktok: TiktokLogo,
+  maps: MapPin,
+};
+
 const getLinkIcon = (type) => {
-  switch (type) {
-    case 'booking':
-      return (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="18" cy="5" r="3"></circle>
-          <circle cx="6" cy="12" r="3"></circle>
-          <circle cx="18" cy="19" r="3"></circle>
-          <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
-          <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
-        </svg>
-      );
-    case 'zalo':
-      return (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
-        </svg>
-      );
-    case 'facebook':
-      return (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path>
-        </svg>
-      );
-    case 'messenger':
-      return (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-        </svg>
-      );
-    case 'tiktok':
-      return (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5"></path>
-        </svg>
-      );
-    case 'maps':
-      return (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-          <circle cx="12" cy="10" r="3"></circle>
-        </svg>
-      );
-    default:
-      return (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
-          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
-        </svg>
-      );
-  }
+  const Icon = LINK_ICONS[type] || Link;
+  return <Icon size={20} />;
 };
 
 function ShareLink() {
@@ -158,7 +120,7 @@ function ShareLink() {
                 onMouseOver={(e) => e.currentTarget.style.color = item.theme.color}
                 onMouseOut={(e) => e.currentTarget.style.color = '#878580'}
               >
-                Mở link <FiExternalLink size={13} />
+                Mở link <ArrowSquareOut size={13} />
               </a>
             </div>
 
@@ -181,7 +143,7 @@ function ShareLink() {
                     backgroundColor: copiedKey === item.key ? '#25836B' : item.theme.color
                   }}
                 >
-                  {copiedKey === item.key ? <FiCheck size={16} /> : <FiCopy size={16} />}
+                  {copiedKey === item.key ? <Check size={16} /> : <Copy size={16} />}
                   {copiedKey === item.key ? 'Đã chép' : 'Sao chép'}
                 </button>
               </div>

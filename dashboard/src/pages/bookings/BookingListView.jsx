@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isHoldBooking, isSpamWarningBooking, bookingStatusLabel } from '../../utils/booking';
-import { FiCalendar, FiAlertTriangle, FiUsers, FiUserCheck, FiTrash2, FiMessageCircle } from 'react-icons/fi';
+import { CalendarBlank, Warning, Users, UserCheck, Trash, ChatCircle } from '@phosphor-icons/react';
 import { formatPrice, formatTime, setGroupHighlight } from './helpers';
 
 // Trạng thái chung của thẻ nhóm: các khách khác trạng thái nhau → 'mixed'
@@ -92,13 +92,13 @@ function CardContextMenu({ item, rect, onClose, onCheckIn, onCancel, onAskAI }) 
         </div>
         <div className="card-context-menu" role="menu" aria-label="Thao tác lịch hẹn">
           <button type="button" role="menuitem" className="card-context-item" onClick={pick(onCheckIn)}>
-            <span>Khách đến</span><FiUserCheck size={16} />
+            <span>Khách đến</span><UserCheck size={16} />
           </button>
           <button type="button" role="menuitem" className="card-context-item" onClick={pick(onAskAI)}>
-            <span>Chat AI</span><FiMessageCircle size={16} />
+            <span>Chat AI</span><ChatCircle size={16} />
           </button>
           <button type="button" role="menuitem" className="card-context-item danger" onClick={pick(onCancel)}>
-            <span>{isGroup ? `Huỷ lịch cả nhóm (${item.guestCount})` : 'Huỷ lịch'}</span><FiTrash2 size={18} />
+            <span>{isGroup ? `Huỷ lịch cả nhóm (${item.guestCount})` : 'Huỷ lịch'}</span><Trash size={18} />
           </button>
         </div>
       </div>
@@ -192,7 +192,7 @@ export default function BookingListView({
                     <tr>
                       <td colSpan="9">
                         <div className="empty-state" role="alert">
-                          <FiAlertTriangle size={32} />
+                          <Warning size={32} />
                           <h4>Không tải được lịch hẹn</h4>
                           <p>{loadError}</p>
                           <button type="button" className="btn btn-sm btn-primary" onClick={handleRetryLoad}>Thử lại</button>
@@ -203,7 +203,7 @@ export default function BookingListView({
                     <tr>
                       <td colSpan="9">
                         <div className="empty-state">
-                          <FiCalendar size={32} />
+                          <CalendarBlank size={32} />
                           <h4>Không có lịch hẹn</h4>
                           <p>Chưa có lịch hẹn nào trong ngày này</p>
                         </div>
@@ -227,7 +227,7 @@ export default function BookingListView({
                               {b.temporary_name || b.customers?.name || '-'}
                               {groupInfo && (
                                 <span className="group-chip" title={`Khách ${groupInfo.index} trong nhóm ${groupInfo.size} khách`}>
-                                  <FiUsers size={11} /> Nhóm {groupInfo.size}
+                                  <Users size={11} /> Nhóm {groupInfo.size}
                                 </span>
                               )}
                             </div>
@@ -275,14 +275,14 @@ export default function BookingListView({
                 ))
               ) : loadError ? (
                 <div className="empty-state" role="alert">
-                  <FiAlertTriangle size={32} />
+                  <Warning size={32} />
                   <h4>Không tải được lịch hẹn</h4>
                   <p>{loadError}</p>
                   <button type="button" className="btn btn-sm btn-primary" onClick={handleRetryLoad}>Thử lại</button>
                 </div>
               ) : bookings.length === 0 ? (
                 <div className="empty-state">
-                  <FiCalendar size={32} />
+                  <CalendarBlank size={32} />
                   <h4>Không có lịch hẹn</h4>
                   <p>Chưa có lịch hẹn nào trong ngày này</p>
                 </div>

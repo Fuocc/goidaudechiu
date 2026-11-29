@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useUser } from '@clerk/clerk-react';
-import { FiPlus, FiEdit2, FiTrash2 } from 'react-icons/fi';
-import { HiOutlineChevronLeft, HiOutlineChevronRight } from "react-icons/hi";
+import { Plus, PencilSimple, Trash, CaretLeft, CaretRight, MagnifyingGlass, X, Note } from '@phosphor-icons/react';
 import { getCustomersPage, createCustomer, updateCustomer, deleteCustomer } from '../api';
 import { toast } from 'react-toastify';
 import { TableSkeleton, MobileCardSkeleton } from '../components/ui/Skeleton';
@@ -13,7 +12,6 @@ import { useModalA11y } from '../hooks/useModalA11y';
 import { useBusy } from '../hooks/useBusy';
 import BusyLabel from '../components/BusyLabel';
 
-import noteIcon from '../assets/note-icon.svg';
 
 function Customers() {
   const confirmDialog = useConfirm();
@@ -167,17 +165,14 @@ function Customers() {
           <p className="page-subtitle">Quản lý danh sách khách hàng</p>
         </div>
         <button className="btn btn-primary" onClick={openCreate}>
-          <FiPlus /> Thêm khách hàng
+          <Plus /> Thêm khách hàng
         </button>
       </div>
 
       <div className="card">
         <div className="card-header">
           <div className="search-bar" style={{ margin: 0, flex: 1, maxWidth: isMobile ? '100%' : 280 }}>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M11 17.5C14.5899 17.5 17.5 14.5899 17.5 11C17.5 7.41015 14.5899 4.5 11 4.5C7.41015 4.5 4.5 7.41015 4.5 11C4.5 14.5899 7.41015 17.5 11 17.5Z" stroke="#afafaf"></path>
-              <path d="M20.4 20.5L15.5 15.7" stroke="#afafaf"></path>
-            </svg>
+            <MagnifyingGlass size={24} color="#afafaf" />
             <input
               type="text"
               className="search-input"
@@ -239,12 +234,12 @@ function Customers() {
                       <td>
                         <div className="actions-cell">
                           <button className="btn-icon" aria-label="Sửa" onClick={() => openEdit(c)} title="Sửa">
-                            <FiEdit2 size={14} />
+                            <PencilSimple size={14} />
                           </button>
                           {canDelete && (
                             <button className="btn-icon btn-danger" aria-label="Xóa" onClick={() => handleDelete(c.id)} title="Xóa"
                               disabled={isBusy(`delete:${c.id}`)} aria-busy={isBusy(`delete:${c.id}`)}>
-                              <BusyLabel busy={isBusy(`delete:${c.id}`)}><FiTrash2 size={14} /></BusyLabel>
+                              <BusyLabel busy={isBusy(`delete:${c.id}`)}><Trash size={14} /></BusyLabel>
                             </button>
                           )}
                         </div>
@@ -268,11 +263,11 @@ function Customers() {
                   <div className="mobile-card-row">
                     <span className="mobile-card-primary">{c.name}</span>
                     <div className="mobile-card-actions" onClick={e => e.stopPropagation()}>
-                      <button className="btn-icon" aria-label="Sửa" onClick={() => openEdit(c)}><FiEdit2 size={14} /></button>
+                      <button className="btn-icon" aria-label="Sửa" onClick={() => openEdit(c)}><PencilSimple size={14} /></button>
                       {canDelete && (
                         <button className="btn-icon btn-danger" aria-label="Xóa" onClick={() => handleDelete(c.id)}
                           disabled={isBusy(`delete:${c.id}`)} aria-busy={isBusy(`delete:${c.id}`)}>
-                          <BusyLabel busy={isBusy(`delete:${c.id}`)}><FiTrash2 size={14} /></BusyLabel>
+                          <BusyLabel busy={isBusy(`delete:${c.id}`)}><Trash size={14} /></BusyLabel>
                         </button>
                       )}
                     </div>
@@ -282,7 +277,7 @@ function Customers() {
                   </div>
                   <div className="customer-card-meta">
                     <span className="customer-card-id">{c.id}</span>
-                    {c.habits ? <img src={noteIcon} alt="note icon" className='customer-card-note' /> : null}
+                    {c.habits ? <Note className='customer-card-note' size={24} color="#A8A29E" aria-label="Có ghi chú" /> : null}
                   </div>
                 </div>
               ))
@@ -303,7 +298,7 @@ function Customers() {
             <span>kết quả mỗi trang</span>
           </div>
           <div className="pagination-controls">
-            <button className="page-btn" disabled={currentPage === 1 || loading} onClick={() => setCurrentPage(p => p - 1)}><HiOutlineChevronLeft /></button>
+            <button className="page-btn" disabled={currentPage === 1 || loading} onClick={() => setCurrentPage(p => p - 1)}><CaretLeft /></button>
             {Array.from({ length: totalPages }, (_, i) => (
               <button
                 key={i + 1}
@@ -314,7 +309,7 @@ function Customers() {
                 {i + 1}
               </button>
             )).slice(Math.max(0, currentPage - 3), Math.min(totalPages, currentPage + 2))}
-            <button className="page-btn" disabled={currentPage >= totalPages || loading} onClick={() => setCurrentPage(p => p + 1)}><HiOutlineChevronRight /></button>
+            <button className="page-btn" disabled={currentPage >= totalPages || loading} onClick={() => setCurrentPage(p => p + 1)}><CaretRight /></button>
           </div>
         </div>
       </div>
@@ -327,10 +322,7 @@ function Customers() {
             <div className="modal-header">
               <h3>{editingCustomer ? 'Sửa khách hàng' : 'Thêm khách hàng'}</h3>
               <button className="modal-close" aria-label="Đóng" onClick={() => setModalOpen(false)}>
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M19 5L5 19" stroke="black" stroke-miterlimit="10"></path>
-                  <path d="M5 5L19 19" stroke="black" stroke-miterlimit="10"></path>
-                </svg>
+                <X size={24} />
               </button>
             </div>
             <form onSubmit={handleSubmit}>

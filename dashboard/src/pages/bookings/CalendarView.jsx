@@ -1,10 +1,9 @@
 import { isHoldBooking, isSpamWarningBooking } from '../../utils/booking';
 import { Tooltip } from '../../components/ui/tooltip';
-import { FiAlertTriangle, FiUsers } from 'react-icons/fi';
+import { Warning, Users, Note } from '@phosphor-icons/react';
 import { WEEKDAY_MIN_OPEN_MINUTES } from '../../config/business';
 import { OPEN_HOUR, CLOSE_HOUR, HOURS, ROW_HEIGHT, toDateStr, timeToMinutes, getBookingColor, formatTime, convertYToTime, setGroupHighlight } from './helpers';
 import { layoutOverlaps } from './overlapLayout';
-import noteIcon from '../../assets/note-icon.svg';
 
 // Dạng lưới lịch theo nhân viên: kéo tạo lịch, kéo đổi lịch, vạch giờ hiện tại
 // Component trình bày: state + handler vẫn nằm ở Bookings.jsx, truyền vào qua props.
@@ -35,7 +34,7 @@ export default function CalendarView({
         <div className="cal-scroll-wrapper">
           {loadError && !loading && (
             <div className="load-error-banner" role="alert">
-              <FiAlertTriangle size={16} />
+              <Warning size={16} />
               <span>Không tải được lịch hẹn: {loadError}</span>
               <button type="button" className="btn btn-sm btn-primary" onClick={handleRetryLoad}>Thử lại</button>
             </div>
@@ -303,14 +302,14 @@ export default function CalendarView({
                               >
                                 {b.notes && (
                                   <Tooltip content={b.notes} placement="top">
-                                    <img src={noteIcon} alt={b.notes} className="cal-booking-icon" />
+                                    <Note alt={b.notes} className="cal-booking-icon" size={20} color="#A8A29E" />
                                   </Tooltip>
                                 )}
                                 <div className="cal-booking-name" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                  {isSpamWarning && <FiAlertTriangle size={12} className="cal-alert-icon" />}
+                                  {isSpamWarning && <Warning size={12} className="cal-alert-icon" />}
                                   {groupInfo && (
                                     <span className="cal-group-chip" title={`Nhóm ${groupInfo.size} khách`}>
-                                      <FiUsers size={10} /> {groupInfo.index}/{groupInfo.size}
+                                      <Users size={10} /> {groupInfo.index}/{groupInfo.size}
                                     </span>
                                   )}
                                   {b.temporary_name || b.customers?.name}
@@ -350,7 +349,7 @@ export default function CalendarView({
                               >
                                 {b.notes && (
                                   <Tooltip content={b.notes} placement="top">
-                                    <img src={noteIcon} alt={b.notes} className="cal-booking-icon" />
+                                    <Note alt={b.notes} className="cal-booking-icon" size={20} color="#A8A29E" />
                                   </Tooltip>
                                 )}
                                 <div className="cal-booking-name">{b.temporary_name || b.customers?.name}</div>

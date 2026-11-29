@@ -1,8 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useUser } from '@clerk/clerk-react';
-import { FiCheck, FiPlus } from 'react-icons/fi';
-import { HiOutlineSelector } from 'react-icons/hi';
+import { Check, Plus, CaretUpDown } from '@phosphor-icons/react';
 import { clickableProps } from '../utils/a11y';
 import '../styles/BranchDropdown.css';
 
@@ -59,7 +58,7 @@ export default function BranchDropdown({ branches, value, onChange }) {
           />
         )}
         <span>{selectedBranch ? selectedBranch.name : 'Chọn chi nhánh'}</span>
-        <HiOutlineSelector size={16} color="#6B7280" className="dropdown-icon" />
+        <CaretUpDown size={16} color="#6B7280" className="dropdown-icon" />
       </button>
 
       {isOpen && (
@@ -89,7 +88,7 @@ export default function BranchDropdown({ branches, value, onChange }) {
                   <span>
                     {b.name}
                   </span>
-                  {isSelected && <FiCheck size={18} color="#059669" />}
+                  {isSelected && <Check size={18} color="#059669" />}
                 </div>
               );
             })}
@@ -104,7 +103,7 @@ export default function BranchDropdown({ branches, value, onChange }) {
                 {...clickableProps(goAddBranch)}
                 className="branch-dropdown-add"
               >
-                <FiPlus size={20} className="add-icon" />
+                <Plus size={20} className="add-icon" />
                 <span>Thêm Chi Nhánh</span>
               </div>
             </>

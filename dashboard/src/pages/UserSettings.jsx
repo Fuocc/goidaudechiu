@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useUser, useAuth } from '@clerk/clerk-react';
 import { toast } from 'react-toastify';
 import '../styles/user-settings.css';
-import { FiEdit2, FiLogOut, FiLoader } from 'react-icons/fi';
+import { PencilSimple, SignOut, SpinnerGap } from '@phosphor-icons/react';
 import userPlaceholder from '../assets/userPlaceholder.jpg';
 import { getBranches, updateNotificationPreferences } from '../api';
 import { getMutedBranchIds, getCurrentPushEndpoint } from '../utils/notificationPrefs';
@@ -13,7 +13,7 @@ const UserSettings = () => {
   const { signOut } = useAuth();
 
   const fileInputRef = useRef(null);
-  // Chặn bấm đúp (khóa đồng bộ bằng ref trong useBusy); giữ nguyên vòng xoay FiLoader của trang này
+  // Chặn bấm đúp (khóa đồng bộ bằng ref trong useBusy); giữ nguyên vòng xoay SpinnerGap của trang này
   const { run, isBusy } = useBusy();
   const isUploading = isBusy('avatar');
   const isUpdatingInfo = isBusy('info');
@@ -185,7 +185,7 @@ const UserSettings = () => {
             >
               {isUpdatingInfo ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <FiLoader size={16} className="icon-spin" />
+                  <SpinnerGap size={16} className="icon-spin" />
                   <span>Đang cập nhật...</span>
                 </div>
               ) : (
@@ -213,9 +213,9 @@ const UserSettings = () => {
                 aria-busy={isUploading}
               >
                 {isUploading ? (
-                  <FiLoader size={14} className="icon-spin" />
+                  <SpinnerGap size={14} className="icon-spin" />
                 ) : (
-                  <FiEdit2 size={14} />
+                  <PencilSimple size={14} />
                 )}
               </button>
               <input 
@@ -267,7 +267,7 @@ const UserSettings = () => {
         >
           {isUpdatingNotifs ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <FiLoader size={16} className="icon-spin" />
+              <SpinnerGap size={16} className="icon-spin" />
               <span>Đang cập nhật...</span>
             </div>
           ) : (
@@ -286,7 +286,7 @@ const UserSettings = () => {
             disabled={isLoggingOut}
             aria-busy={isLoggingOut}
           >
-            {isLoggingOut ? <FiLoader size={16} className="icon-spin" /> : <FiLogOut size={16} />}
+            {isLoggingOut ? <SpinnerGap size={16} className="icon-spin" /> : <SignOut size={16} />}
             <span>{isLoggingOut ? 'Đang đăng xuất...' : 'Đăng xuất'}</span>
           </button>
         </div>

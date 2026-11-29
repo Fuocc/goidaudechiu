@@ -1,15 +1,11 @@
 import { getInitial } from '../../utils/format';
 import { clickableProps } from '../../utils/a11y';
 import { DatePicker, parseDate } from '@chakra-ui/react';
-import { FiPlus } from 'react-icons/fi';
+import { Plus, X, Clock, User, Storefront, Note } from '@phosphor-icons/react';
 import { toast } from 'react-toastify';
 import { formatPrice, calculateEndTime } from './helpers';
 import TimePickerInput from '../../components/TimePickerInput';
 import BusyLabel from '../../components/BusyLabel';
-import userIcon from '../../assets/user-icon.svg';
-import shopIcon from '../../assets/shop-icon.svg';
-import clockIcon from '../../assets/clock-icon.svg';
-import noteIcon from '../../assets/note-icon.svg';
 
 // Modal tạo lịch hẹn mới (Dịch vụ, Ngày & giờ, Khách, Chi nhánh, Nhân viên, Ghi chú)
 // Component trình bày: state + handler vẫn nằm ở Bookings.jsx, truyền vào qua props.
@@ -44,10 +40,7 @@ export default function CreateBookingModal({
               <div className="modal-header">
                 <h3>Lịch mới</h3>
                 <button className="modal-close" aria-label="Đóng" onClick={() => setModalOpen(false)}>
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M19 5L5 19" stroke="black" stroke-miterlimit="10"></path>
-                    <path d="M5 5L19 19" stroke="black" stroke-miterlimit="10"></path>
-                  </svg>
+                  <X size={24} />
                 </button>
               </div>
               <form onSubmit={handleBookSubmit}>
@@ -104,7 +97,7 @@ export default function CreateBookingModal({
                   {/* 1 Row: Ngày & Giờ */}
                   <div className="booking-row no-hover">
                     <div className="booking-row-icon">
-                      <img src={clockIcon} alt="date" />
+                      <Clock size={24} color="#A8A29E" />
                     </div>
                     <div className="booking-row-content new-customer-fields">
                       <div className="booking-date-container">
@@ -201,7 +194,7 @@ export default function CreateBookingModal({
                       {customerView === 'selected' || customerView === 'creating' ? (
                         <div className="customer-avatar customer-avatar-selected">{getInitial(bookForm.customer_name, 'A', { upper: true })}</div>
                       ) : (
-                        <img src={userIcon} alt="user" />
+                        <User size={24} color="#A8A29E" />
                       )}
                     </div>
                     <div className="booking-row-content">
@@ -239,7 +232,7 @@ export default function CreateBookingModal({
                                 </div>
                               ))}
                               <div className="autocomplete-footer" onMouseDown={() => handleSelectSuggestion('customer', 'new')}>
-                                <FiPlus /> Tạo Khách Mới
+                                <Plus /> Tạo Khách Mới
                               </div>
                             </div>
                           )}
@@ -267,7 +260,7 @@ export default function CreateBookingModal({
                   {/* 1 Row: Chi nhánh */}
                   <div className="booking-row no-hover">
                     <div className="booking-row-icon">
-                      <img src={shopIcon} alt="branch" />
+                      <Storefront size={24} color="#A8A29E" />
                     </div>
                     <div className="booking-row-content">
                       <select className="form-select form-select-clean"
@@ -316,7 +309,7 @@ export default function CreateBookingModal({
                   {/* 1 Row: Ghi chú */}
                   <div className="booking-row no-hover">
                     <div className="booking-row-icon">
-                      <img src={noteIcon} alt="notes" />
+                      <Note size={24} color="#A8A29E" />
                     </div>
                     <div className="booking-row-content">
                       <input className="form-input form-input-clean"
