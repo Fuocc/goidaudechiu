@@ -15,6 +15,7 @@ const {
 const { checkInBooking } = require('../lib/checkIn');
 const { changeBooking, changeStatus, restoreBookings } = require('../lib/bookingChange');
 const { UNDO_MAX_AGE_MS, fingerprintRow, verifyUndoAction } = require('../lib/undoToken');
+const { SERVICE_LIST_SELECT, withServiceList } = require('../lib/serviceList');
 
 // ---- Kiểm tra dữ liệu đầu vào (dùng cho request từ landing page / chưa đăng nhập) ----
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -311,7 +312,8 @@ router.get('/', async (req, res) => {
         services(name, duration_minutes, price, color),
         employees(name),
         beds(name),
-        branches(name)
+        branches(name),
+        ${SERVICE_LIST_SELECT}
       `)
       .order('booking_date', { ascending: false })
       .order('start_time', { ascending: true });
@@ -324,7 +326,7 @@ router.get('/', async (req, res) => {
 
     const { data, error } = await query;
     if (error) throw error;
-    res.json(data);
+    res.json((data || []).map(withServiceList));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -558,7 +560,7 @@ router.post('/undo', async (req, res) => {
       // Trạng thái hiện tại của các lịch — so với dấu vân tay `after` lúc AI vừa thực hiện
       const { data: currentRows, error: fetchErr } = await supabase
         .from('bookings')
-        .select('*')
+        .select('*, booking_services(position, service_id, price, duration_minutes)')
         .in('id', ids);
       if (fetchErr) throw fetchErr;
       const currentById = new Map((currentRows || []).map(r => [r.id, r]));
@@ -627,13 +629,14 @@ router.get('/:id', async (req, res) => {
         services(name, duration_minutes, price, color),
         employees(name),
         beds(name),
-        branches(name)
+        branches(name),
+        ${SERVICE_LIST_SELECT}
       `)
       .eq('id', req.params.id)
       .single();
 
     if (error) throw error;
-    res.json(data);
+    res.json(withServiceList(data));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -855,7 +858,8 @@ router.post('/', bookingRateLimiter, async (req, res) => {
       services(name, duration_minutes, price),
       employees(name),
       beds(name),
-      branches(name)
+      branches(name),
+      ${SERVICE_LIST_SELECT}
     `;
 
     const respondCreated = (createdBookings, statusCode) => {
@@ -883,7 +887,7 @@ router.post('/', bookingRateLimiter, async (req, res) => {
     const fetchCreated = async (ids) => {
       const { data, error } = await supabase.from('bookings').select(bookingSelect).in('id', ids);
       if (error) throw error;
-      const byId = new Map((data || []).map(b => [b.id, b]));
+      const byId = new Map((data || []).map(b => [b.id, withServiceList(b)]));
       return ids.map(id => byId.get(id)).filter(Boolean);
     };
 

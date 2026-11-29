@@ -61,3 +61,52 @@ test('totalPrice: tổng giá các dòng', () => {
   assert.equal(totalPrice([{ price: 300000 }, { price: 150000 }]), 450000);
   assert.equal(totalPrice([]), 0);
 });
+
+// --- #37 phần B: đọc danh sách dịch vụ ra API, so sánh, ghi lại khi hoàn tác ---
+const { withServiceList, sameServiceList, guardRows } = require('./serviceList');
+
+test('withServiceList: thêm service_list có thứ tự (tên, mã, màu, giá, thời lượng), giữ services kiểu cũ, bỏ dữ liệu thô', () => {
+  const row = {
+    id: 'bk1', service_id: 'a', total_price: 450000,
+    services: { name: 'Gội dưỡng sinh', duration_minutes: 60, price: 300000, color: '#111' },
+    booking_services: [
+      { position: 1, service_id: 'b', price: 150000, duration_minutes: 15, services: { id: 'b', name: 'Massage cổ vai', shortcodes: ['mcv'], color: '#222' } },
+      { position: 0, service_id: 'a', price: 300000, duration_minutes: 60, services: { id: 'a', name: 'Gội dưỡng sinh', shortcodes: ['yvv', 'gds'], color: '#111' } }
+    ]
+  };
+  const out = withServiceList(row);
+  assert.deepEqual(out.service_list, [
+    { service_id: 'a', name: 'Gội dưỡng sinh', shortcodes: ['yvv', 'gds'], color: '#111', price: 300000, duration_minutes: 60 },
+    { service_id: 'b', name: 'Massage cổ vai', shortcodes: ['mcv'], color: '#222', price: 150000, duration_minutes: 15 }
+  ]);
+  assert.equal(out.services.name, 'Gội dưỡng sinh', 'dịch vụ đầu giữ kiểu cũ cho code cũ');
+  assert.equal('booking_services' in out, false);
+  assert.equal(row.booking_services.length, 2, 'không sửa object gốc');
+});
+
+test('withServiceList: lịch chưa có danh sách → 1 dịch vụ từ services; null / undefined đi qua nguyên vẹn', () => {
+  const out = withServiceList({ service_id: 'a', total_price: 280000, services: { name: 'Gội dưỡng sinh', duration_minutes: 60, shortcodes: ['yvv'] } });
+  assert.deepEqual(out.service_list, [{ service_id: 'a', name: 'Gội dưỡng sinh', shortcodes: ['yvv'], color: null, price: 280000, duration_minutes: 60 }]);
+  assert.equal(withServiceList(null), null);
+});
+
+test('guardRows: dạng ghi qua booking_guard_write, theo thứ tự', () => {
+  const booking = { booking_services: [
+    { position: 1, service_id: 'b', price: 150000, duration_minutes: 15 },
+    { position: 0, service_id: 'a', price: 300000, duration_minutes: 60 }
+  ] };
+  assert.deepEqual(guardRows(booking), [
+    { service_id: 'a', price: 300000, duration_minutes: 60 },
+    { service_id: 'b', price: 150000, duration_minutes: 15 }
+  ]);
+});
+
+test('sameServiceList: cùng dịch vụ, thứ tự, giá, thời lượng mới là giống nhau', () => {
+  const list = (...rows) => ({ booking_services: rows.map((r, i) => ({ position: i, ...r })) });
+  const a = { service_id: 'a', price: 300000, duration_minutes: 60 };
+  const b = { service_id: 'b', price: 150000, duration_minutes: 15 };
+  assert.equal(sameServiceList(list(a, b), list(a, b)), true);
+  assert.equal(sameServiceList(list(a, b), list(b, a)), false, 'đổi thứ tự');
+  assert.equal(sameServiceList(list(a, b), list(a)), false, 'bớt dịch vụ');
+  assert.equal(sameServiceList(list(a), list({ ...a, price: 1 })), false, 'đổi giá');
+});

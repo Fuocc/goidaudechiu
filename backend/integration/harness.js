@@ -368,7 +368,7 @@ module.exports = {
   setup, teardown, cleanup, toMin, toHHMM, vnNowMinutes,
   service, employee, insertFixture, insertCustomer, occupyStaff,
   withHours, availableStarts,
-  onlineBook, onlineHold, staffBook, staffUpdate, staffCheckIn, staffCancel, staffStatus, bookingRow, aiTool, aiAction, undo, aiCreate,
+  http, onlineBook, onlineHold, staffBook, staffUpdate, staffCheckIn, staffCancel, staffStatus, bookingRow, aiTool, aiAction, undo, aiCreate,
   activeBookings, findOverlaps, getSetting, withSetting, withShift,
   otherBranch, withBedsInactive, withoutSetting, expireHolds
 };

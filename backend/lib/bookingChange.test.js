@@ -506,3 +506,54 @@ test('hoàn tác: booking engine chỉ bỏ qua lịch đang được xếp lạ
   ]);
   assert.deepEqual(plan.excludeIds, ['A', 'C']);
 });
+
+// --- #37: lịch nhiều dịch vụ — thời lượng = tổng danh sách (spec #36) ---
+const { planCheckIn: planCheckIn37, writeSet } = require('./bookingChange');
+// Lịch 15:00–16:15: Gội dưỡng sinh 60 phút + Massage cổ vai 15 phút
+const twoServices = [
+  { position: 0, service_id: 's1', price: 300000, duration_minutes: 60 },
+  { position: 1, service_id: 's2', price: 150000, duration_minutes: 15 }
+];
+const multi = (o = {}) => booking({ end_time: '16:15:00', total_price: 450000, booking_services: twoServices, ...o });
+
+test('#37 dời lịch 2 dịch vụ (không gửi end_time) → giữ tổng thời lượng 75 phút và tổng giá', () => {
+  const t = only(planChange({ booking: multi(), service: service(), change: { start_time: '17:00' } }));
+  assert.equal(t.set.end_time, '18:15');
+  assert.equal(t.set.total_price, 450000);
+});
+
+test('#37 chỉ sửa ghi chú lịch 2 dịch vụ → không cắt ngắn lịch, không đổi vị trí', () => {
+  const t = only(planChange({ booking: multi(), service: service(), change: { start_time: '15:00', notes: 'Mới' } }));
+  assert.equal(t.set.end_time, '16:15');
+  assert.equal(t.placementChanged, false);
+});
+
+test('#37 đổi sang 1 dịch vụ khác (kiểu cũ) → thời lượng và giá của dịch vụ mới', () => {
+  const s3 = service({ id: 's3', duration_minutes: 90, price: 500000 });
+  const t = only(planChange({ booking: multi(), service: s3, change: { start_time: '15:00', service_id: 's3' } }));
+  assert.equal(t.set.end_time, '16:30');
+  assert.equal(t.set.total_price, 500000);
+});
+
+test('#37 check-in lịch 2 dịch vụ → bắt đầu từ "bây giờ", giữ tổng 75 phút', () => {
+  const plan = planCheckIn37({ booking: multi({ services: { duration_minutes: 60 } }), start: '17:05' });
+  assert.deepEqual(plan.targets, [{ id: 'bk1', start: '17:05', end: '18:20' }]);
+});
+
+test('#37 hoàn tác: danh sách dịch vụ khác lúc trước → ghi lại đúng danh sách cũ, theo thứ tự', () => {
+  const current = booking({ booking_services: [{ position: 0, service_id: 's1', price: 300000, duration_minutes: 60 }] });
+  const plan = planRestore([{ current, snapshot: multi({ end_time: '16:00:00', total_price: 300000 }) }]);
+  assert.deepEqual(only(plan).services, [
+    { service_id: 's1', price: 300000, duration_minutes: 60 },
+    { service_id: 's2', price: 150000, duration_minutes: 15 }
+  ]);
+  // Danh sách như cũ, hoặc snapshot cũ chưa có danh sách → không ghi lại
+  assert.equal(only(planRestore([{ current: multi(), snapshot: multi() }])).services, undefined);
+  assert.equal(only(planRestore([{ current: multi(), snapshot: booking() }])).services, undefined);
+});
+
+test('#37 writeSet: dịch vụ không đổi thì không gửi service_id (DB sẽ thay danh sách bằng 1 dịch vụ)', () => {
+  assert.deepEqual(writeSet({ service_id: 's1' }, { service_id: 's1', notes: 'x' }), { notes: 'x' });
+  assert.deepEqual(writeSet({ service_id: 's1' }, { service_id: 's3', notes: 'x' }), { service_id: 's3', notes: 'x' });
+  assert.deepEqual(writeSet({ service_id: 's1' }, { notes: 'x' }), { notes: 'x' });
+});

@@ -1424,3 +1424,93 @@ describe('AI sửa lịch: giờ người dùng không nói', () => {
     assert.equal(hhmm((await h.bookingRow(a.id)).start_time), '16:00');
   });
 });
+
+// #37 — Một lịch giữ danh sách dịch vụ có thứ tự; thời lượng = tổng (spec #36, ADR 0002)
+describe('Nhiều dịch vụ trong 1 lịch (#37)', () => {
+  const hhmm = (t) => String(t).slice(0, 5);
+  // 2 dịch vụ đang hoạt động có thời lượng, theo thứ tự cố định
+  function twoServices() {
+    const list = h.ctx.services.filter(s => s.duration_minutes > 0).slice(0, 2);
+    assert.equal(list.length, 2, 'cần ít nhất 2 dịch vụ có thời lượng');
+    return list;
+  }
+  // Lịch mẫu 2 dịch vụ, ghi qua booking_guard_write (chưa có API tạo lịch nhiều dịch vụ — #40)
+  async function twoServiceFixture({ employeeId, bedId, date = h.TEST_DATE, start, name = 'Multi' }) {
+    const [a, b] = twoServices();
+    const length = a.duration_minutes + b.duration_minutes;
+    const { data, error } = await h.supabase.rpc('booking_guard_write', {
+      p: {
+        inserts: [{
+          branch_id: h.ctx.branch.id, employee_id: employeeId, bed_id: bedId, service_id: a.id,
+          booking_date: date, start_time: start, end_time: h.toHHMM(h.toMin(start) + length),
+          status: 'confirmed', temporary_name: h.TEST_PREFIX + name, num_guests: 1, total_price: 0,
+          _services: [{ service_id: a.id, price: 0, duration_minutes: a.duration_minutes }, { service_id: b.id, price: 0, duration_minutes: b.duration_minutes }]
+        }]
+      }
+    });
+    if (error) throw error;
+    assert.equal(data.ok, true, JSON.stringify(data));
+    return { booking: await h.bookingRow(data.ids[0]), length, ids: [a.id, b.id] };
+  }
+  async function listOf(id) {
+    const { data, error } = await h.supabase.from('booking_services')
+      .select('service_id, position, duration_minutes').eq('booking_id', id).order('position');
+    if (error) throw error;
+    return data.map(r => r.service_id);
+  }
+
+  test('lịch 2 dịch vụ: DB giữ đúng thứ tự, service_id = dịch vụ đầu, API trả service_list', T, async () => {
+    const { booking, ids } = await twoServiceFixture({ employeeId: h.employee(0).id, bedId: h.ctx.beds[0].id, start: '10:00' });
+    assert.deepEqual(await listOf(booking.id), ids);
+    assert.equal(booking.service_id, ids[0]);
+    const r = await h.http('GET', `/${booking.id}`, { role: 'admin' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual(r.data.service_list.map(s => s.service_id), ids);
+    assert.equal(typeof r.data.service_list[0].name, 'string');
+  });
+
+  test('AI dời lịch 2 dịch vụ → giữ tổng thời lượng, giữ danh sách', T, async () => {
+    const { booking, length, ids } = await twoServiceFixture({ employeeId: h.employee(0).id, bedId: h.ctx.beds[0].id, start: '10:00' });
+    const r = await h.aiTool('update_booking', { booking_id: booking.id, start_time: '13:00' });
+    assert.equal(aiOk(r), true, JSON.stringify(r));
+    const row = await h.bookingRow(booking.id);
+    assert.equal(hhmm(row.start_time), '13:00');
+    assert.equal(hhmm(row.end_time), h.toHHMM(13 * 60 + length));
+    assert.deepEqual(await listOf(booking.id), ids);
+  });
+
+  test('nhân viên chỉ sửa ghi chú lịch 2 dịch vụ → không mất dịch vụ thứ 2, không đổi giờ', T, async () => {
+    const { booking, ids } = await twoServiceFixture({ employeeId: h.employee(0).id, bedId: h.ctx.beds[0].id, start: '10:00' });
+    const r = await h.staffUpdate(booking, { notes: 'Ghi chú mới' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const row = await h.bookingRow(booking.id);
+    assert.equal(hhmm(row.end_time), hhmm(booking.end_time));
+    assert.deepEqual(await listOf(booking.id), ids);
+  });
+
+  test('AI đổi sang 1 dịch vụ khác rồi Hoàn tác → danh sách 2 dịch vụ về đúng thứ tự cũ', T, async () => {
+    const { booking, ids } = await twoServiceFixture({ employeeId: h.employee(0).id, bedId: h.ctx.beds[0].id, start: '10:00' });
+    const other = h.ctx.services.find(s => !ids.includes(s.id) && s.duration_minutes > 0);
+    const { result, action } = await h.aiAction('update_booking', { booking_id: booking.id, service_id: other.id });
+    assert.equal(aiOk(result), true, JSON.stringify(result));
+    assert.deepEqual(await listOf(booking.id), [other.id]);
+    const r = await h.undo([action]);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual(await listOf(booking.id), ids);
+    const row = await h.bookingRow(booking.id);
+    assert.equal(row.service_id, ids[0]);
+    assert.equal(hhmm(row.end_time), hhmm(booking.end_time));
+  });
+
+  const nowMin = h.vnNowMinutes();
+  const checkInSkip = nowMin < 10 * 60 + 30 || nowMin > 20 * 60 ? 'chỉ chạy được trong khoảng 10:30–20:00 giờ VN' : false;
+  test('check-in lịch 2 dịch vụ → bắt đầu từ bây giờ, giữ tổng thời lượng và danh sách', { ...T, skip: checkInSkip }, async () => {
+    const start = Math.floor((nowMin - 10) / 5) * 5;
+    const { booking, length, ids } = await twoServiceFixture({ employeeId: h.employee(0).id, bedId: h.ctx.beds[0].id, date: h.TODAY, start: h.toHHMM(start) });
+    const r = await h.staffCheckIn(booking.id, { allowConflict: true });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const row = await h.bookingRow(booking.id);
+    assert.equal(h.toMin(hhmm(row.end_time)) - h.toMin(hhmm(row.start_time)), length);
+    assert.deepEqual(await listOf(booking.id), ids);
+  });
+});

@@ -30,7 +30,7 @@ async function checkInBooking(bookingId, broadcast = () => { }, { source = 'staf
 
   const { data: booking, error: fetchError } = await supabase
     .from('bookings')
-    .select('*, services(duration_minutes)')
+    .select('*, services(duration_minutes), booking_services(position, service_id, price, duration_minutes)')
     .eq('id', bookingId)
     .single();
 
@@ -40,7 +40,7 @@ async function checkInBooking(bookingId, broadcast = () => { }, { source = 'staf
   if (booking.group_booking_id) {
     const { data: members, error: grpErr } = await supabase
       .from('bookings')
-      .select('*, services(duration_minutes)')
+      .select('*, services(duration_minutes), booking_services(position, service_id, price, duration_minutes)')
       .eq('group_booking_id', booking.group_booking_id)
       .neq('id', booking.id);
     if (grpErr) throw grpErr;
@@ -88,18 +88,20 @@ async function checkInBooking(bookingId, broadcast = () => { }, { source = 'staf
     return { success: false, blocked: true, code: result.refused?.code || 'BOOKING_CONFLICT', conflicts: result.conflicts, refused: result.refused };
   }
 
-  const { data: updated, error } = await supabase
+  const { SERVICE_LIST_SELECT, withServiceList } = require('./serviceList');
+  const { data: rawUpdated, error } = await supabase
     .from('bookings')
-    .select('*, employees(name), services(name), branches(name)')
+    .select(`*, employees(name), services(name), branches(name), ${SERVICE_LIST_SELECT}`)
     .in('id', ids);
   if (error) throw error;
-  (updated || []).forEach(b => broadcast('booking.updated', b));
+  const updated = (rawUpdated || []).map(withServiceList);
+  updated.forEach(b => broadcast('booking.updated', b));
 
   return {
     success: true,
-    checked_in: (updated || []).length,
+    checked_in: updated.length,
     start_time: newStartTime,
-    bookings: updated || [],
+    bookings: updated,
     snapshot
   };
 }

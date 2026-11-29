@@ -59,4 +59,41 @@ function totalPrice(rows = []) {
   return rows.reduce((sum, r) => sum + Number(r.price || 0), 0);
 }
 
-module.exports = { orderedServices, bookingLength, buildServiceRows, totalPrice };
+/**
+ * Phần select nhúng danh sách dịch vụ khi đọc lịch (PostgREST). Thêm vào select của bookings:
+ *   .select(`*, services(...), ${SERVICE_LIST_SELECT}`)
+ */
+const SERVICE_LIST_SELECT = 'booking_services(position, service_id, price, duration_minutes, services(id, name, shortcodes, color, price, duration_minutes))';
+
+/**
+ * Lịch trả ra API: thêm service_list (thứ tự, mỗi dịch vụ: service_id, name, shortcodes, color, price,
+ * duration_minutes), giữ services = dịch vụ đầu theo kiểu cũ cho code cũ, bỏ booking_services thô.
+ */
+function withServiceList(booking) {
+  if (!booking || typeof booking !== 'object') return booking;
+  const { booking_services: _raw, ...rest } = booking;
+  rest.service_list = orderedServices(booking).map(s => ({
+    service_id: s.service_id,
+    name: s.name,
+    shortcodes: s.service?.shortcodes ?? [],
+    color: s.service?.color ?? null,
+    price: s.price,
+    duration_minutes: s.duration_minutes
+  }));
+  return rest;
+}
+
+/** Danh sách theo dạng booking_guard_write nhận ("_services" khi insert, "services" khi update). */
+function guardRows(booking = {}) {
+  return orderedServices(booking).map(s => ({ service_id: s.service_id, price: s.price, duration_minutes: s.duration_minutes }));
+}
+
+/** Hai lịch có cùng danh sách dịch vụ (dịch vụ, thứ tự, giá, thời lượng) không. */
+function sameServiceList(a, b) {
+  return JSON.stringify(guardRows(a)) === JSON.stringify(guardRows(b));
+}
+
+module.exports = {
+  orderedServices, bookingLength, buildServiceRows, totalPrice,
+  SERVICE_LIST_SELECT, withServiceList, guardRows, sameServiceList
+};
