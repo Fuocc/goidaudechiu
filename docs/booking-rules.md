@@ -49,6 +49,7 @@ Words as in `GLOSSARY.md`: **Booking** = one guest, **Group** = Bookings of gues
 - **Cancel** = `status: cancelled` (no hard delete) for staff and AI, with the same scope question. Only expired holds are deleted. "Cả nhóm" cancel skips guests who already arrived or completed (agreed 24/10), including the guest it was started from, and says who was skipped (agreed 26/10); they don't count toward asking the question either. Nothing left to cancel → refused. A customer with any Booking (cancelled included) can't be deleted: their history is kept.
 - **Leaving cancelled** (staff, e.g. cancel pressed by mistake; agreed 24/10): a cancelled Booking can be set to confirmed / pending / completed, with the same scope question (asked only if other guests in the Group are cancelled too; Cả nhóm = every cancelled guest). Each goes back to their own time and therapist through the booking engine, all-or-nothing, one "Vẫn lưu?" (bed re-picked if taken). No Last booking time check. `arrived` only comes from check-in.
 - **Undo** of a Group change restores every Booking it touched, in one step.
+- **Phone "Chỉnh lịch" status (agreed 29/11):** "Đã đặt" = pending or confirmed (moving back sets confirmed). "Đã tới" only from "Đã đặt", through check-in (start becomes now), so it can't be picked from "Đã hoàn thành" or "Đã hủy". "Thanh toán {total}" on an arrived Booking sets it completed and records no payment method yet (the payment sheet is not built).
 
 ## Time limits (agreed 23/10)
 

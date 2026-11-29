@@ -1,0 +1,124 @@
+/* Màn "Chỉnh lịch" trên điện thoại (Figma Edit Booking 58731:840) + các khay dưới cùng.
+   Số đo lấy đúng từ Figma. Quy tắc chuyển động: docs/ui-motion.md */
+.eb {
+  --eb-900: #1c1a17; --eb-800: #292524; --eb-600: #57534e; --eb-500: #78716c;
+  --eb-300: #d6d3d1; --eb-200: #e7e5e4; --eb-100: #f5f5f4; --eb-cream: #f8f3ec; --eb-teal: #e7efe6;
+  --eb-app: cubic-bezier(.3, .75, .1, 1);
+  position: fixed; inset: 0; z-index: 1100; display: flex; flex-direction: column;
+  background: var(--eb-100); color: var(--eb-900);
+  font-family: 'Bricolage Grotesque', sans-serif;
+  animation: eb-in .42s var(--eb-app);
+}
+@keyframes eb-in { from { transform: translateX(100%); } to { transform: none; } }
+.eb button { font-family: inherit; }
+.eb-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+
+/* Đầu trang: hình + quay lại + viên thuốc trạng thái */
+.eb-hero { position: relative; box-sizing: border-box; height: calc(178px + env(safe-area-inset-top)); padding: calc(24px + env(safe-area-inset-top)) 16px 18px; display: flex; flex-direction: column; justify-content: space-between; background: var(--eb-cream); }
+.eb-hero-img { position: absolute; left: 0; top: env(safe-area-inset-top); width: 100%; height: 215px; object-fit: cover; object-position: right top; pointer-events: none; user-select: none; }
+.eb-top { position: relative; display: flex; align-items: center; gap: 8px; }
+.eb-back { display: grid; place-items: center; width: 32px; height: 32px; margin: -4px; border: 0; border-radius: 10px; background: none; color: var(--eb-900); cursor: pointer; }
+.eb-title { margin: 0; font-size: 24px; font-weight: 500; line-height: 1.2; color: var(--eb-900); }
+.eb-pill { position: relative; align-self: flex-start; display: inline-flex; align-items: center; gap: 16px; height: 48px; padding: 12px 16px; border: 0; border-radius: 15px; background: rgba(255, 255, 255, .5); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: var(--eb-900); cursor: pointer; }
+.eb-pill-l { font-size: 16px; font-weight: 500; }
+.eb-pill > .eb-dot + .eb-pill-l { margin-left: -10px; }
+.eb-dot { width: 16px; height: 16px; border-radius: 5px; flex-shrink: 0; transition: background-color .3s var(--eb-app); }
+
+/* Tấm trắng */
+.eb-sheet { position: relative; z-index: 1; min-height: calc(100% - 178px); background: #fff; border-radius: 20px 20px 0 0; box-shadow: 0 8px 25px rgba(0, 0, 0, .25); padding-bottom: 24px; }
+.eb-details { display: flex; flex-direction: column; padding: 32px 24px 0; }
+.eb-name { font-size: 24px; font-weight: 500; line-height: 1.2; padding-bottom: 31px; }
+.eb-field { display: flex; align-items: flex-start; gap: 8px; padding: 24px 24px 23px; margin: 0 -24px; position: relative; font-size: 16px; line-height: 1.35; color: var(--eb-900); }
+.eb-field > svg { flex-shrink: 0; margin-top: 1px; color: var(--eb-900); }
+.eb-field.tap { cursor: pointer; }
+/* Viền nét đứt giữa các dòng, cách hai bên 24px như Figma (vùng bấm vẫn rộng hết tấm) */
+.eb-field::before { content: ''; position: absolute; left: 24px; right: 24px; top: 0; border-top: 1px dashed var(--eb-200); }
+.eb-note { cursor: text; }
+.eb-note textarea { flex: 1; min-width: 0; border: 0; outline: 0; padding: 0; resize: none; overflow: hidden; background: none; font: inherit; line-height: 1.35; color: var(--eb-900); }
+.eb-note textarea::placeholder { color: var(--eb-500); }
+
+/* Phần Dịch vụ / Nhân viên */
+.eb-sec { padding: 24px 8px 31px; border-top: 1px solid var(--eb-100); }
+.eb .se-head { height: auto; padding: 0 16px; margin: 0; border-radius: 10px; }
+.eb .se-title { font-size: 18px; font-weight: 600; line-height: 1.35; gap: 6px; }
+.eb .se-title svg { margin-top: 1px; }
+.eb .se { gap: 0; }
+.eb .se-body { gap: 0; padding-top: 5px; }
+.eb .se-rows { gap: 4px; }
+.eb .se-add, .eb-add { align-self: flex-start; margin: 6px 16px 0; display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 12px 16px 12px 12px; border: 1px solid var(--eb-200); border-radius: 10px; background: #fff; color: var(--eb-800); font-size: 16px; font-weight: 500; cursor: pointer; }
+.eb .se-add svg, .eb-add svg { width: 24px; height: 24px; }
+.eb-add-wrap { display: flex; }
+.eb-add { margin: 22px 16px 0; }
+
+.eb-staff-body { padding-top: 22px; }
+.eb-staff { display: flex; align-items: center; gap: 8px; padding: 12px 16px; margin: -12px 0; border-radius: 12px; cursor: pointer; user-select: none; }
+.eb-staff-nm { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eb-staff-def { font-size: 14px; line-height: 1.35; color: var(--eb-600); }
+.eb-staff-t { display: inline-flex; align-items: baseline; gap: 5px; font-size: 14px; line-height: 1.35; color: var(--eb-600); white-space: nowrap; }
+.eb-staff-t b { font-size: 16px; font-weight: 500; color: var(--eb-900); }
+.eb-star { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6.667px; background: var(--eb-300); flex-shrink: 0; }
+.eb-av { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; background: var(--eb-teal); color: #25836b; font-size: 12px; font-weight: 600; flex-shrink: 0; }
+.eb-av.ring { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px #25836b; margin: 2px; }
+
+/* Thanh dưới cùng */
+.eb-bar { padding: 24px 24px calc(24px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--eb-100); }
+.eb-cta { width: 100%; height: 48px; border: 0; border-radius: 15px; background: var(--eb-800); color: #fff; font-size: 16px; font-weight: 500; cursor: pointer; transition: opacity .2s; }
+.eb-cta:disabled { cursor: default; opacity: .4; }
+
+/* ---------- Khay dưới cùng (Figma "Action bar") ---------- */
+.ebs-ov { position: fixed; inset: 0; z-index: 1300; display: flex; align-items: flex-end; background: rgba(68, 64, 60, 0); transition: background-color .42s var(--eb-app, cubic-bezier(.3, .75, .1, 1)); font-family: 'Bricolage Grotesque', sans-serif; }
+.ebs-ov.open { background: rgba(68, 64, 60, .5); }
+.ebs { width: 100%; max-height: 92vh; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 10px; padding: 10px 0 env(safe-area-inset-bottom); background: #fff; border-radius: 20px 20px 0 0; color: #1c1a17; transform: translateY(100%); transition: transform .42s cubic-bezier(.3, .75, .1, 1); }
+.ebs-ov.open .ebs { transform: none; }
+.ebs-grip { display: flex; justify-content: center; padding: 0 0 4px; touch-action: none; cursor: grab; }
+.ebs-grip span { width: 48px; height: 5px; border-radius: 500px; background: #d6d3d1; }
+.ebs-wrap { display: flex; flex-direction: column; gap: 16px; padding: 32px 0; }
+.ebs-content { display: flex; flex-direction: column; gap: 24px; }
+.ebs-head { display: flex; flex-direction: column; gap: 24px; padding: 0 24px; touch-action: none; }
+.ebs-ic { display: grid; place-items: center; width: 48px; height: 48px; padding: 12px; border-radius: 15px; background: #f8f3ec; color: #1c1a17; }
+.ebs-titles { display: flex; flex-direction: column; gap: 8px; }
+.ebs-title { margin: 0; font-size: 24px; font-weight: 500; line-height: 1.2; color: #1c1a17; }
+.ebs-sub { font-size: 16px; line-height: 1.5; color: rgba(28, 26, 23, .5); }
+.ebs-body { padding-bottom: 32px; }
+.ebs-text { padding: 0 24px 32px; font-size: 16px; line-height: 1.5; color: rgba(28, 26, 23, .5); }
+.ebs-text p { margin: 0; }
+.ebs-text ul { margin: 0; padding: 0 0 0 24px; }
+.ebs-text li { margin-bottom: 5px; }
+.ebs-text li b { font-weight: 500; color: #1c1a17; }
+.ebs-guest + .ebs-guest { margin-top: 16px; }
+.ebs-guest-h { font-weight: 500; color: #1c1a17; }
+.ebs-cta { display: flex; flex-direction: column; gap: 8px; padding: 0 24px; }
+.ebs-btn { height: 48px; border: 1px solid #e7e5e4; border-radius: 10px; background: #fff; color: #292524; font-family: inherit; font-size: 16px; font-weight: 500; cursor: pointer; }
+.ebs-btn.primary { border-color: #292524; background: #292524; color: #fff; }
+.ebs-btn.round { border-radius: 15px; }
+.ebs-btn:disabled { opacity: .4; cursor: default; }
+
+/* Chọn trạng thái */
+.ebs-opts { display: flex; flex-direction: column; padding: 0 8px 32px; }
+.ebs-opt { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border: 0; border-radius: 12px; background: #fff; color: #1c1a17; font-family: inherit; font-size: 16px; font-weight: 500; text-align: left; cursor: pointer; transition: background-color .2s; }
+.ebs-opt.on { background: #f5f5f4; }
+.ebs-opt:disabled { opacity: .35; cursor: default; }
+.ebs-opt-l { flex: 1; }
+.ebs-ck { display: grid; color: #1c1a17; opacity: 0; transform: scale(.6); transition: opacity .2s, transform .3s cubic-bezier(.3, 1.6, .5, 1); }
+.ebs-opt.on .ebs-ck { opacity: 1; transform: none; }
+
+/* Danh sách nhân viên (Figma "Staff availability") */
+.ebs-staff { display: flex; flex-direction: column; gap: 4px; padding: 0 12px; }
+.ebs-body.ebs-staff { padding-bottom: 32px; }
+.ebs-staff-row { display: flex; align-items: center; gap: 10px; padding: 12px; border: 0; border-radius: 12px; background: #fff; color: #1c1a17; font-family: inherit; text-align: left; cursor: pointer; transition: background-color .2s; }
+.ebs-staff-row.on { background: #f5f5f4; }
+.ebs-staff-nm { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ebs-staff-l { font-size: 14px; color: #57534e; white-space: nowrap; }
+.ebs-free { border-top: 1px solid #f5f5f4; padding: 32px 0; display: flex; flex-direction: column; gap: 12px; }
+.ebs-free-h { margin: 0; padding: 0 24px; font-size: 18px; font-weight: 600; color: #1c1a17; }
+.ebs-bullet { display: block; padding-left: 8px; color: #1c1a17; }
+
+/* Đổi ngày giờ */
+.ebs-inputs { display: flex; flex-direction: column; gap: 8px; padding: 0 24px 32px; }
+.ebs-input { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 16px; border: 1px solid #e7e5e4; border-radius: 10px; color: #1c1a17; }
+.ebs-input input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-family: inherit; font-size: 16px; color: #1c1a17; }
+
+@media (prefers-reduced-motion: reduce) {
+  .eb { animation: none; }
+  .ebs-ov, .ebs, .ebs-opt, .ebs-ck, .ebs-staff-row, .eb-dot { transition: none; }
+}

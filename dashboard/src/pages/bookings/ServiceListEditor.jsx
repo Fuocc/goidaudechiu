@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CaretDown, CaretRight, DotsSixVertical, Plus } from '@phosphor-icons/react';
 import Roll from '../../components/motion/Roll';
 import { installTapRipple } from '../../components/motion/tapRipple';
-import { formatPrice } from './helpers';
+import { vnd } from './editBooking';
 import { isPlaceholder, reorder, rowTimes } from './serviceList';
 import '../../styles/service-editor.css';
 
@@ -140,7 +140,7 @@ export default function ServiceListEditor({ ids, byId, startTime, onChange, onOp
                   </div>
                 </div>
                 <div className="se-r">
-                  <span className="se-pr">{isPlaceholder(s) ? 'Mặc định' : formatPrice(s.price)}</span>
+                  <span className="se-pr">{isPlaceholder(s) ? 'Mặc định' : vnd(s.price)}</span>
                   <span className="se-dg"><DotsSixVertical size={24} /></span>
                 </div>
               </div>
