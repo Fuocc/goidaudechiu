@@ -10,6 +10,7 @@ The owner's standing rules for every UI change (agreed 2026-11-29). Read before 
 ## Interaction
 - **Tap highlight on every tappable element:** a highlight spreads from the tapped point, covers the element's tappable area and fades out within 1s (like Slack's section toggle).
 - **Generous tap areas:** a section's collapse control covers the whole header row, not just the icon.
+- **Collapse chevron:** points down when the section is fully open, up when collapsed.
 - **Gaps:** 4px between list items (services etc.) so selected items never merge.
 - **Drag:** the drag handle shows only after tap and hold (~400ms); the held item lifts.
 - **Tapping a service** opens the service list and scrolls that service into clear view.
