@@ -99,3 +99,23 @@ export function changeLines(saved, order, byId) {
   }
   return lines;
 }
+
+// Danh sách dịch vụ ban đầu của lịch: theo service_list (#37); lịch cũ chỉ có service_id → một dòng
+export function initialServiceIds(booking) {
+  const list = (booking?.service_list || []).map(s => s.service_id).filter(Boolean);
+  if (list.length) return list;
+  const one = booking?.service_id || booking?.services?.id;
+  return one ? [one] : [];
+}
+
+// Hai danh sách giống nhau cả thứ tự
+export const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+// Tra dịch vụ theo id: thực đơn trước; dịch vụ đã ngưng thì lấy theo bản lưu trong lịch
+export function serviceLookup(services, booking) {
+  const snap = new Map((booking?.service_list || []).map(s => [s.service_id, {
+    id: s.service_id, name: s.name, duration_minutes: s.duration_minutes,
+    price: s.price, color: s.color, shortcodes: s.shortcodes || []
+  }]));
+  return id => services.find(s => s.id === id) || snap.get(id);
+}

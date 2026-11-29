@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isPlaceholder, togglePick, applyPicks, resetToPlaceholder, reorder,
-  summarize, rowTimes, matchesQuery, countByCategory, changeLines
+  summarize, rowTimes, matchesQuery, countByCategory, changeLines,
+  initialServiceIds, sameList, serviceLookup
 } from './serviceList.js';
 
 const S = [
@@ -87,4 +88,25 @@ test('dòng tóm tắt khi lưu: thêm, bỏ, đổi thứ tự, đổi sang Gi�
     { kind: 'remove', text: 'Bỏ dịch vụ: Ý dễ chịu' },
     { kind: 'remove', text: 'Bỏ dịch vụ: Tẩy tế bào chết da đầu' }
   ]);
+});
+
+test('danh sách ban đầu của lịch: theo service_list, lịch cũ chỉ có service_id thì một dòng', () => {
+  assert.deepEqual(initialServiceIds({ service_id: 'g2', service_list: [{ service_id: 'g2' }, { service_id: 'm3' }] }), ['g2', 'm3']);
+  assert.deepEqual(initialServiceIds({ service_id: 'g2', service_list: [] }), ['g2']);
+  assert.deepEqual(initialServiceIds({ services: { id: 'g1' } }), ['g1']);
+  assert.deepEqual(initialServiceIds({}), []);
+});
+
+test('so sánh hai danh sách theo cả thứ tự', () => {
+  assert.equal(sameList(['a', 'b'], ['a', 'b']), true);
+  assert.equal(sameList(['a', 'b'], ['b', 'a']), false);
+  assert.equal(sameList(['a'], ['a', 'b']), false);
+});
+
+test('tra dịch vụ: thực đơn trước, dịch vụ đã ngưng thì lấy theo bản lưu trong lịch', () => {
+  const lookup = serviceLookup([{ id: 'g1', name: 'Ý vội vàng', duration_minutes: 30, price: 89000 }],
+    { service_list: [{ service_id: 'old', name: 'Dịch vụ cũ', duration_minutes: 45, price: 100000, color: '#abc' }] });
+  assert.equal(lookup('g1').name, 'Ý vội vàng');
+  assert.deepEqual(lookup('old'), { id: 'old', name: 'Dịch vụ cũ', duration_minutes: 45, price: 100000, color: '#abc', shortcodes: [] });
+  assert.equal(lookup('nope'), undefined);
 });
