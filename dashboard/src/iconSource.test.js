@@ -10,14 +10,6 @@ const SRC = path.dirname(fileURLToPath(import.meta.url));
 
 // File chưa chuyển sang Phosphor. Mỗi ticket (#45 đến #48) xoá các file của mình khỏi đây; #49 làm danh sách rỗng.
 const CHUA_CHUYEN = [
-  // #46 các trang quản lý
-  'pages/Services.jsx',
-  'pages/Customers.jsx',
-  'pages/Employees.jsx',
-  'pages/EmployeeSchedules.jsx',
-  'pages/Branches.jsx',
-  'pages/Settings.jsx',
-  'pages/ShareLink.jsx',
   // #47 màn hình lịch hẹn
   'pages/bookings/BookingToolbar.jsx',
   'pages/bookings/CalendarView.jsx',

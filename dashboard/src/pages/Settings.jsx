@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { FiSave, FiClock, FiSettings, FiZap, FiPlus, FiEdit2, FiTrash2, FiPlay, FiList } from 'react-icons/fi';
+import { FloppyDisk, Clock, Gear, Lightning, Plus, PencilSimple, Trash, Play, ListBullets, X } from '@phosphor-icons/react';
 import {
   getSettings, updateSetting,
   getWebhooks, createWebhook, updateWebhook, deleteWebhook, testWebhook,
@@ -312,7 +312,7 @@ function Settings() {
           <div className="settings-grid">
             <div className="card">
               <div className="card-header" style={{ display: 'flex', justifyContent: 'start', alignItems: 'center', gap: '12px' }}>
-                <FiClock size={20} color="#e67e22" />
+                <Clock size={20} color="#e67e22" />
                 <h3 className="card-title">Thời gian nghỉ cho khách đặt online (Buffer)</h3>
               </div>
               <div className="card-body">
@@ -336,7 +336,7 @@ function Settings() {
                     aria-busy={isBusy('save:buffer_time')}
                   >
                     <BusyLabel busy={isBusy('save:buffer_time')} text="Đang lưu...">
-                      <FiSave className="btn-icon" />
+                      <FloppyDisk className="btn-icon" />
                       Lưu cài đặt
                     </BusyLabel>
                   </button>
@@ -346,7 +346,7 @@ function Settings() {
 
             <div className="card">
               <div className="card-header" style={{ display: 'flex', justifyContent: 'start', alignItems: 'center', gap: '12px' }}>
-                <FiClock size={20} color="#e67e22" />
+                <Clock size={20} color="#e67e22" />
                 <h3 className="card-title">Thời gian chờ khách đến trễ</h3>
               </div>
               <div className="card-body">
@@ -370,7 +370,7 @@ function Settings() {
                     aria-busy={isBusy('save:late_arrival_grace')}
                   >
                     <BusyLabel busy={isBusy('save:late_arrival_grace')} text="Đang lưu...">
-                      <FiSave className="btn-icon" />
+                      <FloppyDisk className="btn-icon" />
                       Lưu cài đặt
                     </BusyLabel>
                   </button>
@@ -380,7 +380,7 @@ function Settings() {
 
             <div className="card">
               <div className="card-header" style={{ display: 'flex', justifyContent: 'start', alignItems: 'center', gap: '12px' }}>
-                <FiSettings size={20} color="#2563eb" />
+                <Gear size={20} color="#2563eb" />
                 <h3 className="card-title">Hỏi trước khi lưu lịch chồng nhau</h3>
               </div>
               <div className="card-body">
@@ -412,7 +412,7 @@ function Settings() {
             <div className="settings-section-header">
               <div className="webhook-promo">
                 <div className="webhook-promo-icon">
-                  <FiZap size={20} className="webhook-promo-svg" />
+                  <Lightning size={20} className="webhook-promo-svg" />
                 </div>
                 <div>
                   <div className="webhook-promo-title">Tích hợp Zapier / Automation</div>
@@ -422,7 +422,7 @@ function Settings() {
                 </div>
               </div>
               <button className="btn btn-primary" onClick={openCreateWebhook}>
-                <FiPlus className="btn-icon" /> Thêm Webhook
+                <Plus className="btn-icon" /> Thêm Webhook
               </button>
             </div>
 
@@ -448,7 +448,7 @@ function Settings() {
                       <tr>
                         <td colSpan="5">
                           <div className="empty-state">
-                            <FiZap size={32} />
+                            <Lightning size={32} />
                             <h4>Chưa có webhook</h4>
                             <p>Thêm webhook đầu tiên để tích hợp Zapier</p>
                           </div>
@@ -490,10 +490,10 @@ function Settings() {
                                 disabled={isBusy(`webhook:test:${w.id}`)}
                                 aria-busy={isBusy(`webhook:test:${w.id}`)}
                               >
-                                <BusyLabel busy={isBusy(`webhook:test:${w.id}`)}><FiPlay size={14} /></BusyLabel>
+                                <BusyLabel busy={isBusy(`webhook:test:${w.id}`)}><Play size={14} /></BusyLabel>
                               </button>
                               <button className="btn-icon" onClick={() => openEditWebhook(w)} title="Sửa">
-                                <FiEdit2 size={14} />
+                                <PencilSimple size={14} />
                               </button>
                               <button
                                 className="btn-icon btn-danger"
@@ -502,7 +502,7 @@ function Settings() {
                                 disabled={isBusy(`webhook:delete:${w.id}`)}
                                 aria-busy={isBusy(`webhook:delete:${w.id}`)}
                               >
-                                <BusyLabel busy={isBusy(`webhook:delete:${w.id}`)}><FiTrash2 size={14} /></BusyLabel>
+                                <BusyLabel busy={isBusy(`webhook:delete:${w.id}`)}><Trash size={14} /></BusyLabel>
                               </button>
                             </div>
                             {testResult?.id === w.id && (
@@ -565,7 +565,7 @@ function Settings() {
                   aria-busy={isBusy('save:tour')}
                 >
                   <BusyLabel busy={isBusy('save:tour')} text="Đang lưu...">
-                    <FiSave className="btn-icon" />
+                    <FloppyDisk className="btn-icon" />
                     Lưu thứ tự
                   </BusyLabel>
                 </button>
@@ -598,7 +598,7 @@ function Settings() {
                           <div className="staff-phone">{s.phone || 'Chưa có SĐT'}</div>
                         </div>
                         <div className="tour-item-handle">
-                          <FiList size={18} />
+                          <ListBullets size={18} />
                         </div>
                       </div>
                     ))}
@@ -617,10 +617,7 @@ function Settings() {
             <div className="modal-header">
               <h3>{editingWebhook ? 'Sửa Webhook' : 'Thêm Webhook'}</h3>
               <button className="modal-close" aria-label="Đóng" onClick={() => setWebhookModalOpen(false)}>
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M19 5L5 19" stroke="black" stroke-miterlimit="10"></path>
-                  <path d="M5 5L19 19" stroke="black" stroke-miterlimit="10"></path>
-                </svg>
+                <X size={24} />
               </button>
             </div>
             <form onSubmit={handleWebhookSubmit}>
