@@ -6,6 +6,10 @@ import { viVN } from '@clerk/localizations';
 import App from './App';
 import './index.css';
 import { Provider } from "./components/ui/provider";
+import { IconContext } from '@phosphor-icons/react';
+
+// Mặc định cho mọi icon Phosphor (#43): nét regular, màu theo chữ xung quanh. Cỡ đặt riêng ở từng chỗ, mặc định 1em.
+const ICON_MAC_DINH = { weight: 'regular', color: 'currentColor', size: '1em' };
 
 // Import your Publishable Key
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY || 'pk_test_placeholder';
@@ -27,7 +31,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <BrowserRouter>
       <ClerkProvider publishableKey={PUBLISHABLE_KEY} localization={viVN}>
         <Provider>
-          <App />
+          <IconContext.Provider value={ICON_MAC_DINH}>
+            <App />
+          </IconContext.Provider>
         </Provider>
       </ClerkProvider>
     </BrowserRouter>
