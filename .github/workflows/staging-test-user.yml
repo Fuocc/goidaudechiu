@@ -1,0 +1,55 @@
+# Tạo (hoặc cập nhật) tài khoản nhân viên thử "claude-test" trên Clerk, để trình duyệt
+# cloud đăng nhập vào bản staging. Dùng Clerk Backend API, không cần mở trang Clerk.
+# Secret: CLERK_SECRET_KEY và STAGING_TEST_PASSWORD (chủ dự án tự đặt).
+# Không in mật khẩu hay khóa ra log. Thiếu secret thì bỏ qua.
+name: Staging test user
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - '.github/workflows/staging-test-user.yml'
+
+jobs:
+  user:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tạo hoặc cập nhật tài khoản claude-test
+        env:
+          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+          PASSWORD: ${{ secrets.STAGING_TEST_PASSWORD }}
+        run: |
+          node <<'JS'
+          const key = process.env.CLERK_SECRET_KEY, password = process.env.PASSWORD;
+          if (!key || !password) { console.log('Chưa có secret CLERK_SECRET_KEY hoặc STAGING_TEST_PASSWORD, bỏ qua.'); process.exit(0); }
+          const USERNAME = 'claude-test', ROLE = 'staff';
+          const api = async (method, path, body) => {
+            const res = await fetch('https://api.clerk.com/v1' + path, {
+              method, headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+              body: body ? JSON.stringify(body) : undefined
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              const errs = (data.errors || []).map(e => `${e.code}: ${e.long_message || e.message}`).join('; ');
+              throw new Error(`${method} ${path.split('?')[0]} → ${res.status} ${errs}`);
+            }
+            return data;
+          };
+          (async () => {
+            const found = await api('GET', '/users?username=' + USERNAME);
+            let user = found[0];
+            if (user) {
+              user = await api('PATCH', '/users/' + user.id, { password, skip_password_checks: true, sign_out_of_other_sessions: false });
+              console.log('Đã cập nhật mật khẩu cho tài khoản có sẵn.');
+            } else {
+              user = await api('POST', '/users', { username: USERNAME, password, skip_password_checks: true, public_metadata: { role: ROLE } });
+              console.log('Đã tạo tài khoản mới.');
+            }
+            await api('PATCH', `/users/${user.id}/metadata`, { public_metadata: { role: ROLE } });
+            console.log(`Tài khoản: ${USERNAME}, id ${user.id}, role ${ROLE}`);
+          })().catch(e => { console.error('Lỗi:', e.message); process.exit(1); });
+          JS
