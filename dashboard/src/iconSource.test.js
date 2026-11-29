@@ -10,9 +10,6 @@ const SRC = path.dirname(fileURLToPath(import.meta.url));
 
 // File chưa chuyển sang Phosphor. Mỗi ticket (#45 đến #48) xoá các file của mình khỏi đây; #49 làm danh sách rỗng.
 const CHUA_CHUYEN = [
-  // #48 trợ lí AI và thông báo
-  'components/AIChatPanel.jsx',
-  'components/sidebar/NotificationPanel.jsx',
 ];
 
 // Không phải icon, được giữ lại: logo và hình minh hoạ (số <svg> tối đa trong file).
