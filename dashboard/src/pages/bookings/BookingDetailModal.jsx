@@ -6,6 +6,10 @@ import { toast } from 'react-toastify';
 import { formatPrice } from './helpers';
 import TimePickerInput from '../../components/TimePickerInput';
 import BusyLabel from '../../components/BusyLabel';
+import { useState } from 'react';
+import ServiceListEditor from './ServiceListEditor';
+import ServicePickerSheet from './ServicePickerSheet';
+import { applyPicks, resetToPlaceholder } from './serviceList';
 
 // Modal chi tiết / sửa lịch hẹn (tab Lịch + tab Khách, menu Nhân bản / Hủy lịch)
 // Component trình bày: state + handler vẫn nằm ở Bookings.jsx, truyền vào qua props.
@@ -30,6 +34,9 @@ export default function BookingDetailModal({
   handleSaveDetail,
   handleSelectSuggestion,
   handleTimeChange,
+  serviceListEditable,
+  detailLookup,
+  handleServiceIdsChange,
   isDetailModified,
   moreMenuRef,
   searchSuggestions,
@@ -44,6 +51,8 @@ export default function BookingDetailModal({
   showCalendar,
   showDetailMore
 }) {
+  // Màn Chọn dịch vụ (chỉ khi sửa danh sách dịch vụ trên điện thoại): null = đóng, còn lại = id dịch vụ cần cuộn tới
+  const [picker, setPicker] = useState({ open: false, focusId: null });
   return (
     <>
       {detailModal && (
@@ -111,6 +120,33 @@ export default function BookingDetailModal({
               )}
               {detailTab === 'schedule' ? (
                 <div className="detail-view">
+                  {serviceListEditable ? (
+                    <>
+                      <ServiceListEditor
+                        ids={detailEdit.service_ids || []}
+                        byId={detailLookup}
+                        startTime={detailEdit.start_time}
+                        onChange={handleServiceIdsChange}
+                        onOpenPicker={focusId => setPicker({ open: true, focusId })}
+                      />
+                      <ServicePickerSheet
+                        open={picker.open}
+                        focusId={picker.focusId}
+                        services={services}
+                        initial={detailEdit.service_ids || []}
+                        onClose={ids => {
+                          setPicker(p => ({ ...p, open: false }));
+                          const next = ids && applyPicks(detailEdit.service_ids || [], ids, detailLookup);
+                          if (next) handleServiceIdsChange(next);
+                        }}
+                        onPlaceholder={() => {
+                          setPicker(p => ({ ...p, open: false }));
+                          const ids = resetToPlaceholder(services);
+                          if (ids) handleServiceIdsChange(ids);
+                        }}
+                      />
+                    </>
+                  ) : (
                   <div className="booking-row no-hover">
                     <div className="booking-row-icon">
                       <div className="service-icon-dot sm" style={{ background: services.find(s => s.id === detailEdit.service_id)?.color || '#0d8a3f' }}></div>
@@ -158,6 +194,7 @@ export default function BookingDetailModal({
                       </div>
                     </div>
                   </div>
+                  )}
 
                   <div className="booking-row no-hover">
                     <div className="booking-row-icon">

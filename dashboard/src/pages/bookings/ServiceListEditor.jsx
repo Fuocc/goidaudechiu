@@ -1,0 +1,156 @@
+import { useEffect, useRef, useState } from 'react';
+import { CaretDown, CaretRight, DotsSixVertical, Plus } from '@phosphor-icons/react';
+import Roll from '../../components/motion/Roll';
+import { installTapRipple } from '../../components/motion/tapRipple';
+import { formatPrice } from './helpers';
+import { isPlaceholder, reorder, rowTimes } from './serviceList';
+import '../../styles/service-editor.css';
+
+const hm12 = (hhmm) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+};
+const HOLD_MS = 400;
+
+// Phần "Dịch vụ" trong Chỉnh lịch trên điện thoại (#38, Figma Edit Booking + khung kéo 58693:717).
+// Bấm cả hàng tiêu đề để thu gọn; bấm chữ "Dịch vụ" hoặc một dịch vụ để mở Chọn dịch vụ;
+// giữ 400ms để nhấc dịch vụ lên và kéo đổi thứ tự.
+export default function ServiceListEditor({ ids, byId, startTime, onChange, onOpenPicker }) {
+  const [open, setOpen] = useState(true);
+  const [liftId, setLiftId] = useState(null);
+  const bodyRef = useRef(null);
+  const rowsRef = useRef(null);
+  const pend = useRef(null);
+  const drag = useRef(null);
+
+  useEffect(() => { installTapRipple(); }, []);
+
+  const times = startTime && startTime.includes(':') ? rowTimes(ids, byId, startTime) : [];
+  const timeOf = id => times.find(t => t.id === id);
+  const onlyPlaceholder = ids.length === 1 && isPlaceholder(byId(ids[0]));
+
+  const toggle = () => {
+    const b = bodyRef.current;
+    if (!b) { setOpen(o => !o); return; }
+    const h = b.scrollHeight;
+    const closing = open;
+    setOpen(!closing);
+    b.style.overflow = 'hidden';
+    const kf = [{ height: `${h}px`, opacity: 1 }, { height: '0px', opacity: 0 }];
+    const a = b.animate(closing ? kf : kf.slice().reverse(), { duration: 340, easing: 'cubic-bezier(.3,.75,.1,1)' });
+    a.onfinish = () => { b.style.height = closing ? '0px' : ''; b.style.overflow = closing ? 'hidden' : ''; };
+    if (!closing) b.style.height = '';
+  };
+
+  const cancelPend = () => {
+    if (!pend.current) return;
+    clearTimeout(pend.current.timer);
+    pend.current.el.classList.remove('charge');
+    pend.current = null;
+  };
+
+  const onPointerDown = (e, id) => {
+    if (drag.current) return;
+    const el = e.currentTarget;
+    el.classList.add('charge');
+    pend.current = { id, el, x: e.clientX, y: e.clientY, timer: 0 };
+    if (ids.length > 1) pend.current.timer = setTimeout(() => lift(e.pointerId, e.clientY), HOLD_MS);
+  };
+
+  const lift = (pointerId, y) => {
+    const p = pend.current; pend.current = null;
+    if (!p) return;
+    p.el.classList.remove('charge');
+    const rows = [...rowsRef.current.children];
+    const from = rows.indexOf(p.el);
+    drag.current = { id: p.id, el: p.el, from, to: from, y0: y, rows, h: p.el.offsetHeight + 4 };
+    setLiftId(p.id);
+    try { rowsRef.current.setPointerCapture(pointerId); } catch { /* không sao */ }
+    try { navigator.vibrate?.(8); } catch { /* không sao */ }
+  };
+
+  const onPointerMove = (e) => {
+    if (pend.current && Math.hypot(e.clientX - pend.current.x, e.clientY - pend.current.y) > 8) cancelPend();
+    const d = drag.current; if (!d) return;
+    const dy = e.clientY - d.y0;
+    d.el.style.transform = `translateY(${dy}px) scale(1.02)`;
+    const to = Math.max(0, Math.min(d.rows.length - 1, d.from + Math.round(dy / d.h)));
+    if (to !== d.to) {
+      d.to = to;
+      d.rows.forEach((r, i) => {
+        if (r === d.el) return;
+        const shift = (i > d.from && i <= to) ? -d.h : (i < d.from && i >= to) ? d.h : 0;
+        r.style.transition = 'transform .26s cubic-bezier(.3,.75,.1,1)';
+        r.style.transform = shift ? `translateY(${shift}px)` : '';
+      });
+      try { navigator.vibrate?.(4); } catch { /* không sao */ }
+    }
+  };
+
+  const onPointerUp = () => {
+    const d = drag.current;
+    if (pend.current && !d) { const id = pend.current.id; cancelPend(); onOpenPicker(id); return; }
+    cancelPend();
+    if (!d) return;
+    drag.current = null;
+    d.rows.forEach(r => { r.style.transition = 'none'; r.style.transform = ''; });
+    // FLIP: ghi vị trí trước khi đổi thứ tự để các dòng trượt về chỗ mới
+    const before = new Map(d.rows.map(r => [r.dataset.id, r.getBoundingClientRect().top]));
+    const dropTop = d.el.getBoundingClientRect().top;
+    onChange(reorder(ids, d.from, d.to));
+    requestAnimationFrame(() => {
+      [...rowsRef.current.children].forEach(r => {
+        const prev = r.dataset.id === d.id ? dropTop : before.get(r.dataset.id);
+        const dy = prev - r.getBoundingClientRect().top;
+        r.style.transition = '';
+        if (dy) r.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.3,.75,.1,1)' });
+      });
+      setTimeout(() => setLiftId(null), 200);
+    });
+  };
+
+  return (
+    <div className="se">
+      <div className="se-head tap" role="button" tabIndex={0} aria-expanded={open}
+        onClick={e => { if (!e.target.closest('.se-title')) toggle(); }}
+        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } }}>
+        <button type="button" className="se-title tap" onClick={() => onOpenPicker(null)}>
+          Dịch vụ <CaretRight size={10} weight="bold" color="#78716C" />
+        </button>
+        <span className={`se-chev ${open ? '' : 'shut'}`}><CaretDown size={16} weight="bold" /></span>
+      </div>
+      <div className="se-body" ref={bodyRef}>
+        <div className="se-rows" ref={rowsRef} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+          onPointerCancel={() => { cancelPend(); onPointerUp(); }} onContextMenu={e => e.preventDefault()}>
+          {ids.map(id => {
+            const s = byId(id) || { name: '', duration_minutes: 0, price: 0 };
+            const t = timeOf(id);
+            const held = liftId === id;
+            const detail = isPlaceholder(s) || held
+              ? `${t ? hm12(t.start) : ''}${t ? ' - ' : ''}${s.duration_minutes} phút`
+              : `${s.duration_minutes} phút`;
+            return (
+              <div key={id} data-id={id} className={`se-row tap ${held ? 'lifted' : ''}`}
+                onPointerDown={e => onPointerDown(e, id)}>
+                <div className="se-l">
+                  <span className="se-sq" style={{ background: s.color || '#d6d3d1' }} />
+                  <div>
+                    <div className="se-nm">{s.name}</div>
+                    <div className="se-dt"><Roll text={detail} /></div>
+                  </div>
+                </div>
+                <div className="se-r">
+                  <span className="se-pr">{isPlaceholder(s) ? 'Mặc định' : formatPrice(s.price)}</span>
+                  <span className="se-dg"><DotsSixVertical size={24} /></span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <button type="button" className="se-add tap" onClick={() => onOpenPicker(null)}>
+          <Plus size={20} /> <Roll text={onlyPlaceholder ? 'Chọn dịch vụ' : 'Thêm dịch vụ'} />
+        </button>
+      </div>
+    </div>
+  );
+}

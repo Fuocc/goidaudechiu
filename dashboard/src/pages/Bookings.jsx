@@ -22,6 +22,7 @@ import {
   WALK_IN_NORMALIZED, PLACEHOLDER_NORMALIZED, formatTime,
   getLogicalDate, convertYToTime, calculateEndTime
 } from './bookings/helpers';
+import { initialServiceIds, sameList, serviceLookup, summarize } from './bookings/serviceList';
 import BookingToolbar from './bookings/BookingToolbar';
 import CalendarView from './bookings/CalendarView';
 import BookingListView from './bookings/BookingListView';
@@ -1108,6 +1109,10 @@ function Bookings() {
         // 1. Update Booking
         const bookingUpdate = {
           service_id: detailEdit.service_id,
+          // Danh sách dịch vụ sửa ở điện thoại (#38): gửi service_ids theo thứ tự khi đã đổi
+          ...(detailEdit.service_ids?.length && detailEdit.service_ids[0] === detailEdit.service_id &&
+            !sameList(detailEdit.service_ids, initialServiceIds(detailModal))
+            ? { service_ids: detailEdit.service_ids } : {}),
           branch_id: detailEdit.branch_id,
           start_time: detailEdit.start_time,
           booking_date: detailEdit.booking_date,
@@ -1168,6 +1173,7 @@ function Bookings() {
 
     setDetailEdit({
       service_id: booking.service_id || booking.services?.id || '',
+      service_ids: initialServiceIds(booking),
       service_search: booking.services?.name || '',
       branch_id: booking.branch_id || booking.branches?.id || '',
       booking_date: booking.booking_date || '',
@@ -1261,10 +1267,31 @@ function Bookings() {
     scheduleDetailAvailabilityCheck(updated, 'Nhân viên không làm việc hoặc không có ca trực vào ngày đã chọn.');
   };
 
+  // Tổng thời lượng: theo danh sách dịch vụ nếu danh sách đang khớp dịch vụ đầu, không thì một dịch vụ như cũ
+  const detailLookup = useMemo(() => serviceLookup(services, detailModal), [services, detailModal]);
+  const detailDuration = (edit) => (edit.service_ids?.length && edit.service_ids[0] === edit.service_id
+    ? summarize(edit.service_ids, detailLookup).minutes
+    : services.find(s => s.id === edit.service_id)?.duration_minutes || 0);
+
+  // Đổi danh sách dịch vụ (Chỉnh lịch trên điện thoại): dịch vụ đầu = service_id, giờ kết thúc theo tổng thời lượng
+  const handleServiceIdsChange = (ids) => {
+    if (!ids?.length) return;
+    const first = detailLookup(ids[0]);
+    const updated = {
+      ...detailEdit,
+      service_ids: ids,
+      service_id: ids[0],
+      service_search: first?.name || '',
+      end_time: calculateEndTime(detailEdit.start_time, summarize(ids, detailLookup).minutes)
+    };
+    setDetailEdit(updated);
+    scheduleDetailAvailabilityCheck(updated, 'Nhân viên không làm việc hoặc không có ca trực vào khung giờ mới.');
+  };
+
   const handleTimeChange = (type, newVal) => {
     const updated = { ...detailEdit, [type]: newVal };
     if (type === 'start_time') {
-      const duration = services.find(s => s.id === detailEdit.service_id)?.duration_minutes || 0;
+      const duration = detailDuration(detailEdit);
       updated.end_time = calculateEndTime(newVal, duration);
     }
     setDetailEdit(updated);
@@ -1275,6 +1302,7 @@ function Bookings() {
     if (!detailModal || !detailEdit) return false;
     return (
       detailEdit.service_id !== (detailModal.service_id || detailModal.services?.id) ||
+      !sameList(detailEdit.service_ids || [], initialServiceIds(detailModal)) ||
       detailEdit.branch_id !== (detailModal.branch_id || detailModal.branches?.id) ||
       detailEdit.booking_date !== detailModal.booking_date ||
       detailEdit.start_time !== (detailModal.start_time || '').substring(0, 5) ||
@@ -1502,6 +1530,9 @@ function Bookings() {
         handleSaveDetail={handleSaveDetail}
         handleSelectSuggestion={handleSelectSuggestion}
         handleTimeChange={handleTimeChange}
+        serviceListEditable={isMobile && !!detailModal && getGroupMembers(detailModal).length <= 1}
+        detailLookup={detailLookup}
+        handleServiceIdsChange={handleServiceIdsChange}
         isDetailModified={isDetailModified}
         moreMenuRef={moreMenuRef}
         searchSuggestions={searchSuggestions}
