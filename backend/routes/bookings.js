@@ -644,7 +644,7 @@ router.get('/:id', async (req, res) => {
 
 /**
  * PUT /api/bookings/:id — nhân viên sửa 1 lịch (sửa chi tiết, kéo thả trên lịch)
- * Body: { service_id, branch_id, start_time, employee_id (bắt buộc, null = chưa xếp NV),
+ * Body: { service_id | service_ids (danh sách có thứ tự, #38), branch_id, start_time, employee_id (bắt buộc, null = chưa xếp NV),
  *         end_time?, booking_date?, notes?, internal_note?, customer_id?, temporary_name?,
  *         customer_update? { name, phone, email, habits }, allow_conflict? (đã bấm "Vẫn lưu"),
  *         scope? ('group' = Cả nhóm | 'booking' = Chỉ khách này) }
@@ -653,9 +653,13 @@ router.get('/:id', async (req, res) => {
  */
 router.put('/:id', async (req, res) => {
   try {
-    const { service_id, branch_id, start_time, end_time, notes, customer_id, booking_date, internal_note, temporary_name, customer_update } = req.body;
-    if (!service_id || !branch_id || !start_time || !('employee_id' in req.body)) {
-      return res.status(400).json({ error: 'service_id, branch_id, start_time, employee_id are required' });
+    const { service_id, service_ids, branch_id, start_time, end_time, notes, customer_id, booking_date, internal_note, temporary_name, customer_update } = req.body;
+    // service_ids (có thứ tự, #38) hoặc service_id (= danh sách 1 dịch vụ)
+    if (service_ids !== undefined && !Array.isArray(service_ids)) {
+      return res.status(400).json({ error: 'service_ids must be an array' });
+    }
+    if ((!service_id && service_ids === undefined) || !branch_id || !start_time || !('employee_id' in req.body)) {
+      return res.status(400).json({ error: 'service_id (or service_ids), branch_id, start_time, employee_id are required' });
     }
 
     const result = await changeBooking(supabase, {
@@ -663,7 +667,8 @@ router.put('/:id', async (req, res) => {
       bookingId: req.params.id,
       scope: scopeOf(req.body),
       change: {
-        service_id, branch_id, start_time, end_time, notes, customer_id, booking_date, internal_note, temporary_name, customer_update,
+        ...(service_ids !== undefined ? { service_ids } : { service_id }),
+        branch_id, start_time, end_time, notes, customer_id, booking_date, internal_note, temporary_name, customer_update,
         // employee_id rỗng / null = lịch chưa xếp nhân viên (cột "Chưa xếp NV")
         employee_id: req.body.employee_id || null
       },
