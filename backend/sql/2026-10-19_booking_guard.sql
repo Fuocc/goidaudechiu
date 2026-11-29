@@ -1,4 +1,4 @@
--- Booking guard (ROADMAP.md › 1): ghi lịch "khóa → kiểm tra lại → ghi" trong MỘT transaction.
+-- Booking guard (docs/booking-rules.md): ghi lịch "khóa → kiểm tra lại → ghi" trong MỘT transaction.
 -- Backend lên kế hoạch (chọn NV / giường) bằng JS, rồi gọi booking_guard_write() để:
 --   1) khóa theo NGÀY (pg_advisory_xact_lock, sắp xếp ngày tăng dần → 2 lệnh dời lịch qua 2 ngày không khóa chéo nhau),
 --   2) kiểm tra lại trùng NV (có buffer) / trùng giường (không buffer) — bỏ qua lịch đã hủy và giữ chỗ đã hết hạn,

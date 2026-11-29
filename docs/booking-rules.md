@@ -1,12 +1,6 @@
-# Roadmap: Dashboard booking & team communication
+# Booking rules
 
-Goal: staff manage bookings and communicate easily, and the backend never double-books.
-
-Legend: `[ ]` todo · `[~]` in progress · `[x]` done. Update this file as work lands.
-
----
-
-## Booking rules (agreed)
+Agreed rules for placing bookings. The booking guard tests (`backend/integration/bookingGuard.spec.js`) are written from this file: if a rule changes, update it here first, then the test.
 
 | Who books | Buffer time | Shifts / beds | Overlap allowed? |
 |---|---|---|---|
@@ -27,7 +21,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done. Update this file as work 
 - Undo restores the previous state without an overlap question. Time, therapist, bed and branch go back through the booking engine: the old therapist is restored exactly (overlap accepted); the old bed is kept if free, otherwise another free bed is picked, so a bed is never double-booked (agreed 28/10). Undo of an AI create still deletes the rows it created.
 - AI reassign (therapist off sick, moved branch): moves that therapist's `pending` / `confirmed` Bookings of the day and online holds to the chosen therapist if free, otherwise the first free on-shift therapist (tour order), keeping each start time. `arrived` and `completed` Bookings keep their therapist (history / treatment in progress; staff change those by hand). Nobody free → that Booking stays and is reported (agreed 28/10).
 
-### Group rules (agreed 23/10)
+## Group rules (agreed 23/10)
 
 Words as in `GLOSSARY.md`: **Booking** = one guest, **Group** = Bookings of guests booked together, **Contact** = the person the Group is booked under. Decision record: `docs/adr/0001-group-moves-share-one-start-time.md`.
 
@@ -56,7 +50,7 @@ Words as in `GLOSSARY.md`: **Booking** = one guest, **Group** = Bookings of gues
 - **Leaving cancelled** (staff, e.g. cancel pressed by mistake; agreed 24/10): a cancelled Booking can be set to confirmed / pending / completed, with the same scope question (asked only if other guests in the Group are cancelled too; Cả nhóm = every cancelled guest). Each goes back to their own time and therapist through the booking engine, all-or-nothing, one "Vẫn lưu?" (bed re-picked if taken). No Last booking time check. `arrived` only comes from check-in.
 - **Undo** of a Group change restores every Booking it touched, in one step.
 
-### Time limits (agreed 23/10)
+## Time limits (agreed 23/10)
 
 - **Last booking time** = latest start. For now it is the branch's per-weekday `close`; later its own per-branch, per-weekday setting.
 - Branch with no hours set for that day → **08:00–20:00** everywhere (same as the dashboard default; agreed 24/10). A day marked closed keeps today's behaviour (no online slots, no extra reason).
@@ -65,93 +59,3 @@ Words as in `GLOSSARY.md`: **Booking** = one guest, **Group** = Bookings of gues
 - Start after Last booking time (or check-in later than the grace): online refused; staff "Vẫn lưu?" reason; AI blocked + confirm token.
 - **Closing time** (future setting): fixed time → a treatment ending after it is refused online and gets a "Vẫn lưu?" reason for staff / AI; "after last service" (YOi, and every branch until the setting exists) → no check.
 - A treatment never crosses midnight (hard refusal). Therapist shifts must still cover the whole treatment.
-
----
-
-## 0. Housekeeping
-- [ ] Delete the discontinued "Ý 4 tay" services (`Ý 4 tay - Đỉnh cao dễ chịu`, `Ý 4 tay - Gấp đôi dễ chịu`)
-- [ ] Remove `TEST ·` bookings on 19/10 when no longer needed
-
-## 1. Booking guard (P0): no double booking from AI / online
-- [x] Tests written first — `cd backend && npm run test:guard` ([integration/bookingGuard.spec.js](backend/integration/bookingGuard.spec.js)). Baseline 19/10: **8 pass / 13 fail**. Tests are the spec: don't edit them to make code pass; change this file first if a rule changes.
-- [x] One shared booking engine used by staff, web, AI, holds, check-in
-- [x] Apply rules per source (table above)
-- [x] Atomic write: lock branch/day, re-check, then write (Postgres function)
-- [x] AI create checks shift hours + beds, returns `blocked` reason
-- [x] AI update re-checks conflicts when the service/duration changes
-- [x] AI branch change no longer leaves a booking without a therapist
-- [x] Expired temporary holds stop blocking slots (today they linger until the next hold request triggers cleanup)
-- [x] New tests for the 19/10 decisions (AI branch change, AI confirm token, setting off, buffer 0, unassigned save, off-shift / bed warnings, no-bed branch, expired hold, AI late check-in) — approved 19/10. Baseline 19/10 with them: **38 tests · 11 pass / 27 fail**
-- [x] AI overlap confirmation via one-time server token + prompt asks "Vẫn lưu?"
-- [x] SQL migration ([backend/sql/2026-10-19_booking_guard.sql](backend/sql/2026-10-19_booking_guard.sql)) — dry run + applied 19/10; backend can call `booking_guard_write`, anon key is denied
-- **Done when:** `npm run test:guard` is all green — ✅ 19/10: **39/39 pass** (3 runs in a row), unit tests 38/38; checked in the real dashboard + AI chat
-
-## 1b. Booking change module + Group scope (P0) — spec #8
-Rules: "Group rules" and "Time limits" above. One fresh session per ticket (`/implement <n>`), owner approval before code.
-
-| Wave | Tickets (same wave = can run in parallel) | Starts when |
-|---|---|---|
-| 1 | [x] #9 Prefactor: Booking change module + staff edit of a single Booking (23/10; the 3 check-in guard tests still need a run between 10:30 and 20:00, tracked in #10) | now |
-| 2 | [x] #10 Staff move a Group (Cả nhóm / Chỉ khách này) (24/10; check-in guard tests from #9 ran and passed) · [x] #11 Start-time limits (24/10; Last booking time = `close`, midnight refused, fallback 08:00–20:00) | #9 done |
-| 3 | [x] #12 Staff group-wide fields (26/10; Contact rule + chosen-therapist rule added to "Group rules"; AI branch change still its own logic, moves to #15) · [x] #13 Cancel as status (26/10; cancel + status with scope, leaving cancelled through the engine, Cả nhóm skips arrived / completed; no status buttons yet, they come with §7) · [x] #14 Check-in scope + Late arrival grace (24/10; real-app check, AI confirm-token scope fix + its guard test, and the AI guest list when the guest is unclear carried to #15) | #12, #13: #10 done · #14: #10 and #11 done |
-| 4 | [x] #15 AI update_booking through the module (28/10; allow-list, notes replace before → after, one token per Group, guest list when unclear for update / check-in / cancel, check-in token on normalised scope; real-app check incl. #14's; multi-service per Booking left for its own ticket) | #12 and #11 done |
-| 5 | [x] #16 Undo + AI reassign through the module (28/10; Undo restores through the booking engine — old therapist exact, bed re-picked if taken, never asks; reassign skips arrived / completed; real-app check of AI Group move / cancel + Undo) | #15 and #13 done |
-
-Running tickets in parallel:
-- **Never run `npm run test:guard` in two sessions at once.** Every guard test wipes all `TEST-GUARD · ` data in the one shared Supabase, so parallel runs delete each other's fixtures. Code in parallel; take turns running the guard suite.
-- Parallel tickets touch the same files (staff booking routes, Bookings page, AI tools): give each its own branch or worktree off `dev` and merge one at a time, re-running all tests after each merge.
-
-## 2. Settings
-- [x] "Buffer for online bookings" (minutes, global): field exists — fix default 15 → 0 (UI + `availability.js`), clarify it's online only
-- [x] "Ask before saving overlapping staff bookings" (on/off)
-
-## 3. Overlap warnings & visibility for staff (P0)
-- [x] Keep the requested therapist; warn if busy instead of silently reassigning
-- [x] Check-in warns when the new time overlaps the therapist's next booking
-- [x] "Vẫn lưu" dialog on create + check-in (reuse the edit dialog), listing every reason — *in P0 phase*
-- [x] Bookings without a therapist are visible (own "Chưa xếp NV" column) — *in P0 phase*
-- [x] Calendar shows overlapping bookings side by side (6px gap; `overlapLayout.js`, dashboard `npm test`)
-- [ ] Status visible in card's popup details (confirmed / arrived / late / completed)
-
-## 4. Booking history (P1)
-- [x] Cancel = `status: cancelled` (no more hard delete) — #13, 26/10
-- [ ] Store `source` (web / ai / staff), `created_by`, `updated_by`
-- [ ] `booking_events` table with before/after for each change
-- [ ] "Lịch sử" tab in booking detail
-
-## 5. Team notifications (P1): staff ↔ staff ↔ admin
-- [ ] Per-user read/unread
-- [ ] Notify on move, cancel, check-in, staff overlap, AI change, with source label
-- [ ] Staff handoff note field (separate from `internal_note`)
-- [ ] Admin view of all overlaps/overrides
-
-## 6. AI assistant (P1–P2)
-- [ ] Follows the branch/date currently on screen
-- [ ] Preview + confirm before move / cancel / group changes
-- [ ] Shared AI action log visible to admin
-
-## 7. Mobile front desk redesign (P1, owner-led)
-Requirements from testing:
-- [ ] Therapist shown on every card
-- [ ] Arrived guests stay visible
-- [ ] Now / Next / Late grouping
-- [ ] Visible actions: Khách đến, Dời, Hủy, Hoàn thành
-- [ ] Overlaps visible; touch-friendly calendar
-- [ ] Clear status on every card
-
-## 8. Shifts that mean something (P2)
-- [ ] Replace auto 09:00–22:00 every day with shift templates
-- [ ] Align shifts with branch opening hours
-- [ ] A therapist covering another branch for one day (today a move changes their Home branch for good; branch-change rules then follow the cover)
-
-## 9. Performance (P2)
-- [ ] Remove duplicate API calls on load (~5 s, 20+ requests today)
-- [ ] One bootstrap request for branches/services/settings
-
----
-
-## Evidence (tested 19/10/2026 on CN 1)
-- Two parallel creates for Duyên 16:00 → **both saved, same therapist and bed**
-- Requested Bằng while busy → silently given to Duyên
-- Late check-in 12:15 → 13:15 overlapped Chị Vân 13:30 with no warning
-- AI correctly refused to double-book Duyên 16:00

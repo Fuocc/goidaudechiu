@@ -178,7 +178,7 @@ test('mỗi loại vướng mắc có câu tiếng Việt dễ hiểu', () => {
   assert.match(describeConflict({ type: 'no_bed' }), /giường/);
 });
 
-// ---- Giờ nhận khách muộn nhất (Last booking time) — ROADMAP.md › "Time limits" ----
+// ---- Giờ nhận khách muộn nhất (Last booking time) — docs/booking-rules.md › "Time limits" ----
 const closingAt = (lastBookingTime, o) => ({ ...makeDay(o), lastBookingTime });
 
 test('bắt đầu đúng Last booking time → không vướng; muộn 1 phút → after_last_booking', () => {

@@ -1,5 +1,5 @@
 /**
- * Phần chuyển đổi (thuần) cho tool AI → Booking change. Xem ROADMAP.md › "Group rules" (AI tools).
+ * Phần chuyển đổi (thuần) cho tool AI → Booking change. Xem docs/booking-rules.md › "Group rules" (AI tools).
  */
 const { toMinutes, endTime } = require('./timeOfDay');
 
@@ -84,7 +84,7 @@ const titleOf = (s) => {
 };
 
 /**
- * Tên (+ vài số trong SĐT) người dùng nói → khách đặt (Contact) của lịch. Xem ROADMAP.md › "Group rules" (AI tools).
+ * Tên (+ vài số trong SĐT) người dùng nói → khách đặt (Contact) của lịch. Xem docs/booking-rules.md › "Group rules" (AI tools).
  * @param name      tên người dùng nói, VD "Chị Linh"
  * @param phoneHint vài số trong SĐT, VD "4050" (không bắt buộc)
  * @param customers hồ sơ khách tìm theo tên [{ id, name, phone }]
