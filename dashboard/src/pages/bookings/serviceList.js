@@ -1,0 +1,101 @@
+// Logic thuần cho phần Dịch vụ trong Chỉnh lịch (#38): chọn / bỏ chọn, sắp thứ tự, Giữ chỗ,
+// chân trang "Đã chọn n", giờ từng dòng, tìm theo tên hoặc mã, và các dòng tóm tắt khi lưu.
+// Không dùng React: màn hình chỉ gọi các hàm này. `byId` trả về dịch vụ theo id.
+
+// Dịch vụ "Giữ chỗ" (lịch tạo chưa chọn dịch vụ) nhận theo tên, giống backend (bookingChange.js)
+export const isPlaceholder = (service) =>
+  (service?.name || '').trim().toLowerCase() === 'giữ chỗ';
+
+// Bấm một dịch vụ trong "Chọn dịch vụ": chưa chọn → thêm vào cuối, đã chọn → bỏ
+export const togglePick = (picks, id) =>
+  picks.includes(id) ? picks.filter(x => x !== id) : [...picks, id];
+
+// Lưu lựa chọn: giữ thứ tự cũ, thêm dịch vụ mới vào cuối. Có dịch vụ thật → bỏ Giữ chỗ.
+// Không chọn gì → null (danh sách rỗng bị từ chối, giữ nguyên lịch).
+export function applyPicks(order, picks, byId) {
+  const real = picks.filter(id => !isPlaceholder(byId(id)));
+  if (!real.length) return null;
+  return order.filter(id => real.includes(id)).concat(real.filter(id => !order.includes(id)));
+}
+
+// "Giữ chỗ 75 phút": về một dòng Giữ chỗ. Không có dịch vụ Giữ chỗ → null.
+export function resetToPlaceholder(services) {
+  const hold = services.find(isPlaceholder);
+  return hold ? [hold.id] : null;
+}
+
+// Kéo thả: chuyển phần tử ở vị trí `from` sang vị trí `to`
+export function reorder(list, from, to) {
+  const next = list.slice();
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+}
+
+// Số dịch vụ, tổng tiền, tổng thời lượng (phút)
+export function summarize(ids, byId) {
+  return ids.reduce((acc, id) => {
+    const s = byId(id) || {};
+    acc.count += 1;
+    acc.price += Number(s.price) || 0;
+    acc.minutes += Number(s.duration_minutes) || 0;
+    return acc;
+  }, { count: 0, price: 0, minutes: 0 });
+}
+
+const toMin = (hhmm) => { const [h, m] = String(hhmm).split(':').map(Number); return h * 60 + (m || 0); };
+const toHHMM = (min) => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+
+// Giờ từng dòng: dịch vụ sau bắt đầu khi dịch vụ trước xong
+export function rowTimes(ids, byId, start) {
+  let t = toMin(start);
+  return ids.map(id => {
+    const begin = t;
+    t += Number(byId(id)?.duration_minutes) || 0;
+    return { id, start: toHHMM(begin), end: toHHMM(t) };
+  });
+}
+
+// Bỏ dấu tiếng Việt, chữ thường
+export const normalize = (s) =>
+  String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase();
+
+// Tìm theo tên (không dấu) hoặc theo đầu mã (gõ liền, không phân biệt hoa thường)
+export function matchesQuery(service, query) {
+  const q = normalize(query).trim();
+  if (!q) return true;
+  if (normalize(service.name).includes(q)) return true;
+  const code = q.replace(/\s+/g, '');
+  return (service.shortcodes || []).some(c => normalize(c).startsWith(code));
+}
+
+// Số trên mỗi nhóm: chỉ đếm dịch vụ khớp với ô tìm kiếm
+export function countByCategory(services, query) {
+  const out = {};
+  services.forEach(s => {
+    const cat = s.category || '';
+    out[cat] = (out[cat] || 0) + (matchesQuery(s, query) ? 1 : 0);
+  });
+  return out;
+}
+
+// Các dòng tóm tắt trong khay "Lưu thay đổi trước khi thoát?"
+export function changeLines(saved, order, byId) {
+  const name = id => byId(id)?.name || '';
+  const lines = [];
+  const holdNow = order.length === 1 && isPlaceholder(byId(order[0]));
+  const holdBefore = saved.length === 1 && isPlaceholder(byId(saved[0]));
+  if (holdNow && !holdBefore) {
+    lines.push({ kind: 'placeholder', text: `Đổi sang Giữ chỗ ${byId(order[0]).duration_minutes} phút` });
+  }
+  order.filter(id => !saved.includes(id) && !isPlaceholder(byId(id)))
+    .forEach(id => lines.push({ kind: 'add', text: `Thêm dịch vụ: ${name(id)}` }));
+  saved.filter(id => !order.includes(id) && !isPlaceholder(byId(id)))
+    .forEach(id => lines.push({ kind: 'remove', text: `Bỏ dịch vụ: ${name(id)}` }));
+  const kept = order.filter(id => saved.includes(id));
+  const keptBefore = saved.filter(id => order.includes(id));
+  if (kept.length > 1 && kept.some((id, i) => id !== keptBefore[i])) {
+    lines.push({ kind: 'order', text: `Đổi thứ tự dịch vụ: ${kept.map(name).join(', ')}` });
+  }
+  return lines;
+}
