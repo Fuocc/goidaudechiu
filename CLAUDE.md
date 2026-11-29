@@ -20,6 +20,7 @@ Run locally: `npm run dev --prefix backend` (port 3000) and `npm run dev --prefi
 - **`backend/.env` points at the production Supabase** (not live yet, but real data). Test bookings created by hand start with `TEST · ` and are deleted afterwards.
 - **Database changes** go into a new SQL file in `backend/sql/` named `YYYY-MM-DD_<topic>.sql`. It must be transactional and include a rollback. The owner runs it in Supabase; never run it yourself.
 - **Language:** UI text and code comments are in Vietnamese; keep new ones in Vietnamese.
+- **UI changes** follow the owner's rules in `docs/ui-motion.md`: prototype approved first, Figma exact, tap highlight and motion on every tappable element.
 - **Markdown files are git-ignored** except `CLAUDE.md`, `GLOSSARY.md` and `docs/**`.
 - **Planned work lives in GitHub Issues** (see "Agent skills"). There is no roadmap file.
 
