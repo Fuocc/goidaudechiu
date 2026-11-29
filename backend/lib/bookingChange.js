@@ -301,6 +301,17 @@ function writeSet(from, set) {
 }
 
 /**
+ * 1 dòng "updates" cho booking_guard_write: danh sách dịch vụ (#38) đi cạnh set ("services"), không nằm trong
+ * các cột cần ghi — DB đọc r->'services' để thay danh sách, còn set chỉ gồm cột của bảng bookings.
+ */
+function guardUpdate(id, from, set) {
+  const { services, ...columns } = set;
+  const row = { id, set: writeSet(from, columns) };
+  if (services) row.services = services;
+  return row;
+}
+
+/**
  * Đổi 1 lịch đã có: kiểm tra → (tùy chọn) cập nhật hồ sơ khách → ghi (đổi vị trí thì qua booking engine)
  * → đọc lại + broadcast. Lịch thuộc nhóm: scope 'group' áp field áp cho cả nhóm (ngày / giờ, chi nhánh,
  * dịch vụ, ghi chú, ghi chú nội bộ, khách đặt) cho mọi khách chưa hủy, 'booking' chỉ khách này. NV luôn chỉ cho khách này.
@@ -456,8 +467,9 @@ async function changeBooking(supabase, { source, bookingId, scope, change, confi
           return {
             updates: rows.map(r => {
               const a = byRef.get(r.id);
-              const set = writeSet(r.from, r.set);
-              return { id: r.id, set: a ? { ...set, employee_id: a.employee_id, bed_id: a.bed_id } : set };
+              const row = guardUpdate(r.id, r.from, r.set);
+              if (a) row.set = { ...row.set, employee_id: a.employee_id, bed_id: a.bed_id };
+              return row;
             })
           };
         }
@@ -476,7 +488,7 @@ async function changeBooking(supabase, { source, bookingId, scope, change, confi
       // Vị trí KHÔNG đổi (NV / chi nhánh / ngày / giờ ghi lại đúng giá trị cũ) và chỉ 1 lịch → không cần khóa
       // + kiểm tra trùng; vẫn ghi qua booking_guard_write để danh sách dịch vụ đổi cùng service_id (1 transaction)
       const { data: written, error: upErr } = await supabase.rpc('booking_guard_write', {
-        p: { updates: [{ id: booking.id, set: writeSet(booking, target.set) }] }
+        p: { updates: [guardUpdate(booking.id, booking, target.set)] }
       });
       if (upErr) throw upErr;
       if (!written?.ok) throw new Error('booking_guard_write không ghi được lịch');
@@ -703,4 +715,4 @@ async function rotateTour(supabase, branchId, employeeId) {
   await supabase.from('settings').upsert({ key: tourKey, value: tour }, { onConflict: 'key' });
 }
 
-module.exports = { planChange, planCheckIn, planStatusChange, planRestore, planReassign, changeBooking, changeStatus, restoreBookings, reassignEmployee, writeSet, RESTORE_FIELDS };
+module.exports = { guardUpdate, planChange, planCheckIn, planStatusChange, planRestore, planReassign, changeBooking, changeStatus, restoreBookings, reassignEmployee, writeSet, RESTORE_FIELDS };

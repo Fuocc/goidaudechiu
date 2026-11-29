@@ -648,3 +648,14 @@ test('#38 danh sách đổi + dashboard gửi lại end_time cũ → giờ kết
   const t = only(listPlan(oneService(), { service_ids: ['s1', 's2'], end_time: '16:00' }));
   assert.equal(t.set.end_time, '16:15');
 });
+
+test('#38 guardUpdate: danh sách dịch vụ đi cạnh set (booking_guard_write đọc "services" ngoài set), không nằm trong cột cần ghi', () => {
+  const { guardUpdate } = require('./bookingChange');
+  const rows = [{ service_id: 's1', price: 300000, duration_minutes: 60 }, { service_id: 's2', price: 150000, duration_minutes: 15 }];
+  assert.deepEqual(
+    guardUpdate('bk1', { service_id: 's1' }, { service_id: 's1', end_time: '16:15', services: rows }),
+    { id: 'bk1', set: { end_time: '16:15' }, services: rows }
+  );
+  // Không đổi danh sách → không gửi "services"
+  assert.deepEqual(guardUpdate('bk1', { service_id: 's1' }, { service_id: 's1', notes: 'x' }), { id: 'bk1', set: { notes: 'x' } });
+});
