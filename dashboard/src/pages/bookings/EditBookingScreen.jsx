@@ -9,10 +9,11 @@ import { installTapRipple } from '../../components/motion/tapRipple';
 import Roll from '../../components/motion/Roll';
 import ServiceListEditor from './ServiceListEditor';
 import ServicePickerSheet from './ServicePickerSheet';
+import StaffPickerScreen from './StaffPickerScreen';
 import EditSheet, { SheetLine } from './EditSheet';
 import { applyPicks, changeLines, initialServiceIds, resetToPlaceholder, summarize } from './serviceList';
 import {
-  STATUS_OPTIONS, conflictSheet, dateLabel, editChangeLines, guestLine, hm12, primaryAction, range12,
+  STATUS_OPTIONS, conflictSheet, dateLabel, editChangeLines, guestLine, hm12, primaryAction,
   screenStatus, staffAvailability, statusChange, statusMeta
 } from './editBooking';
 import heroBooked from '../../assets/edit-booking/hero-booked.webp';
@@ -34,6 +35,7 @@ export default function EditBookingScreen({
   isModified, busy, onEditChange, onDateTime, onServiceIds, onSave, onStatus, onClose
 }) {
   const [picker, setPicker] = useState({ open: false, focusId: null });
+  const [staffPicker, setStaffPicker] = useState(false);
   const [sheet, setSheet] = useState(null); // { type, data, closing }
   const answerRef = useRef(null); // resolve của khay đang mở
   const wantTimeRef = useRef(false); // bấm "Chọn giờ khác" trong khay vướng mắc
@@ -131,10 +133,11 @@ export default function EditBookingScreen({
     if (to) changeStatus(to);
   };
 
-  const openStaffSheet = async () => {
-    if (busy) return;
-    const chosen = await ask('staff', {}, edit.employee_id || '');
-    if (chosen !== null && chosen !== undefined) onEditChange({ employee_id: chosen, employee_search: employeeName(chosen) });
+  // Mở màn Chọn nhân viên (Figma S2)
+  const openStaffSheet = () => { if (!busy) setStaffPicker(true); };
+  const closeStaffPicker = (chosen) => {
+    setStaffPicker(false);
+    if (chosen !== undefined && chosen !== (edit.employee_id || '')) onEditChange({ employee_id: chosen, employee_search: employeeName(chosen) });
   };
 
   const openDateSheet = async () => {
@@ -310,17 +313,8 @@ export default function EditBookingScreen({
         </div>
       </EditSheet>
 
-      {/* Chọn nhân viên */}
-      <EditSheet open={sheetOpen && sheet.type === 'staff'} onClose={() => answer(null)}
-        icon={<Users size={24} />} title="Chọn nhân viên"
-        subtitle={edit.start_time && edit.end_time ? `từ ${range12(edit.start_time, edit.end_time)}` : ''}
-        actions={[{ key: 'go', label: pick !== (edit.employee_id || '') ? (pick ? `Chọn ${employeeName(pick)}` : 'Để trống nhân viên') : 'Giữ nguyên', primary: true }]}
-        onAction={() => answer(pick !== (edit.employee_id || '') ? pick : null)}>
-        <div className="ebs-body ebs-staff">
-          <StaffRow id="" name="Nhân viên trống" label="Mặc định" on={pick === ''} onPick={setPick} empty />
-          {staffRows.map(r => <StaffRow key={r.id} {...r} on={pick === r.id} onPick={setPick} />)}
-        </div>
-      </EditSheet>
+      {/* Chọn nhân viên (Figma S2) */}
+      <StaffPickerScreen open={staffPicker} rows={staffRows} current={edit.employee_id || ''} onClose={closeStaffPicker} />
 
       {/* Đổi ngày giờ */}
       <EditSheet open={sheetOpen && sheet.type === 'date'} onClose={() => answer(null)}

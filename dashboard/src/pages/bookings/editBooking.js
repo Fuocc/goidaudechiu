@@ -80,6 +80,22 @@ const empOf = (b) => b.employee_id || b.employees?.id || null;
 // Nhân viên rảnh trong khung giờ của lịch (chỉ nhân viên có ca hôm đó).
 // Rảnh: không có lịch nào tới hết ca → "Rảnh cả buổi", có → "Rảnh đến {giờ lịch kế}".
 // Bận: "Rảnh sau {giờ xong lịch / giờ vào ca}", hoặc "Hết ca lúc {giờ}" nếu không còn kịp trong ca.
+// Màn "Chọn nhân viên" (Figma S2): người rảnh không ghi gì; người bận ghi "Bận tới …"; hết ca giữ chữ cũ
+export function staffPickerRows(rows) {
+  return rows.map(r => ({ id: r.id, name: r.name, free: r.free, info: r.free ? '' : (r.busyUntil ? `Bận tới ${r.busyUntil}` : r.label) }));
+}
+
+// Màu ô chữ cái nhân viên: 4 tông trong Figma S1/S2 (nền, chữ), cố định theo mã nhân viên
+const STAFF_TONES = [
+  { bg: '#FCF3E9', fg: '#E6A02A' }, { bg: '#E7EFE6', fg: '#25836B' },
+  { bg: '#EFE6EF', fg: '#7E2583' }, { bg: '#EFE9E6', fg: '#834025' }
+];
+export function staffTone(key) {
+  let h = 0;
+  for (const ch of String(key ?? '')) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return STAFF_TONES[h % STAFF_TONES.length];
+}
+
 export function staffAvailability({ employees = [], schedules = [], bookings = [], bookingId, start, end }) {
   const s = toMin(start); const e = toMin(end);
   const rows = [];
@@ -106,11 +122,11 @@ export function staffAvailability({ employees = [], schedules = [], bookings = [
     const at = `${Math.floor(after / 60)}:${after % 60}`;
     const endAt = `${Math.floor(shift.to / 60)}:${shift.to % 60}`;
     rows.push({ id: emp.id, name: emp.name, free: false, rank: fits ? 2 : 3, at: after, order,
-      label: fits ? `Rảnh sau ${hm12(at)}` : `Hết ca lúc ${hm12(endAt)}` });
+      busyUntil: fits ? hm12(at) : '', label: fits ? `Rảnh sau ${hm12(at)}` : `Hết ca lúc ${hm12(endAt)}` });
   });
   return rows
     .sort((a, b) => a.rank - b.rank || a.at - b.at || a.order - b.order)
-    .map(({ id, name, free, label }) => ({ id, name, free, label }));
+    .map(({ id, name, free, label, busyUntil = '' }) => ({ id, name, free, label, busyUntil }));
 }
 
 // Một dòng vướng mắc: phần chữ xám (lead) + phần đậm (value)

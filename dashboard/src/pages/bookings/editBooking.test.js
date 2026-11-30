@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   screenStatus, statusChange, primaryAction, vnd, hm12, range12, dateLabel, guestLine,
-  staffAvailability, conflictSheet, editChangeLines, runWithPrompts
+  staffAvailability, conflictSheet, editChangeLines, runWithPrompts, staffPickerRows, staffTone
 } from './editBooking.js';
 
 test('trạng thái màn hình: pending/confirmed là Đã đặt', () => {
@@ -172,4 +172,19 @@ test('gửi lại theo lời đáp: bấm "Chọn giờ khác" / đóng khay →
   assert.equal(await runWithPrompts(call, {}, { scope: async () => null, conflict: async () => null }), null);
   const other = async () => { throw { status: 500, message: 'x' }; };
   await assert.rejects(runWithPrompts(other, {}, { scope: async () => null, conflict: async () => null }));
+});
+
+test('màn Chọn nhân viên (Figma S2): người rảnh không ghi gì, người bận ghi "Bận tới …", hết ca giữ nguyên', () => {
+  const rows = staffPickerRows(staffAvailability({ employees: emps, schedules: shifts, bookings: day, bookingId: 'me', start: '14:30', end: '16:00' }));
+  assert.deepEqual(rows.map(r => [r.id, r.info]), [['mi', ''], ['nh', ''], ['vy', 'Bận tới 4:00 PM']]);
+  const late = staffPickerRows(staffAvailability({ employees: [emps[0]], schedules: shifts, bookings: [], start: '20:30', end: '21:30' }));
+  assert.deepEqual(late.map(r => r.info), ['Hết ca lúc 9:00 PM']);
+});
+
+test('màu ô chữ cái nhân viên: 4 tông của Figma, cố định theo người', () => {
+  const tones = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(staffTone);
+  tones.forEach(t => assert.match(t.bg, /^#[0-9A-F]{6}$/) && assert.match(t.fg, /^#[0-9A-F]{6}$/));
+  assert.deepEqual(staffTone('vy'), staffTone('vy'));
+  assert.ok(new Set(tones.map(t => t.bg)).size > 1);
+  assert.ok(tones.every(t => ['#FCF3E9', '#E7EFE6', '#EFE6EF', '#EFE9E6'].includes(t.bg)));
 });

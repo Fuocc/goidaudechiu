@@ -69,3 +69,10 @@
 @media (prefers-reduced-motion: reduce) {
   .ss, .ss-row, .ss-pr, .ss-ck, .ss-btn, .ss-foot { transition: none; }
 }
+
+/* Danh sách nhân viên (S2) */
+.ss-people { display: flex; flex-direction: column; gap: 16px; padding: 27px 24px 24px; }
+.ss-person { display: flex; align-items: center; gap: 12px; width: 100%; padding: 0; border: 0; border-radius: 15px; background: none; font: inherit; text-align: left; cursor: pointer; }
+.ss-av { display: grid; place-items: center; flex-shrink: 0; width: 48px; height: 48px; border-radius: 15px; font-size: 32px; font-weight: 300; line-height: 1; }
+.ss-person-t { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ss-info { flex-shrink: 0; font-size: 14px; line-height: 19px; color: #57534e; }
