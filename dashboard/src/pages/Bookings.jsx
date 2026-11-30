@@ -25,6 +25,7 @@ import {
 import { initialServiceIds, sameList, serviceLookup, summarize } from './bookings/serviceList';
 import BookingToolbar from './bookings/BookingToolbar';
 import CalendarView from './bookings/CalendarView';
+import { serviceColor } from '../utils/serviceColor';
 import BookingListView from './bookings/BookingListView';
 import BookingDetailModal from './bookings/BookingDetailModal';
 import EditBookingScreen from './bookings/EditBookingScreen';
@@ -1530,11 +1531,13 @@ function Bookings() {
         isHold: sorted.every(isHoldBooking),
         endTime,
         serviceNames: unique(sorted.map(m => m.services?.name)).join(' + '),
+        // Màu chấm theo nhóm dịch vụ (tra thực đơn để có category)
+        dotColor: serviceColor(services.find(s => s.id === lead.service_id) || lead.services),
         notes: unique(sorted.map(m => m.notes)),
         internalNotes: unique(sorted.map(m => m.internal_note))
       };
     }).sort((a, b) => byStart(a.lead, b.lead));
-  }, [listBookings]);
+  }, [listBookings, services]);
 
   return (
     <div className='full-view full-view-bookings' style={{ '--staff-count': loading ? 3 : (calendarEmployees.length || 1) }}>

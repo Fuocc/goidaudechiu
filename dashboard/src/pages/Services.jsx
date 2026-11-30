@@ -12,6 +12,7 @@ import BusyLabel from '../components/BusyLabel';
 import { clickableProps } from '../utils/a11y';
 import { SERVICE_CATEGORIES as CATEGORIES, SERVICE_COLORS as COLORS } from '../config/business';
 import '../styles/services.css';
+import { serviceColor } from '../utils/serviceColor';
 
 function Services() {
   const confirmDialog = useConfirm();
@@ -202,7 +203,7 @@ function Services() {
                   services.map(svc => (
                     <tr key={svc.id}>
                       <td>
-                        <div className="service-color-dot" style={{ background: svc.color || '#ddd' }}></div>
+                        <div className="service-color-dot" style={{ background: serviceColor(svc) }}></div>
                       </td>
                       <td className="service-text-bold">{svc.name}</td>
                       <td><span className="badge badge-info">{svc.category || null}</span></td>
@@ -239,7 +240,7 @@ function Services() {
                 <div key={svc.id} className="mobile-card service-card" onClick={() => openEdit(svc)}>
                   <div className="mobile-card-row">
                     <div className="service-card-header">
-                      <div className="service-card-color" style={{ background: svc.color || '#ddd' }}></div>
+                      <div className="service-card-color" style={{ background: serviceColor(svc) }}></div>
                       <span className="service-card-name">{svc.name}</span>
                     </div>
                     <div className="mobile-card-actions" onClick={e => e.stopPropagation()}>

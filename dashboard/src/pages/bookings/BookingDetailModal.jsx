@@ -10,6 +10,7 @@ import { useState } from 'react';
 import ServiceListEditor from './ServiceListEditor';
 import ServicePickerSheet from './ServicePickerSheet';
 import { applyPicks, resetToPlaceholder } from './serviceList';
+import { serviceColor } from '../../utils/serviceColor';
 
 // Modal chi tiết / sửa lịch hẹn (tab Lịch + tab Khách, menu Nhân bản / Hủy lịch)
 // Component trình bày: state + handler vẫn nằm ở Bookings.jsx, truyền vào qua props.
@@ -149,7 +150,7 @@ export default function BookingDetailModal({
                   ) : (
                   <div className="booking-row no-hover">
                     <div className="booking-row-icon">
-                      <div className="service-icon-dot sm" style={{ background: services.find(s => s.id === detailEdit.service_id)?.color || '#0d8a3f' }}></div>
+                      <div className="service-icon-dot sm" style={{ background: serviceColor(services.find(s => s.id === detailEdit.service_id)) }}></div>
                     </div>
                     <div className="booking-row-content">
                       <div className="pos-relative">
@@ -181,7 +182,7 @@ export default function BookingDetailModal({
                               }
                               return (
                                 <div key={s.id} className="autocomplete-item" onMouseDown={() => handleSelectSuggestion('service', s, true)}>
-                                  <div className="service-icon-dot sm" style={{ background: s.color || '#F8F3EC' }}></div>
+                                  <div className="service-icon-dot sm" style={{ background: serviceColor(s) }}></div>
                                   <div className="customer-info">
                                     <div className="autocomplete-name">{s.name}</div>
                                     <div className="customer-phone">{formatPrice(s.price)}</div>

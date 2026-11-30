@@ -11,7 +11,7 @@ const LONG_PRESS_MS = 450;
 const LONG_PRESS_MOVE_PX = 10; // ngón tay lệch quá mức này = đang cuộn → không mở menu
 
 // Nội dung thẻ mobile — dùng cho cả thẻ trong danh sách và bản xem trước trong context menu
-function MobileCardContent({ lead, guestCount, status, endTime, serviceNames, notes, internalNotes }) {
+function MobileCardContent({ lead, guestCount, status, endTime, serviceNames, dotColor, notes, internalNotes }) {
   return (
     <>
       <div className="booking-card-mobile-header">
@@ -20,7 +20,7 @@ function MobileCardContent({ lead, guestCount, status, endTime, serviceNames, no
       </div>
       <div className="booking-card-mobile-body">
         <span className="booking-card-mobile-service">
-          <span className="service-icon-dot sm" style={{ background: lead.services?.color || '#0d8a3f' }}></span>
+          <span className="service-icon-dot sm" style={{ background: dotColor }}></span>
           {serviceNames || '-'}
         </span>
         <span className={`badge badge-${status}`}>{groupStatusLabel(status)}</span>

@@ -4,6 +4,7 @@ import Roll from '../../components/motion/Roll';
 import { installTapRipple } from '../../components/motion/tapRipple';
 import { formatPrice } from './helpers';
 import { countByCategory, isPlaceholder, matchesQuery, summarize, togglePick } from './serviceList';
+import { serviceColor } from '../../utils/serviceColor';
 
 const OTHER = 'Khác';
 
@@ -95,7 +96,7 @@ export default function ServicePickerSheet({ open, services, initial, focusId, o
                     tabIndex={0} onClick={() => setPicks(p => togglePick(p, s.id))}
                     onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setPicks(p => togglePick(p, s.id)); } }}>
                     <div className="se-l">
-                      <span className="se-sq" style={{ background: s.color || '#d6d3d1' }} />
+                      <span className="se-sq" style={{ background: serviceColor(s) }} />
                       <div>
                         <div className="se-nm">{s.name}</div>
                         <div className="se-dt">{s.duration_minutes} phút</div>

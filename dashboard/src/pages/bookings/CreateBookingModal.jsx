@@ -6,6 +6,7 @@ import { toast } from 'react-toastify';
 import { formatPrice, calculateEndTime } from './helpers';
 import TimePickerInput from '../../components/TimePickerInput';
 import BusyLabel from '../../components/BusyLabel';
+import { serviceColor } from '../../utils/serviceColor';
 
 // Modal tạo lịch hẹn mới (Dịch vụ, Ngày & giờ, Khách, Chi nhánh, Nhân viên, Ghi chú)
 // Component trình bày: state + handler vẫn nằm ở Bookings.jsx, truyền vào qua props.
@@ -49,7 +50,7 @@ export default function CreateBookingModal({
                   {/* 1 Row: Dịch vụ */}
                   <div className="booking-row no-hover">
                     <div className="booking-row-icon">
-                      <div className="service-icon-dot sm" style={{ background: selectedService?.color || '#F8F3EC' }}></div>
+                      <div className="service-icon-dot sm" style={{ background: serviceColor(selectedService) }}></div>
                     </div>
                     <div className="booking-row-content">
                       <div className="pos-relative">
@@ -81,7 +82,7 @@ export default function CreateBookingModal({
                               }
                               return (
                                 <div key={s.id} className="autocomplete-item" onMouseDown={() => handleSelectSuggestion('service', s)}>
-                                  <div className="service-icon-dot sm" style={{ background: s.color || '#F8F3EC' }}></div>
+                                  <div className="service-icon-dot sm" style={{ background: serviceColor(s) }}></div>
                                   <div className="customer-info">
                                     <div className="autocomplete-name">{s.name}</div>
                                     <div className="customer-phone">{formatPrice(s.price)}</div>

@@ -5,6 +5,7 @@ import { installTapRipple } from '../../components/motion/tapRipple';
 import { vnd } from './editBooking';
 import { isPlaceholder, reorder, rowTimes } from './serviceList';
 import '../../styles/service-editor.css';
+import { serviceColor } from '../../utils/serviceColor';
 
 const hm12 = (hhmm) => {
   const [h, m] = hhmm.split(':').map(Number);
@@ -133,7 +134,7 @@ export default function ServiceListEditor({ ids, byId, startTime, onChange, onOp
               <div key={id} data-id={id} className={`se-row tap ${held ? 'lifted' : ''}`}
                 onPointerDown={e => onPointerDown(e, id)}>
                 <div className="se-l">
-                  <span className="se-sq" style={{ background: s.color || '#d6d3d1' }} />
+                  <span className="se-sq" style={{ background: serviceColor(s) }} />
                   <div>
                     <div className="se-nm">{s.name}</div>
                     <div className="se-dt"><Roll text={detail} /></div>
