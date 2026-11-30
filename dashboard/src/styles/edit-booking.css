@@ -69,10 +69,11 @@
 .eb .se-dt { line-height: 1.35; }
 .eb .se-pr { line-height: normal; }
 .eb .se-row.lifted { background: var(--eb-100); }
-.eb .se-add, .eb-add { align-self: flex-start; margin: 8px 16px 0; display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 11px; border: 1px solid var(--eb-200); border-radius: 10px; background: #fff; color: var(--eb-800); font-size: 16px; font-weight: 500; cursor: pointer; }
+/* Nút có biểu tượng (Figma Buttons): phía biểu tượng đệm 12, phía chữ đệm 16, tính cả viền 1px */
+.eb .se-add, .eb-add { align-self: flex-start; margin: 8px 16px 0; display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 11px 15px 11px 11px; border: 1px solid var(--eb-200); border-radius: 10px; background: #fff; color: var(--eb-800); font-size: 16px; font-weight: 500; cursor: pointer; }
 .eb .se-add svg, .eb-add svg { width: 24px; height: 24px; }
 .eb-add-wrap { display: flex; }
-.eb-add { margin: 24px 16px 0; padding-right: 15px; } /* Nút "Thêm vào nhóm" (G1): đệm phải 16, gồm viền 1px */
+.eb-add { margin: 24px 16px 0; }
 
 .eb-staff-body { padding-top: 24px; }
 .eb-staff { display: flex; align-items: center; gap: 8px; padding: 12px 16px; margin: -12px 0; border-radius: 12px; cursor: pointer; user-select: none; }
