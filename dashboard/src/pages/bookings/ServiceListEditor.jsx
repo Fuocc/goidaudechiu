@@ -3,6 +3,7 @@ import { DotsSixVertical } from '@phosphor-icons/react';
 import { ActionsChevron, AddPlus, OpenCaret } from './figmaIcons';
 import Roll from '../../components/motion/Roll';
 import { installTapRipple } from '../../components/motion/tapRipple';
+import { edgeSpeed, scrollEdges, setHolding } from '../../components/motion/dragAssist';
 import { setCollapsed } from '../../components/motion/collapse';
 import { vnd } from './editBooking';
 import { isPlaceholder, reorder, rowTimes } from './serviceList';
@@ -27,6 +28,17 @@ export default function ServiceListEditor({ ids, byId, startTime, onChange, onOp
   const drag = useRef(null);
 
   useEffect(() => { installTapRipple(); }, []);
+  // Đang kéo thì chặn trình duyệt tự cuộn theo ngón tay (đăng ký sẵn, không thụ động, để iOS / Android tôn trọng);
+  // trang chỉ cuộn khi dòng đang kéo tới gần mép trên / dưới (tick bên dưới)
+  useEffect(() => {
+    const stop = (e) => { if (drag.current) e.preventDefault(); };
+    document.addEventListener('touchmove', stop, { passive: false });
+    return () => {
+      document.removeEventListener('touchmove', stop);
+      if (drag.current) cancelAnimationFrame(drag.current.raf);
+      setHolding(false);
+    };
+  }, []);
 
   const times = startTime && startTime.includes(':') ? rowTimes(ids, byId, startTime) : [];
   const timeOf = id => times.find(t => t.id === id);
@@ -42,13 +54,19 @@ export default function ServiceListEditor({ ids, byId, startTime, onChange, onOp
     clearTimeout(pend.current.timer);
     pend.current.el.classList.remove('charge');
     pend.current = null;
+    if (!drag.current) setHolding(false);
   };
 
   const onPointerDown = (e, id) => {
     if (drag.current) return;
     const el = e.currentTarget;
     el.classList.add('charge');
+    setHolding(true);
     pend.current = { id, el, x: e.clientX, y: e.clientY, timer: 0 };
+    // Buông tay ở ngoài danh sách trước khi nhấc → bỏ giữ
+    const off = () => { window.removeEventListener('pointerup', off); window.removeEventListener('pointercancel', off); if (!drag.current) cancelPend(); };
+    window.addEventListener('pointerup', off);
+    window.addEventListener('pointercancel', off);
     if (ids.length > 1) pend.current.timer = setTimeout(() => lift(e.pointerId, e.clientY), HOLD_MS);
   };
 
@@ -58,7 +76,20 @@ export default function ServiceListEditor({ ids, byId, startTime, onChange, onOp
     p.el.classList.remove('charge');
     const rows = [...rowsRef.current.children];
     const from = rows.indexOf(p.el);
-    drag.current = { id: p.id, el: p.el, from, to: from, y0: y, rows, h: p.el.offsetHeight + 4 };
+    const scroller = p.el.closest('.eb-scroll');
+    const d = { id: p.id, el: p.el, from, to: from, y0: y, y, rows, h: p.el.offsetHeight + 4, scroller, st0: scroller?.scrollTop || 0, raf: 0 };
+    drag.current = d;
+    // Gần mép trên / dưới → tự cuộn; dòng đang kéo vẫn nằm dưới ngón tay (cộng phần đã cuộn)
+    const tick = () => {
+      if (drag.current !== d) return;
+      if (d.scroller) {
+        const { top, bottom } = scrollEdges(d.scroller);
+        const v = edgeSpeed(d.y, top, bottom);
+        if (v) { d.scroller.scrollTop += v; place(d); }
+      }
+      d.raf = requestAnimationFrame(tick);
+    };
+    d.raf = requestAnimationFrame(tick);
     setLiftId(p.id);
     try { rowsRef.current.setPointerCapture(pointerId); } catch { /* không sao */ }
     try { navigator.vibrate?.(8); } catch { /* không sao */ }
@@ -67,7 +98,13 @@ export default function ServiceListEditor({ ids, byId, startTime, onChange, onOp
   const onPointerMove = (e) => {
     if (pend.current && Math.hypot(e.clientX - pend.current.x, e.clientY - pend.current.y) > 8) cancelPend();
     const d = drag.current; if (!d) return;
-    const dy = e.clientY - d.y0;
+    d.y = e.clientY;
+    place(d);
+  };
+
+  // Đặt dòng đang kéo theo ngón tay và cho các dòng khác nhường chỗ
+  const place = (d) => {
+    const dy = d.y - d.y0 + ((d.scroller?.scrollTop || 0) - d.st0);
     d.el.style.transform = `translateY(${dy}px) scale(1.02)`;
     const to = Math.max(0, Math.min(d.rows.length - 1, d.from + Math.round(dy / d.h)));
     if (to !== d.to) {
@@ -88,6 +125,8 @@ export default function ServiceListEditor({ ids, byId, startTime, onChange, onOp
     cancelPend();
     if (!d) return;
     drag.current = null;
+    cancelAnimationFrame(d.raf);
+    setHolding(false);
     // FLIP: ghi vị trí đang thấy (còn transform lúc kéo) TRƯỚC khi gỡ transform, để dòng thả ra
     // trượt tiếp từ chỗ ngón tay buông chứ không giật về chỗ cũ rồi mới trượt xuống
     const before = new Map(d.rows.map(r => [r.dataset.id, r.getBoundingClientRect().top]));

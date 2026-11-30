@@ -12,6 +12,8 @@ import { groupTotal, guestTap } from './groupView';
 import { canDrag, dropService, dropSpot } from './groupDrag';
 import { reorder } from './serviceList';
 import { phoneToast } from '../../components/phoneToast';
+import { edgeSpeed, scrollEdges, setHolding } from '../../components/motion/dragAssist';
+import '../../styles/service-editor.css';
 
 const HOLD_MS = 400;
 const APP = 'cubic-bezier(.3,.75,.1,1)';
@@ -34,9 +36,11 @@ function GuestBlock({ guest, onOpen, onMenu, secRef, spot, dragging, onRowDown, 
   useLayoutEffect(() => {
     const box = bodyRef.current?.querySelector('[data-rows]');
     if (!box) return;
-    // Chỉ các dòng dịch vụ (có data-id); vùng thả có hiệu ứng riêng
+    // Chỉ các dòng dịch vụ (có data-id); vùng thả có hiệu ứng riêng.
+    // Đo vị trí trong khối (offsetTop), không theo màn hình: cuộn trang hay thanh nút hiện / ẩn
+    // làm khối vẽ lại cũng không khiến các dòng trượt theo.
     const rows = [...box.querySelectorAll(':scope > [data-id]')];
-    const now = new Map(rows.map(el => [el.dataset.id, el.getBoundingClientRect().top]));
+    const now = new Map(rows.map(el => [el.dataset.id, el.offsetTop - box.offsetTop]));
     if (!reduced()) {
       rows.forEach(el => {
         const was = tops.current.get(el.dataset.id);
@@ -158,7 +162,7 @@ export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices,
     document.addEventListener('touchmove', stop, { passive: false });
     return () => document.removeEventListener('touchmove', stop);
   }, []);
-  useEffect(() => () => { clearTimeout(pend.current?.timer); live.current?.end?.(); }, []);
+  useEffect(() => () => { clearTimeout(pend.current?.timer); live.current?.end?.(); setHolding(false); }, []);
 
   const geometry = () => guestsRef.current.map(g => {
     const el = secs.current.get(g.id);
@@ -179,9 +183,11 @@ export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices,
     if (live.current || !canDrag(row.service) || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const el = e.currentTarget;
     el.classList.add('charge');
+    setHolding(true);
     const p = { el, x: e.clientX, y: e.clientY, timer: 0 };
     pend.current = p;
-    const cancel = () => {
+    const cancel = (lifting) => {
+      if (lifting !== true) setHolding(false);
       clearTimeout(p.timer); el.classList.remove('charge');
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', cancel);
       window.removeEventListener('pointercancel', cancel);
@@ -191,7 +197,7 @@ export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices,
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', cancel);
     window.addEventListener('pointercancel', cancel);
-    p.timer = setTimeout(() => { cancel(); lift(el, guest, row, p.y2 ?? p.y); }, HOLD_MS);
+    p.timer = setTimeout(() => { cancel(true); lift(el, guest, row, p.y2 ?? p.y); }, HOLD_MS);
   };
 
   const lift = (el, guest, row, y) => {
@@ -217,13 +223,9 @@ export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices,
       if (live.current !== s) return;
       // Gần mép trên / dưới vùng cuộn → tự cuộn để kéo tới khách ở xa
       if (scroller) {
-        const b = scroller.getBoundingClientRect();
-        // Mép dưới là đỉnh thanh nút dưới cùng (nổi trên nội dung), để vùng thả không nằm khuất sau nó
-        const bar = host.querySelector('.eb-bar:not(.away)');
-        const bottom = bar ? Math.min(b.bottom, bar.getBoundingClientRect().top) : b.bottom;
-        const edge = 64;
-        const v = s.y < b.top + edge ? -(b.top + edge - s.y) / 4 : s.y > bottom - edge ? (s.y - (bottom - edge)) / 4 : 0;
-        if (v) scroller.scrollTop += Math.max(-16, Math.min(16, v));
+        const { top, bottom } = scrollEdges(scroller);
+        const v = edgeSpeed(s.y, top, bottom);
+        if (v) scroller.scrollTop += v;
       }
       const spot = dropSpot(s.y, geometry(), s.from);
       const same = (a, b) => (a === b) || (a && b && a.id === b.id && a.at === b.at && !!a.move === !!b.move);
@@ -252,6 +254,7 @@ export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices,
     const finish = (cancelled) => {
       s.end();
       live.current = null;
+      setHolding(false);
       dragged.current = Date.now();
       const spot = cancelled ? null : s.spot;
       setDrag(null);

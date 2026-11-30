@@ -49,3 +49,6 @@
 /* Ô cố định cỡ Figma cho icon Phosphor (figmaIcons.jsx): icon canh giữa, tràn ra ngoài không đẩy chữ */
 .fi-cell { position: relative; display: inline-block; flex-shrink: 0; }
 .fi-cell > svg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+/* Đang giữ để kéo (Chỉnh lịch, Lịch nhóm): không bôi chọn chữ, không hiện menu giữ lâu của iOS */
+html.drag-holding, html.drag-holding * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.se-row { -webkit-touch-callout: none; }

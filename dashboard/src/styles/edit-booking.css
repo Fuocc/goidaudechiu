@@ -76,7 +76,7 @@
 .eb-add { margin: 24px 16px 0; }
 
 .eb-staff-body { padding-top: 24px; }
-.eb-staff { display: flex; align-items: center; gap: 8px; padding: 12px 16px; margin: -12px 0; border-radius: 12px; cursor: pointer; user-select: none; }
+.eb-staff { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 48px; padding: 0 16px; border-radius: 12px; cursor: pointer; user-select: none; } /* Figma Staff: cao 48 */
 .eb-staff-nm { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .eb-staff-def { font-size: 14px; line-height: 1.35; color: var(--eb-600); }
 .eb-staff-t { display: inline-flex; align-items: baseline; gap: 5px; font-size: 14px; line-height: 1.35; color: var(--eb-600); white-space: nowrap; }
@@ -169,7 +169,7 @@
 .eb-ghost { position: fixed; left: 0; top: 0; z-index: 1400; margin: 0; gap: 16px; pointer-events: none; background: var(--eb-100, #f5f5f4); box-shadow: 0 12px 32px rgba(28, 26, 23, .14); will-change: transform; }
 .eb-ghost .se-l { gap: 10px; }
 .eb-gstaff .eb-staff-nm, .eb-gstaff .eb-staff-def { line-height: 20px; }
-.eb-gstaff { display: flex; align-items: center; gap: 8px; padding: 10px 16px; margin: -10px 0; border-radius: 12px; cursor: pointer; user-select: none; }
+.eb-gstaff { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 48px; padding: 0 16px; border-radius: 12px; cursor: pointer; user-select: none; } /* Figma G1 Staff line: cao 48, cách dịch vụ 4 */
 .eb-total { display: flex; align-items: center; justify-content: space-between; padding: 23px 24px; border-bottom: 1px solid var(--eb-100); }
 .eb-guest:last-of-type { border-bottom: 0; }
 .eb-total { border-top: 1px solid var(--eb-100); }

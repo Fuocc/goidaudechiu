@@ -12,7 +12,7 @@ The owner's standing rules for every UI change (agreed 2026-11-29). Read before 
 - **Generous tap areas:** a section's collapse control covers the whole header row, not just the icon.
 - **Collapse chevron:** points up when the section is open, down when collapsed.
 - **Gaps:** 4px between list items (services etc.) so selected items never merge.
-- **Drag:** the drag handle shows only after tap and hold (~400ms); the held item lifts.
+- **Drag:** the drag handle shows only after tap and hold (~400ms); the held item lifts. Holding never selects text on the screen. While dragging, the item follows the finger and the screen stays still; it scrolls only when the dragged item is near the top or bottom edge (owner, 30/11).
 - **Tapping a service** opens the service list and scrolls that service into clear view.
 - **Search:** category counts show only what was found; search matches service short codes as well as names; Enter / Go / OK on the phone keyboard closes the keyboard.
 
