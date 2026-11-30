@@ -1,0 +1,43 @@
+/* Khay "Chọn ngày" (Figma S6 · Select: Date 58818:1370). Số đo lấy đúng từ Figma; chuyển động theo docs/ui-motion.md */
+.dps-ov { position: fixed; inset: 0; z-index: 1300; display: flex; align-items: flex-end; background: rgba(68, 64, 60, 0); transition: background-color .5s cubic-bezier(.3, .75, .1, 1); font-family: 'Bricolage Grotesque', var(--font-sans, sans-serif); color: #1c1a17; }
+.dps-ov.open { background: rgba(68, 64, 60, .5); }
+.dps { width: 100%; height: calc(100% - 72px); display: flex; flex-direction: column; padding-top: 10px; background: #fff; border-radius: 20px 20px 0 0; transform: translateY(100%); transition: transform .5s cubic-bezier(.3, .75, .1, 1); }
+.dps-ov.open .dps { transform: none; }
+
+.dps-grip { flex-shrink: 0; display: flex; justify-content: center; touch-action: none; cursor: grab; }
+.dps-grip span { width: 48px; height: 5px; border-radius: 500px; background: #d6d3d1; }
+.dps-head { flex-shrink: 0; display: flex; align-items: center; height: 72px; box-sizing: border-box; padding: 16px 12px 8px 24px; touch-action: none; }
+.dps-title { flex: 1; margin: 0; font-size: 24px; font-weight: 500; line-height: 29px; color: #1c1a17; }
+.dps-x { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 12px; background: none; cursor: pointer; }
+
+/* Lối tắt: chip cao 40 (vùng chạm 48), cách nhau 8, cách mép 24; cả hàng cuộn ngang */
+.dps-quick { flex-shrink: 0; display: flex; gap: 8px; padding: 8px 24px 16px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.dps-quick::-webkit-scrollbar { display: none; }
+.dps-chip { flex-shrink: 0; height: 40px; padding: 0 16px; border: 1px solid #e7e5e4; border-radius: 10px; background: #fff; font: inherit; font-size: 15px; font-weight: 500; line-height: 18px; color: #292524; white-space: nowrap; cursor: pointer; transition: background-color .15s cubic-bezier(.3, .75, .1, 1), border-color .15s cubic-bezier(.3, .75, .1, 1), color .15s cubic-bezier(.3, .75, .1, 1); }
+.dps-chip::after { content: ''; position: absolute; left: 0; right: 0; top: -4px; bottom: -4px; }
+.dps-chip.on { padding: 0 17px; border-color: transparent; background: #292524; color: #fff; }
+
+/* Các tháng: dưới đường kẻ stone/100, cuộn dọc */
+.dps-months { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 32px; padding: 24px 12px calc(32px + env(safe-area-inset-bottom)); border-top: 1px solid #f5f5f4; }
+.dps-month { display: flex; flex-direction: column; gap: 4px; width: 350px; max-width: 100%; margin: 0 auto 0 0; }
+.dps-mh { margin: 0; padding: 0 0 8px 12px; font-size: 20px; font-weight: 500; line-height: 24px; color: #1c1a17; }
+.dps-wd { display: grid; grid-template-columns: repeat(7, 1fr); height: 32px; align-items: center; text-align: center; font-size: 13px; line-height: 16px; color: #78716c; }
+.dps-weeks { display: flex; flex-direction: column; gap: 4px; }
+.dps-week { display: grid; grid-template-columns: repeat(7, 1fr); }
+
+/* Ô ngày 50×48; chọn = ô bo 15 cỡ 48 (stone/800), số trắng; hôm nay = chữ đậm + chấm 4px; đã qua = stone/300 */
+.dps-day { position: relative; height: 48px; padding: 0; border: 0; border-radius: 15px; background: none; font: inherit; font-size: 16px; font-weight: 500; line-height: 19px; color: #1c1a17; cursor: pointer; }
+.dps-day.empty { pointer-events: none; }
+.dps-day::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 48px; margin-left: -24px; border-radius: 15px; background: #292524; opacity: 0; z-index: -1; transition: opacity .15s cubic-bezier(.3, .75, .1, 1); }
+.dps-day.on::before { opacity: 1; }
+.dps-day.on { color: #fff; }
+.dps-day.today { font-weight: 600; }
+.dps-day.past, .dps-day:disabled { color: #d6d3d1; cursor: default; }
+.dps-day.on:disabled { color: #fff; }
+.dps-n { position: relative; display: block; }
+.dps-dot { position: absolute; left: 50%; top: 37px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #292524; }
+.dps-day.on .dps-dot { background: #fff; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dps-ov, .dps, .dps-chip, .dps-day::before { transition: none; }
+}

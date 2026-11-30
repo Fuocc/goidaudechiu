@@ -447,7 +447,7 @@ export default function EditBookingScreen({
       {/* Chọn ngày và giờ (Figma S5) */}
       <TimePickerScreen open={timePicker} date={edit.booking_date} start={edit.start_time} duration={duration}
         employeeId={group ? '' : edit.employee_id || ''} employees={employees} loadDay={loadDay}
-        onDot={askBusyStaff} onClose={closeTimePicker} />
+        onDot={askBusyStaff} onClose={closeTimePicker} allowPast={status === 'completed' || status === 'cancelled'} />
 
       {/* Lịch nhóm: cả nhóm hay chỉ lịch này */}
       <EditSheet open={sheetOpen && sheet.type === 'group'} onClose={() => answer(null)}

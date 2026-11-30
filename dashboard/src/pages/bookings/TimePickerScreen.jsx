@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Check } from '@phosphor-icons/react';
 import SelectScreen from './SelectScreen';
+import DatePickerSheet from './DatePickerSheet';
 import { DownChevron } from './figmaIcons';
 import Roll from '../../components/motion/Roll';
 import { dateLabel } from './editBooking';
@@ -11,18 +12,19 @@ import art from '../../assets/edit-booking/sheet-time.webp';
 const hhmm = t => String(t || '').slice(0, 5);
 const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 
-// Màn "Chọn ngày và giờ" (Figma Select S5). Ngày: bấm tiêu đề để mở lịch của điện thoại.
+// Màn "Chọn ngày và giờ" (Figma Select S5). Ngày: bấm tiêu đề để mở khay "Chọn ngày" (Figma S6).
 // Giờ: mỗi 5 phút, chỉ giờ còn giường; chấm vàng = chỉ người khác rảnh → onDot mở khay đổi nhân viên (D6).
 // Chọn một giờ là xong: dấu tích hiện lên rồi màn tự đóng (không còn nút "Cập nhật ngày và giờ", Figma 30/11).
 // loadDay(date) → { bookings, schedules, beds, hours } của chi nhánh ngày đó.
 // onClose(undefined) = không đổi; onClose({ date, start, employee_id? }) = đổi ngày giờ (và nhân viên nếu chọn ở D6).
-export default function TimePickerScreen({ open, date, start, duration, employeeId, employees, loadDay, onDot, onClose }) {
+// allowPast = lịch đã xong / đã hủy: S6 cho chọn cả ngày đã qua.
+export default function TimePickerScreen({ open, date, start, duration, employeeId, employees, loadDay, onDot, onClose, allowPast = false }) {
   const [day, setDay] = useState(date);
   const [sel, setSel] = useState(hhmm(start));
   const [staff, setStaff] = useState(undefined); // nhân viên đổi ở D6
   const [data, setData] = useState(null); // { date, hours, ... }
+  const [dateOpen, setDateOpen] = useState(false); // khay Chọn ngày (S6)
   const scrollRef = useRef(null);
-  const dateRef = useRef(null);
   const seq = useRef(0);
 
   const load = async (d) => {
@@ -35,7 +37,7 @@ export default function TimePickerScreen({ open, date, start, duration, employee
 
   useLayoutEffect(() => {
     if (!open) return;
-    setDay(date); setSel(hhmm(start)); setStaff(undefined);
+    setDay(date); setSel(hhmm(start)); setStaff(undefined); setDateOpen(false);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     load(date);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -80,15 +82,10 @@ export default function TimePickerScreen({ open, date, start, duration, employee
   return (
     <SelectScreen open={open} art={art} label="Chọn ngày và giờ" onBack={() => onClose(undefined)} scrollRef={scrollRef}
       head={(
-        <label className="ss-date tap">
+        <button type="button" className="ss-date tap" aria-haspopup="dialog" onClick={() => setDateOpen(true)}>
           <span><Roll text={dateLabel(day).replace(' tháng ', ' thg ')} /></span>
           <DownChevron />
-          {/* Ô ngày của điện thoại phủ trong suốt lên cả tiêu đề: chạm thẳng vào nó là mở lịch,
-              kể cả trên iPhone và khi showPicker() bị chặn */}
-          <input ref={dateRef} type="date" className="ss-date-in" value={day} aria-label="Chọn ngày"
-            onClick={() => { try { dateRef.current?.showPicker(); } catch { /* điện thoại tự mở lịch */ } }}
-            onChange={e => pickDay(e.target.value)} />
-        </label>
+        </button>
       )}
       footer={(
         <div className="ss-foot">
@@ -113,6 +110,8 @@ export default function TimePickerScreen({ open, date, start, duration, employee
           {data && data.date === day && data.hours && !options.length && <p className="ss-empty">Không còn giờ trống</p>}
         </div>
       </div>
+      <DatePickerSheet open={open && dateOpen} value={day} allowPast={allowPast}
+        onClose={d => { setDateOpen(false); if (d) pickDay(d); }} />
     </SelectScreen>
   );
 }
