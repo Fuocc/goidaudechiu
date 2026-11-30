@@ -29,7 +29,12 @@
 /* Khoảng cách theo E4 (58733:1447) bản mới: khối chi tiết đệm 24/12/0/12, tên cách các dòng 24 */
 .eb-details { display: flex; flex-direction: column; padding: 24px 12px 0; }
 /* Ô tên khách: cao 48, chữ lùi vào 12 mỗi bên, canh giữa theo chiều dọc */
-.eb-name { display: flex; align-items: center; height: 48px; margin-bottom: 24px; padding: 0 12px; font-size: 24px; font-weight: 500; line-height: 29px; }
+.eb-name { display: flex; align-items: center; height: 48px; margin-bottom: 24px; padding: 0 12px; font-size: 24px; font-weight: 500; line-height: 29px; border-radius: 12px; cursor: text; }
+/* Tên khách sửa tại chỗ: trông như tiêu đề, gạch chân mảnh khi đang gõ */
+.eb .eb-name-in { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font: inherit; color: inherit; text-overflow: ellipsis;
+  background-image: linear-gradient(var(--eb-200, #e7e5e4), var(--eb-200, #e7e5e4)); background-repeat: no-repeat; background-position: 0 calc(100% - 8px); background-size: 0 1px; transition: background-size .34s var(--eb-app, cubic-bezier(.3, .75, .1, 1)); }
+.eb .eb-name-in:focus { background-size: 100% 1px; }
+.eb .eb-name .eb-name-in { font-size: 24px !important; font-weight: 500; line-height: 29px; }
 .eb-field { display: flex; align-items: flex-start; gap: 8px; padding: 24px 12px; border-radius: 12px; position: relative; font-size: 16px; line-height: 22px; color: var(--eb-900); }
 .eb-field > svg { flex-shrink: 0; margin-top: 1px; color: var(--eb-500); }
 .eb-field.tap { cursor: pointer; }

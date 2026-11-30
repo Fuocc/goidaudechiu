@@ -12,6 +12,7 @@ import ServiceListEditor from './ServiceListEditor';
 import ServicePickerSheet from './ServicePickerSheet';
 import StaffPickerScreen from './StaffPickerScreen';
 import TimePickerScreen from './TimePickerScreen';
+import CustomerPickerScreen from './CustomerPickerScreen';
 import { GroupSections } from './GroupGuests';
 import { groupAction, groupGuests, groupTotal } from './groupView';
 import EditSheet, { SheetLine } from './EditSheet';
@@ -40,11 +41,12 @@ const toHHMM = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m %
 export default function EditBookingScreen({
   booking, edit, members, services, lookup, employees, schedules, dayBookings, loadedDate,
   isModified, busy, onEditChange, onDateTime, onServiceIds, onSave, onStatus, onClose, loadDay,
-  group = false, onOpenGuest, onAddGuest, intent = null
+  group = false, onOpenGuest, onAddGuest, intent = null, onAutoSave = async () => true, onNewCustomer, searchCustomers
 }) {
   const [picker, setPicker] = useState({ open: false, focusId: null });
   const [staffPicker, setStaffPicker] = useState(false);
   const [timePicker, setTimePicker] = useState(false);
+  const [custPicker, setCustPicker] = useState(false);
   const [sheet, setSheet] = useState(null); // { type, data, closing }
   const answerRef = useRef(null); // resolve của khay đang mở
   const wantTimeRef = useRef(false); // bấm "Chọn giờ khác" trong khay vướng mắc
@@ -59,6 +61,7 @@ export default function EditBookingScreen({
   const status = screenStatus(booking.status);
   const meta = statusMeta(status);
   const name = booking.temporary_name || booking.customers?.name || 'Khách';
+  const [nameDraft, setNameDraft] = useState(null); // tên đang gõ (null = không sửa)
   const isGroup = members.length > 1;
   const contact = (members.find(m => m.customers?.name)?.customers?.name) || name;
   const ids = edit.service_ids || [];
@@ -66,6 +69,9 @@ export default function EditBookingScreen({
   // Lịch nhóm (Figma G1): mỗi khách một khối; sửa ngày giờ / ghi chú / trạng thái áp cho cả nhóm
   const guests = useMemo(() => (group ? groupGuests(members, services) : []), [group, members, services]);
   const action = group ? groupAction(status, groupTotal(guests)) : primaryAction(status, total);
+  // Tên / khách đặt sửa ở đâu: Lịch nhóm → khách đầu (khách đặt) cho cả nhóm; Chỉnh lịch → lịch này
+  const contactBooking = group ? (guests[0]?.booking || booking) : booking;
+  const shownName = group ? (guests[0]?.name || contact) : name;
   const employee = employees.find(e => e.id === edit.employee_id) || (edit.employee_id && booking.employees?.id === edit.employee_id ? booking.employees : null);
   const employeeName = id => employees.find(e => e.id === id)?.name || (booking.employees?.id === id ? booking.employees.name : '');
 
@@ -123,8 +129,9 @@ export default function EditBookingScreen({
     if (busy) return;
     if (!isModified) { then(); return; }
     const lines = editChangeLines(
-      { start_time: booking.start_time, booking_date: booking.booking_date, employee_id: booking.employee_id || booking.employees?.id || '', notes: booking.notes || '' },
-      edit,
+      // Ghi chú, tên và khách đặt tự lưu (không nằm trong danh sách hỏi lưu)
+      { start_time: booking.start_time, booking_date: booking.booking_date, employee_id: booking.employee_id || booking.employees?.id || '' },
+      { ...edit, notes: undefined },
       { serviceLines: changeLines(initialServiceIds(booking), ids, lookup), employeeName }
     );
     const choice = await ask('save', { lines });
@@ -177,6 +184,24 @@ export default function EditBookingScreen({
     setStaffOpen(o => !o);
   };
 
+  // Tên khách: sửa tại chỗ, rời ô (hoặc Enter) thì tự lưu kèm thông báo. Bỏ trống → trả lại tên cũ.
+  const commitName = async () => {
+    const draft = nameDraft;
+    if (draft === null) return;
+    if (!draft.trim() || draft.trim() === shownName) { setNameDraft(null); return; }
+    await onAutoSave({ name: draft }, contactBooking);
+    setNameDraft(null);
+  };
+  // Ghi chú: rời ô thì tự lưu kèm thông báo
+  const commitNote = () => {
+    setNoteFocus(false);
+    if ((edit.notes || '') !== (booking.notes || '')) onAutoSave({ notes: edit.notes || '' }, booking);
+  };
+  // Dòng khách → màn Chọn khách hàng (S1), điền sẵn tên đang có
+  const openCustPicker = () => { if (!busy) setCustPicker(true); };
+  const pickCustomer = (c) => { setCustPicker(false); onAutoSave({ customer: c }, contactBooking); };
+  const pickWalkIn = () => { setCustPicker(false); onAutoSave({ walkIn: true }, contactBooking); };
+
   // Ghi chú: bấm dòng thì sửa ngay tại chỗ
   useEffect(() => {
     const el = noteRef.current;
@@ -221,10 +246,19 @@ export default function EditBookingScreen({
 
         <div className="eb-sheet">
           <div className="eb-details">
-            <div className="eb-name">{group ? guests[0]?.name || contact : name}</div>
-            <div className="eb-field">
+            <label className="eb-name tap">
+              <input className="eb-name-in" value={nameDraft ?? shownName} aria-label="Tên khách"
+                autoComplete="off" spellCheck={false} enterKeyHint="done"
+                onChange={e => setNameDraft(e.target.value)} onBlur={commitName}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+                  if (e.key === 'Escape') { setNameDraft(null); e.currentTarget.blur(); }
+                }} />
+            </label>
+            <div className="eb-field tap" role="button" tabIndex={0} onClick={openCustPicker}
+              onKeyDown={e => { if (e.key === 'Enter') openCustPicker(); }}>
               {group ? <Users size={20} /> : <PersonSimpleRun size={20} />}
-              <span>{group ? `${guests[0]?.name || contact} (${members.length} người)` : guestLine(booking, members)}</span>
+              <span><Roll text={group ? `${shownName} (${members.length} người)` : guestLine(booking, members)} /></span>
             </div>
             <div className="eb-field tap" role="button" tabIndex={0} onClick={openDateSheet}
               onKeyDown={e => { if (e.key === 'Enter') openDateSheet(); }}>
@@ -234,7 +268,7 @@ export default function EditBookingScreen({
             <label className="eb-field eb-note tap">
               <NoteBlank size={20} />
               <textarea ref={noteRef} rows={1} value={edit.notes || ''} placeholder="Thêm ghi chú"
-                onFocus={() => setNoteFocus(true)} onBlur={() => setNoteFocus(false)}
+                onFocus={() => setNoteFocus(true)} onBlur={commitNote}
                 onChange={e => onEditChange({ notes: e.target.value })} />
             </label>
           </div>
@@ -298,6 +332,17 @@ export default function EditBookingScreen({
           <Roll text={busy ? 'Đang lưu…' : action.label} />
         </button>
       </div>
+
+      <CustomerPickerScreen
+        open={custPicker}
+        query={shownName === 'Khách' ? '' : shownName}
+        currentId={contactBooking.temporary_name ? null : (contactBooking.customer_id || contactBooking.customers?.id || null)}
+        onClose={() => setCustPicker(false)}
+        onPick={pickCustomer}
+        onWalkIn={pickWalkIn}
+        onNew={q => { setCustPicker(false); onNewCustomer?.(q); }}
+        search={searchCustomers}
+      />
 
       <ServicePickerSheet
         open={picker.open}

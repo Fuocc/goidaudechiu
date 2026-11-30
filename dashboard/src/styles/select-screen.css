@@ -70,11 +70,16 @@
   .ss, .ss-row, .ss-pr, .ss-ck, .ss-btn, .ss-foot { transition: none; }
 }
 
-/* Danh sách nhân viên (S2) */
-.ss-people { display: flex; flex-direction: column; gap: 16px; padding: 27px 24px 24px; }
-.ss-person { display: flex; align-items: center; gap: 12px; width: 100%; padding: 0; border: 0; border-radius: 15px; background: none; font: inherit; text-align: left; cursor: pointer; }
+/* Danh sách nhân viên (S2) / khách hàng (S1): mỗi dòng 72 cao, đệm 12, bo 12; cách mép màn 12, cách nhau 4 */
+.ss-people { display: flex; flex-direction: column; gap: 4px; padding: 15px 12px 12px; }
+.ss-person { display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 72px; padding: 12px; border: 0; border-radius: 12px; background: none; font: inherit; text-align: left; cursor: pointer; }
 .ss-av { display: grid; place-items: center; flex-shrink: 0; width: 48px; height: 48px; border-radius: 15px; font-size: 32px; font-weight: 300; line-height: 1; }
 .ss-person-t { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ss-tile { background: #f5f5f4; }
+.ss-act-l { flex: 1; min-width: 0; font-size: 18px; font-weight: 500; line-height: 22px; color: #1c1a17; }
+/* S1: phần đầu không kẻ dưới (đệm 32), khối thao tác kẻ dưới */
+.ss-cust .ss-head { padding-bottom: 32px; border-bottom: 0; }
+.ss-acts { display: flex; flex-direction: column; gap: 4px; padding: 0 12px 19px; border-bottom: 1px solid #f5f5f4; }
 .ss-info { flex-shrink: 0; font-size: 14px; line-height: 19px; color: #57534e; }
 
 /* Chọn ngày và giờ (S5) */

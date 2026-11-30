@@ -1,0 +1,57 @@
+// Tự lưu tên khách / ghi chú / khách đặt trên màn Chỉnh lịch (điện thoại), không cần nút Lưu.
+// Trả { payload, toast } cho PUT /bookings/:id, hoặc null khi không có gì đổi.
+// Các ô đặt lịch (dịch vụ, chi nhánh, ngày giờ, nhân viên) lấy từ lịch ĐÃ LƯU, để không lưu kèm phần đang sửa dở.
+// Phạm vi (docs/booking-rules.md): G1 = cả nhóm; một khách trong nhóm (E3) = chỉ khách này,
+// đổi tên lúc đó là tên riêng của khách (hồ sơ giữ nguyên). Khách quen ngoài trường hợp đó: đổi tên = đổi hồ sơ.
+const hhmm = t => String(t || '').slice(0, 5);
+
+export function contactSave(booking, change, { group = false, inGroup = false } = {}) {
+  const cust = booking.customers || null;
+  const customerId = booking.customer_id || cust?.id || null;
+  const shownName = booking.temporary_name || cust?.name || '';
+  const payload = {
+    service_id: booking.service_id || booking.services?.id,
+    branch_id: booking.branch_id || booking.branches?.id,
+    booking_date: booking.booking_date,
+    start_time: hhmm(booking.start_time),
+    end_time: hhmm(booking.end_time),
+    employee_id: booking.employee_id || booking.employees?.id || null,
+    notes: booking.notes || '',
+    customer_id: customerId,
+    temporary_name: booking.temporary_name || null
+  };
+  const scope = group ? 'group' : inGroup ? 'booking' : undefined;
+  const done = toast => ({ payload: scope ? { ...payload, scope } : payload, toast });
+
+  if (change.notes !== undefined) {
+    if ((change.notes || '') === (booking.notes || '')) return null;
+    payload.notes = change.notes || '';
+    return done('Đã lưu ghi chú');
+  }
+
+  if (change.name !== undefined) {
+    const name = String(change.name || '').trim();
+    if (!name || name === shownName) return null;
+    if (customerId && cust && !booking.temporary_name && (group || !inGroup)) {
+      payload.customer_update = { name, phone: cust.phone || '', email: cust.email || '', habits: cust.habits || '' };
+      return done(`Đã đổi tên khách hàng thành ${name}`);
+    }
+    payload.temporary_name = name;
+    return done(`Đã lưu tên khách: ${name}`);
+  }
+
+  if (change.customer) {
+    if (change.customer.id === customerId && !booking.temporary_name) return null;
+    payload.customer_id = change.customer.id;
+    payload.temporary_name = null;
+    return done(`Đã chọn khách hàng ${change.customer.name}`);
+  }
+
+  if (change.walkIn) {
+    if (!customerId) return null;
+    payload.customer_id = null;
+    payload.temporary_name = shownName || 'Khách lạ';
+    return done('Đã đổi sang khách không hẹn trước');
+  }
+  return null;
+}
