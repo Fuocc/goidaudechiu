@@ -16,7 +16,7 @@ import CustomerPickerScreen from './CustomerPickerScreen';
 import { GroupSections } from './GroupGuests';
 import { groupAction, groupGuests, groupTotal } from './groupView';
 import EditSheet, { SheetLine } from './EditSheet';
-import { applyPicks, resetToPlaceholder, summarize } from './serviceList';
+import { applyPicks, initialServiceIds, resetToPlaceholder, serviceLookup, summarize } from './serviceList';
 import {
   STATUS_OPTIONS, busyStaffSheet, conflictSheet, dateLabel, guestLine, hm12, primaryAction,
   screenStatus, staffAvailability, statusChange, statusMeta
@@ -41,9 +41,11 @@ const toHHMM = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m %
 export default function EditBookingScreen({
   booking, edit, members, services, lookup, employees, schedules, dayBookings, loadedDate,
   isModified, busy, onEditChange, onDateTime, onServiceIds, onSave, onStatus, onClose, loadDay,
-  group = false, onOpenGuest, onAddGuest, intent = null, onAutoSave = async () => true, onNewCustomer, searchCustomers
+  group = false, onOpenGuest, onAddGuest, intent = null, onAutoSave = async () => true, onNewCustomer, searchCustomers,
+  onGuestServices = async () => true
 }) {
   const [picker, setPicker] = useState({ open: false, focusId: null });
+  const [guestPicker, setGuestPicker] = useState({ open: false, member: null }); // Lịch nhóm: dịch vụ của một khách
   const [staffPicker, setStaffPicker] = useState(false);
   const [timePicker, setTimePicker] = useState(false);
   const [custPicker, setCustPicker] = useState(false);
@@ -61,6 +63,21 @@ export default function EditBookingScreen({
   const markSave = () => { pendingRef.current = true; setSaveTick(t => t + 1); };
 
   useEffect(() => { installTapRipple(); }, []);
+
+  // Thanh dưới cùng: cuộn xuống thì ẩn; cuộn lên, hoặc dừng cuộn quá 3.5s, thì hiện lại
+  const [barAway, setBarAway] = useState(false);
+  const lastYRef = useRef(0);
+  const idleRef = useRef(null);
+  const onScroll = (e) => {
+    const y = e.currentTarget.scrollTop;
+    const dy = y - lastYRef.current;
+    lastYRef.current = y;
+    if (dy > 2 && y > 8) setBarAway(true);
+    else if (dy < -2) setBarAway(false);
+    clearTimeout(idleRef.current);
+    idleRef.current = setTimeout(() => setBarAway(false), 3500);
+  };
+  useEffect(() => () => clearTimeout(idleRef.current), []);
 
   const status = screenStatus(booking.status);
   const meta = statusMeta(status);
@@ -211,6 +228,15 @@ export default function EditBookingScreen({
   const pickCustomer = (c) => { setCustPicker(false); onAutoSave({ customer: c }, contactBooking); };
   const pickWalkIn = () => { setCustPicker(false); onAutoSave({ walkIn: true }, contactBooking); };
 
+  // Tên khách dài thì xuống dòng: ô cao theo chữ
+  const nameRef = useRef(null);
+  useEffect(() => {
+    const el = nameRef.current;
+    if (!el) return;
+    el.style.height = '0px';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [nameDraft, shownName]);
+
   // Ghi chú: bấm dòng thì sửa ngay tại chỗ
   useEffect(() => {
     const el = noteRef.current;
@@ -237,7 +263,7 @@ export default function EditBookingScreen({
 
   return (
     <div className="eb" role="dialog" aria-modal="true" aria-label={group ? 'Lịch nhóm' : 'Chỉnh lịch'}>
-      <div className="eb-scroll">
+      <div className="eb-scroll" onScroll={onScroll}>
         <div className="eb-hero">
           <img className="eb-hero-img" src={group && status === 'booked' ? heroGroup : HERO[status]} alt="" aria-hidden="true" />
           <div className="eb-top">
@@ -256,9 +282,9 @@ export default function EditBookingScreen({
         <div className="eb-sheet">
           <div className="eb-details">
             <label className="eb-name tap">
-              <input className="eb-name-in" value={nameDraft ?? shownName} aria-label="Tên khách"
+              <textarea ref={nameRef} rows={1} className="eb-name-in" value={nameDraft ?? shownName} aria-label="Tên khách"
                 autoComplete="off" spellCheck={false} enterKeyHint="done"
-                onChange={e => setNameDraft(e.target.value)} onBlur={commitName}
+                onChange={e => setNameDraft(e.target.value.replace(/\n/g, ' '))} onBlur={commitName}
                 onKeyDown={e => {
                   if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
                   if (e.key === 'Escape') { setNameDraft(null); e.currentTarget.blur(); }
@@ -283,7 +309,8 @@ export default function EditBookingScreen({
           </div>
 
           {group ? (
-            <GroupSections guests={guests} onOpenGuest={openGuest} onAddGuest={onAddGuest} />
+            <GroupSections guests={guests} onOpenGuest={openGuest} onAddGuest={onAddGuest}
+              onPickServices={m => { if (!busy) setGuestPicker({ open: true, member: m }); }} />
           ) : (<>
           <div className="eb-sec">
             <ServiceListEditor
@@ -335,7 +362,7 @@ export default function EditBookingScreen({
         </div>
       </div>
 
-      <div className="eb-bar">
+      <div className={`eb-bar ${barAway ? 'away' : ''}`}>
         <button type="button" className="eb-cta tap tap-light" disabled={action.disabled || busy}
           onClick={() => changeStatus(action.to)}>
           <Roll text={busy ? 'Đang lưu…' : action.label} />
@@ -369,6 +396,30 @@ export default function EditBookingScreen({
           if (hold) { onServiceIds(hold); markSave(); }
         }}
       />
+
+      {/* Lịch nhóm: chọn dịch vụ cho một khách, lưu ngay cho khách đó */}
+      {group && (
+        <ServicePickerSheet
+          open={guestPicker.open}
+          focusId={null}
+          services={services}
+          initial={guestPicker.member ? initialServiceIds(guestPicker.member) : []}
+          onClose={picked => {
+            const m = guestPicker.member;
+            setGuestPicker(p => ({ ...p, open: false }));
+            if (!m || !picked) return;
+            const own = initialServiceIds(m);
+            const next = applyPicks(own, picked, serviceLookup(services, m));
+            if (next) onGuestServices(m, next, askers).then(afterPrompts);
+          }}
+          onPlaceholder={() => {
+            const m = guestPicker.member;
+            setGuestPicker(p => ({ ...p, open: false }));
+            const hold = resetToPlaceholder(services);
+            if (m && hold) onGuestServices(m, hold, askers).then(afterPrompts);
+          }}
+        />
+      )}
 
       {/* Chọn trạng thái */}
       <EditSheet open={sheetOpen && sheet.type === 'status'} onClose={() => answer(null)}

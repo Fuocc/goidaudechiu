@@ -201,33 +201,56 @@
     }
   }
 }
-/* Thông báo đã lưu kèm nút Hoàn tác */
-.undo-toast {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
+/* Thông báo trên điện thoại (Figma B2 · Toast): nền #1C1A17, bo 12, đệm 20, chữ trắng 16/500, nút cả chiều ngang */
+.Toastify__toast-container--top-center:has(.b2-toast) {
+  top: calc(32px + env(safe-area-inset-top));
+  left: 24px;
+  right: 24px;
+  width: auto;
+  max-width: 400px;
+  margin: 0 auto;
+  padding: 0;
+  transform: none;
 }
-.undo-toast-t {
-  flex: 1;
-  min-width: 0;
+.Toastify__toast.b2-toast {
+  min-height: 0 !important;
+  margin: 0 0 12px;
+  padding: 20px !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  background: #1c1a17 !important;
+  color: #fff !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .18) !important;
+  font-family: 'Bricolage Grotesque', sans-serif !important;
 }
-.undo-toast-b {
+.b2-toast .Toastify__toast-body { padding: 0; margin: 0; }
+.b2-toast-in { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.b2-toast-t { margin: 0; font-size: 16px; font-weight: 500; line-height: 19px; color: #fff; }
+.b2-toast-b {
   position: relative;
   overflow: hidden;
-  flex: none;
-  height: 36px;
-  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 48px;
+  padding: 0 16px;
   border: 0;
   border-radius: 10px;
-  background: #f5f5f4;
-  color: #1c1a17;
+  background: #292524;
+  color: #fff;
   font: inherit;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 500;
   cursor: pointer;
   transition: transform .2s cubic-bezier(.3, .75, .1, 1), background-color .2s;
 }
-.undo-toast-b:active {
-  transform: scale(.96);
-  background: #e7e5e4;
+.b2-toast-b:active { transform: scale(.97); background: #44403c; }
+@keyframes b2-in { from { opacity: 0; transform: translateY(-24px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes b2-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-16px) scale(.96); } }
+.b2-enter { animation: b2-in .5s cubic-bezier(.3, .75, .1, 1) both; }
+.b2-exit { animation: b2-out .3s cubic-bezier(.3, .75, .1, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .b2-enter, .b2-exit { animation-duration: .01s; }
 }

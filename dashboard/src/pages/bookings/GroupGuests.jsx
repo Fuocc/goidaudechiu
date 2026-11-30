@@ -13,7 +13,8 @@ import { groupTotal } from './groupView';
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // Một khối khách trong "Lịch nhóm" (Figma G1): tiêu đề kiểu E4 (tên ›, ⋮, thu gọn), dịch vụ, nhân viên.
-// Bấm tên / dịch vụ / nhân viên → mở lịch của khách đó (E3); ⋮ → khay thao tác nhanh (B4).
+// Bấm tên / nhân viên → mở lịch của khách đó (E3); bấm dịch vụ → mở thẳng danh sách dịch vụ của khách đó;
+// ⋮ → khay thao tác nhanh (B4).
 function GuestBlock({ guest, onOpen, onMenu }) {
   const [open, setOpen] = useState(true);
   const bodyRef = useRef(null);
@@ -75,15 +76,17 @@ function GuestBlock({ guest, onOpen, onMenu }) {
 }
 
 // Phần thân "Lịch nhóm": các khối khách, "Tổng tiền của nhóm", "Thêm vào nhóm".
-export function GroupSections({ guests, onOpenGuest, onAddGuest }) {
+export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices }) {
   const [menu, setMenu] = useState(null); // khách đang mở khay B4
   const [menuOpen, setMenuOpen] = useState(false);
   const openMenu = g => { setMenu(g); setMenuOpen(true); };
-  const go = (intent) => { setMenuOpen(false); const g = menu; setTimeout(() => onOpenGuest(g.booking, intent), 200); };
+  // Chọn dịch vụ: mở thẳng danh sách dịch vụ ngay trên Lịch nhóm, không qua lịch của khách
+  const open = (booking, intent) => (intent === 'service' && onPickServices ? onPickServices(booking) : onOpenGuest(booking, intent));
+  const go = (intent) => { setMenuOpen(false); const g = menu; setTimeout(() => open(g.booking, intent), 200); };
   return (
     <>
       {guests.map(g => (
-        <GuestBlock key={g.id} guest={g} onOpen={intent => onOpenGuest(g.booking, intent)} onMenu={() => openMenu(g)} />
+        <GuestBlock key={g.id} guest={g} onOpen={intent => open(g.booking, intent)} onMenu={() => openMenu(g)} />
       ))}
       <div className="eb-total">
         <span className="eb-total-l">Tổng tiền của nhóm</span>

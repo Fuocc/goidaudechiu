@@ -71,6 +71,24 @@ export function placementToast(before, after, { lookup = () => null, employeeNam
   const all = moved ? [{ lead: 'Dời lịch sang', value: dateLabel(after.booking_date, after.start_time) }, ...rest] : rest;
   if (all.length === 0) return 'Đã lưu thay đổi';
   if (all.length > 1) return `Đã lưu ${all.length} thay đổi`;
+  // Đổi thứ tự: dịch vụ chạy từ trên xuống, nên chỉ báo thành công, không kể lại danh sách
+  if (all[0].lead.startsWith('Đổi thứ tự dịch vụ')) return 'Đổi thứ tự dịch vụ thành công';
   const { lead, value } = all[0];
   return `Đã ${lead.charAt(0).toLowerCase()}${lead.slice(1)} ${value}`.trim();
+}
+// Thời gian hiện thông báo (Figma B2): chữ ngắn (vừa một dòng) 2s, dài hơn 3.5s, có nút (VD Hoàn tác) 5s
+export function toastDuration(text, { action = false } = {}) {
+  if (action) return 5000;
+  return String(text || '').length <= 34 ? 2000 : 3500;
+}
+// Câu thông báo sau khi đổi trạng thái. change = statusChange(...), prev = trạng thái lịch trước khi đổi,
+// count = số lịch đã đổi (cả nhóm > 1)
+export function statusToast(change, prev, count = 1) {
+  const many = count > 1;
+  if (change.kind === 'check_in') return many ? `Đã báo cả nhóm ${count} khách tới` : 'Đã báo khách tới';
+  if (change.kind === 'cancel') return many ? `Đã hủy cả nhóm ${count} khách` : 'Đã hủy lịch hẹn';
+  const tail = many ? ` cho cả nhóm ${count} khách` : '';
+  if (change.status === 'completed') return `Đã hoàn thành lịch hẹn${tail}`;
+  if (prev === 'cancelled') return `Đã khôi phục lịch hẹn${tail}`;
+  return `Đã chuyển về Đã đặt${tail}`;
 }

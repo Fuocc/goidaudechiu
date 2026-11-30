@@ -30,9 +30,9 @@ import BookingListView from './bookings/BookingListView';
 import BookingDetailModal from './bookings/BookingDetailModal';
 import EditBookingScreen from './bookings/EditBookingScreen';
 import { runWithPrompts, screenStatus, statusChange } from './bookings/editBooking';
-import { contactSave } from './bookings/contactSave';
-import { placementToast, undoPayload } from './bookings/autoSave';
-import { undoToast } from '../components/undoToast';
+import { contactSave, savedPayload } from './bookings/contactSave';
+import { placementToast, statusToast, undoPayload } from './bookings/autoSave';
+import { phoneToast, undoToast } from '../components/phoneToast';
 import { dayHours } from './bookings/timeOptions';
 import CreateBookingModal from './bookings/CreateBookingModal';
 import { formWithViewBranch } from './bookings/bookingBranch';
@@ -1204,7 +1204,7 @@ function Bookings() {
     const edited = detailEdit;
     const revert = () => handleOpenDetail(before, { groupMode: detailGroupMode });
     if (!edited.service_id || !edited.branch_id || !edited.start_time) {
-      toast.warn('Vui lòng chọn đầy đủ: dịch vụ, chi nhánh, giờ');
+      phoneToast('Vui lòng chọn đầy đủ: dịch vụ, chi nhánh, giờ');
       revert();
       return false;
     }
@@ -1224,11 +1224,11 @@ function Bookings() {
         : placementToast(before, after, { lookup: detailLookup, employeeName: id => employees.find(e => e.id === id)?.name || '' });
       undoToast(text, () => undoAutoSave(before, after, usedScope));
       if (saved?.group_failed_count > 0) {
-        toast.warn(`Có ${saved.group_failed_count} lịch trong nhóm chưa cập nhật được, vui lòng kiểm tra lại.`);
+        phoneToast(`Có ${saved.group_failed_count} lịch trong nhóm chưa cập nhật được, vui lòng kiểm tra lại.`);
       }
       return true;
     } catch (err) {
-      toast.error(err.message);
+      phoneToast(err.message);
       revert();
       return false;
     }
@@ -1247,10 +1247,31 @@ function Bookings() {
       // Màn Chỉnh lịch còn mở thì nạp lại (đã đóng thì thôi, không mở lại)
       if (latestDetailRef.current?.id === before.id) await refreshDetail(before);
       else if (latestDetailRef.current) await refreshDetail(latestDetailRef.current);
-      notify('Đã hoàn tác');
+      phoneToast('Đã hoàn tác');
     } catch (err) {
-      toast.error(err?.status === 409 && err.data?.code === 'BOOKING_CONFLICT'
+      phoneToast(err?.status === 409 && err.data?.code === 'BOOKING_CONFLICT'
         ? 'Không hoàn tác được: giờ cũ đã có lịch khác' : `Không hoàn tác được: ${err.message}`);
+    }
+  });
+
+  // Lịch nhóm (G1): chọn dịch vụ cho một khách → lưu ngay cho riêng khách đó (dịch vụ là của từng khách,
+  // nhóm nhiều dịch vụ chưa lưu "cả nhóm" được), kèm thông báo có "Hoàn tác".
+  const handleGuestServices = (member, ids, ask) => run('saveDetailFlow', async () => {
+    if (!member || !ids?.length || sameList(ids, initialServiceIds(member))) return true;
+    const lookup = serviceLookup(services, member);
+    const start = (member.start_time || '').substring(0, 5);
+    const end = calculateEndTime(start, summarize(ids, lookup).minutes);
+    const payload = { ...savedPayload(member), service_id: ids[0], service_ids: ids, end_time: end, scope: 'booking' };
+    try {
+      const saved = await runWithPrompts(p => updateBooking(member.id, p), payload, { ...ask, scope: () => Promise.resolve('booking') });
+      if (!saved) return false;
+      await loadBookings();
+      const after = { ...member, service_id: ids[0], service_list: ids.map(id => ({ service_id: id })), end_time: `${end}:00` };
+      undoToast(placementToast(member, after, { lookup }), () => undoAutoSave(member, after, 'booking'));
+      return true;
+    } catch (err) {
+      phoneToast(err.message);
+      return false;
     }
   });
 
@@ -1289,7 +1310,7 @@ function Bookings() {
       loadBookings();
       return true;
     } catch (err) {
-      toast.error(err.message);
+      phoneToast(err.message);
       return false;
     }
   });
@@ -1313,28 +1334,26 @@ function Bookings() {
     const prompts = { ...ask, conflict: (c, p) => ask.conflict(c, p, { canPickStaff: false }) };
     try {
       let result = null;
-      let message = '';
+      let count = 1;
       if (change.kind === 'check_in') {
         result = await runWithPrompts(p => checkInBooking(booking.id, p), {}, prompts);
-        message = result?.checked_in > 1 ? `Đã báo cả nhóm ${result.checked_in} khách tới!` : 'Đã báo khách tới!';
+        count = result?.checked_in || 1;
       } else if (change.kind === 'status') {
         result = await runWithPrompts(p => updateBookingStatus(booking.id, change.status, p), {}, prompts);
-        const many = result?.updated_ids?.length > 1 ? ` cho cả nhóm ${result.updated_ids.length} khách` : '';
-        message = change.status === 'completed' ? `Đã hoàn thành lịch hẹn${many}!`
-          : booking.status === 'cancelled' ? `Đã khôi phục lịch hẹn${many}!` : `Đã chuyển về Đã đặt${many}!`;
+        count = result?.updated_ids?.length || 1;
       } else if (change.kind === 'cancel') {
         result = await runWithPrompts(p => cancelBooking(booking.id, p), {}, { ...prompts, scope: n => ask.scope(n, 'cancel') });
-        if (result) notifyCancelled(result);
+        count = result?.cancelled_ids?.length || 1;
       } else {
         return false;
       }
       if (!result) return false;
-      if (message) notify(message);
+      phoneToast(statusToast(change, booking.status, count));
       loadBookings();
       await refreshDetail(booking);
       return true;
     } catch (err) {
-      toast.error(err.message);
+      phoneToast(err.message);
       return false;
     }
   });
@@ -1751,7 +1770,7 @@ function Bookings() {
           group={detailGroupMode}
           intent={detailIntent}
           onOpenGuest={openGroupGuest}
-          onAddGuest={() => toast.info('Thêm khách vào nhóm sẽ có ở bản sau')}
+          onAddGuest={() => phoneToast('Thêm khách vào nhóm sẽ có ở bản sau')}
           booking={detailModal}
           edit={detailEdit}
           members={getGroupMembers(detailModal)}
@@ -1763,7 +1782,8 @@ function Bookings() {
           loadedDate={toDateStr(currentDate)}
           isModified={isPhoneModified}
           onAutoSave={handlePhoneAutoSave}
-          onNewCustomer={() => toast.info('Thêm khách hàng mới sẽ có ở bản sau')}
+          onGuestServices={handleGuestServices}
+          onNewCustomer={() => phoneToast('Thêm khách hàng mới sẽ có ở bản sau')}
           busy={isBusy('saveDetailFlow') || isBusy('statusFlow')}
           onEditChange={patch => setDetailEdit(prev => ({ ...prev, ...patch }))}
           onDateTime={handleDateTimeChange}

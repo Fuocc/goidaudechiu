@@ -17,10 +17,10 @@ export const ActionsChevron = () => (
   </span>
 );
 
-// Dấu cộng trong nút "Chọn / Thêm …": ô 24, dấu 14, nét 2px
+// Dấu cộng trong nút "Chọn / Thêm …": Phosphor Plus, cỡ 24, nét thường (theo ghi chú 30/11)
 export const AddPlus = () => (
   <span className="fi-cell" style={{ width: 24, height: 24 }} aria-hidden="true">
-    <Plus size={20} weight="bold" color="#292524" />
+    <Plus size={24} color="#292524" />
   </span>
 );
 

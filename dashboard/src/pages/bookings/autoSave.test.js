@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { undoPayload, placementToast } from './autoSave.js';
+import { undoPayload, placementToast, toastDuration, statusToast } from './autoSave.js';
 
 const cust = { id: 'c1', name: 'Chị Thúy', phone: '0913513846', email: 't@x.vn', habits: 'Thích nước ấm' };
 const saved = {
@@ -72,7 +72,7 @@ test('thông báo khi tự lưu một thay đổi', () => {
   assert.equal(placementToast(saved, { ...saved, start_time: '17:00' }, opts), 'Đã đổi 3:20 PM sang 5:00 PM');
   assert.equal(placementToast(saved, { ...saved, employee_id: 'e2' }, opts), 'Đã đổi nhân viên sang Nhung');
   assert.equal(placementToast(saved, { ...saved, service_ids: ['s1', 's2', 's3'] }, opts), 'Đã thêm dịch vụ: Ủ tóc');
-  assert.equal(placementToast(saved, { ...saved, service_ids: ['s2', 's1'] }, opts), 'Đã đổi thứ tự dịch vụ: Massage, Gội đầu');
+  assert.equal(placementToast(saved, { ...saved, service_ids: ['s2', 's1'] }, opts), 'Đổi thứ tự dịch vụ thành công');
 });
 
 test('đổi ngày (kèm giờ) → một câu "Đã dời lịch sang …"', () => {
@@ -84,4 +84,20 @@ test('đổi ngày (kèm giờ) → một câu "Đã dời lịch sang …"', ()
 
 test('nhiều thay đổi một lần → "Đã lưu n thay đổi"', () => {
   assert.equal(placementToast(saved, { ...saved, start_time: '17:00', employee_id: 'e2' }, opts), 'Đã lưu 2 thay đổi');
+});
+
+test('thời gian hiện thông báo (Figma B2): chữ ngắn 2s, dài 3.5s, có nút 5s', () => {
+  assert.equal(toastDuration('Đã lưu ghi chú'), 2000);
+  assert.equal(toastDuration('Bạn đang xem ngày khác, không phải hôm nay'), 3500);
+  assert.equal(toastDuration('Đã lưu ghi chú', { action: true }), 5000);
+});
+
+test('thông báo đổi trạng thái', () => {
+  assert.equal(statusToast({ kind: 'check_in' }, 'booked', 1), 'Đã báo khách tới');
+  assert.equal(statusToast({ kind: 'check_in' }, 'booked', 3), 'Đã báo cả nhóm 3 khách tới');
+  assert.equal(statusToast({ kind: 'status', status: 'completed' }, 'arrived', 1), 'Đã hoàn thành lịch hẹn');
+  assert.equal(statusToast({ kind: 'status', status: 'confirmed' }, 'cancelled', 2), 'Đã khôi phục lịch hẹn cho cả nhóm 2 khách');
+  assert.equal(statusToast({ kind: 'status', status: 'confirmed' }, 'arrived', 1), 'Đã chuyển về Đã đặt');
+  assert.equal(statusToast({ kind: 'cancel' }, 'booked', 1), 'Đã hủy lịch hẹn');
+  assert.equal(statusToast({ kind: 'cancel' }, 'booked', 2), 'Đã hủy cả nhóm 2 khách');
 });
