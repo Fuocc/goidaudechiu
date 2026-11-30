@@ -44,9 +44,9 @@ test('Khách đích đã hủy → không dán được', () => {
 });
 
 test('Ô Dán ghi số dịch vụ đã chép', () => {
-  assert.equal(pasteLabel(copyServices(guest('a', [y2, m2]))), 'Dán 2 dịch vụ');
-  assert.equal(pasteLabel(copyServices(guest('a', [y2]))), 'Dán 1 dịch vụ');
-  assert.equal(pasteLabel(null), 'Dán dịch vụ');
+  assert.equal(pasteLabel(copyServices(guest('a', [y2, m2]))), 'Dán 2 dịch vụ để thay đổi');
+  assert.equal(pasteLabel(copyServices(guest('a', [y2]))), 'Dán 1 dịch vụ để thay đổi');
+  assert.equal(pasteLabel(null), 'Dán dịch vụ để thay đổi');
 });
 
 test('Ô Sao chép ghi số dịch vụ của khách này (bỏ Giữ chỗ)', () => {
