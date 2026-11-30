@@ -21,6 +21,7 @@ export default function CreateBookingModal({
   handleSelectSuggestion,
   isCreating,
   modalOpen,
+  onBranchChange, // đổi chi nhánh trong form = đổi chi nhánh đang xem trên lịch
   requestCloseBookModal,
   searchSuggestions,
   selectedService,
@@ -264,7 +265,7 @@ export default function CreateBookingModal({
                     </div>
                     <div className="booking-row-content">
                       <select className="form-select form-select-clean"
-                        value={bookForm.branch_id} onChange={e => setBookForm(prev => ({ ...prev, branch_id: e.target.value }))}>
+                        value={bookForm.branch_id} onChange={e => onBranchChange(e.target.value)}>
                         {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                       </select>
                     </div>

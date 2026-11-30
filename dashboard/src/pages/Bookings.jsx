@@ -30,6 +30,7 @@ import BookingDetailModal from './bookings/BookingDetailModal';
 import EditBookingScreen from './bookings/EditBookingScreen';
 import { runWithPrompts, screenStatus, statusChange } from './bookings/editBooking';
 import CreateBookingModal from './bookings/CreateBookingModal';
+import { formWithViewBranch } from './bookings/bookingBranch';
 import DragConfirmDialog from './bookings/DragConfirmDialog';
 import '../styles/bookings.css';
 
@@ -119,6 +120,15 @@ function Bookings() {
 
   useEffect(() => {
     filterBranchRef.current = filterBranch;
+  }, [filterBranch]);
+
+  // Form tạo lịch luôn theo chi nhánh đang xem (kể cả khi mở form trước lúc tải xong chi nhánh).
+  // Cập nhật cả bản gốc để việc đổi chi nhánh không bị coi là "đã sửa form".
+  useEffect(() => {
+    setBookForm(f => formWithViewBranch(f, filterBranch));
+    if (bookFormInitialRef.current) {
+      bookFormInitialRef.current = JSON.stringify(formWithViewBranch(JSON.parse(bookFormInitialRef.current), filterBranch));
+    }
   }, [filterBranch]);
 
   // Chống race condition: chỉ nhận kết quả của lần gọi mới nhất (bấm đổi ngày liên tục → response về lệch thứ tự)
@@ -751,8 +761,10 @@ function Bookings() {
 
   // ---- Booking Modal Logic ----
   const openBookingModal = (preDate, preEmployee, preStartTime, preEndTime) => {
+    const branchId = filterBranch || branches[0]?.id || '';
+    if (branchId && branchId !== filterBranch) setFilterBranch(branchId); // lịch luôn hiện chi nhánh của form
     const initialForm = {
-      branch_id: filterBranch || (branches[0]?.id || ''),
+      branch_id: branchId,
       service_id: '', num_guests: 1,
       customer_id: '',
       customer_name: '', customer_phone: '', customer_email: '',
@@ -797,6 +809,8 @@ function Bookings() {
     };
     setBookForm(initialForm);
     bookFormInitialRef.current = JSON.stringify(initialForm);
+    // Lịch chuyển sang chi nhánh của lịch được nhân bản
+    if (detailEdit.branch_id && detailEdit.branch_id !== filterBranch) setFilterBranch(detailEdit.branch_id);
 
     setCustomerView('selected');
 
@@ -1666,6 +1680,7 @@ function Bookings() {
         searchSuggestions={searchSuggestions}
         selectedService={selectedService}
         setBookForm={setBookForm}
+        onBranchChange={setFilterBranch}
         setCustomerView={setCustomerView}
         setModalOpen={setModalOpen}
         setSearchSuggestions={setSearchSuggestions}
