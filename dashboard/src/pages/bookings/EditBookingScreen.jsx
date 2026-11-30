@@ -11,6 +11,8 @@ import ServiceListEditor from './ServiceListEditor';
 import ServicePickerSheet from './ServicePickerSheet';
 import StaffPickerScreen from './StaffPickerScreen';
 import TimePickerScreen from './TimePickerScreen';
+import { GroupSections } from './GroupGuests';
+import { groupAction, groupGuests, groupTotal } from './groupView';
 import EditSheet, { SheetLine } from './EditSheet';
 import { applyPicks, changeLines, initialServiceIds, resetToPlaceholder, summarize } from './serviceList';
 import {
@@ -21,6 +23,7 @@ import heroBooked from '../../assets/edit-booking/hero-booked.webp';
 import heroCancelled from '../../assets/edit-booking/hero-cancelled.webp';
 import heroArrived from '../../assets/edit-booking/hero-arrived.webp';
 import heroCompleted from '../../assets/edit-booking/hero-completed.webp';
+import heroGroup from '../../assets/edit-booking/hero-group.webp';
 import '../../styles/edit-booking.css';
 
 // Hình đầu trang theo trạng thái: bản dựng sẵn từ Figma (shader "Hatching" cần WebGPU, điện thoại chưa chạy được)
@@ -35,7 +38,8 @@ const toHHMM = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m %
 // (Bookings.jsx) với các khay hỏi (nhóm, vướng mắc) ở đây.
 export default function EditBookingScreen({
   booking, edit, members, services, lookup, employees, schedules, dayBookings, loadedDate,
-  isModified, busy, onEditChange, onDateTime, onServiceIds, onSave, onStatus, onClose, loadDay
+  isModified, busy, onEditChange, onDateTime, onServiceIds, onSave, onStatus, onClose, loadDay,
+  group = false, onOpenGuest, onAddGuest, intent = null
 }) {
   const [picker, setPicker] = useState({ open: false, focusId: null });
   const [staffPicker, setStaffPicker] = useState(false);
@@ -58,7 +62,9 @@ export default function EditBookingScreen({
   const contact = (members.find(m => m.customers?.name)?.customers?.name) || name;
   const ids = edit.service_ids || [];
   const total = summarize(ids, lookup).price;
-  const action = primaryAction(status, total);
+  // Lịch nhóm (Figma G1): mỗi khách một khối; sửa ngày giờ / ghi chú / trạng thái áp cho cả nhóm
+  const guests = useMemo(() => (group ? groupGuests(members, services) : []), [group, members, services]);
+  const action = group ? groupAction(status, groupTotal(guests)) : primaryAction(status, total);
   const employee = employees.find(e => e.id === edit.employee_id) || (edit.employee_id && booking.employees?.id === edit.employee_id ? booking.employees : null);
   const employeeName = id => employees.find(e => e.id === id)?.name || (booking.employees?.id === id ? booking.employees.name : '');
 
@@ -85,7 +91,7 @@ export default function EditBookingScreen({
   };
 
   const askers = {
-    scope: (groupSize, kind = 'save') => ask('group', { groupSize, kind }),
+    scope: (groupSize, kind = 'save') => (group ? Promise.resolve('group') : ask('group', { groupSize, kind })),
     conflict: async (conflicts, payload, opts = {}) => {
       const r = await ask('conflict', {
         ...conflictSheet(conflicts, { name, start: hhmm(edit.start_time), end: hhmm(edit.end_time) }),
@@ -111,18 +117,21 @@ export default function EditBookingScreen({
     return ok === true;
   };
 
-  const goBack = async () => {
+  // Rời màn này (quay lại, hoặc mở lịch một khách trong nhóm): có thay đổi chưa lưu thì hỏi lưu trước
+  const leave = async (then) => {
     if (busy) return;
-    if (!isModified) { onClose(); return; }
+    if (!isModified) { then(); return; }
     const lines = editChangeLines(
       { start_time: booking.start_time, booking_date: booking.booking_date, employee_id: booking.employee_id || booking.employees?.id || '', notes: booking.notes || '' },
       edit,
       { serviceLines: changeLines(initialServiceIds(booking), ids, lookup), employeeName }
     );
     const choice = await ask('save', { lines });
-    if (choice === 'discard') { onClose(); return; }
-    if (choice === 'save' && await saveEdits()) onClose();
+    if (choice === 'discard') { then(); return; }
+    if (choice === 'save' && await saveEdits()) then();
   };
+  const goBack = () => leave(onClose);
+  const openGuest = (member, intentKey) => leave(() => onOpenGuest?.(member, intentKey));
 
   const changeStatus = async (to) => {
     if (busy || !to || statusChange(status, to).kind === 'none') return;
@@ -151,7 +160,7 @@ export default function EditBookingScreen({
     setTimePicker(false);
     if (!res) return;
     if (res.date !== edit.booking_date || res.start !== hhmm(edit.start_time)) onDateTime(res.date, res.start);
-    if (res.employee_id !== undefined && res.employee_id !== (edit.employee_id || '')) {
+    if (!group && res.employee_id !== undefined && res.employee_id !== (edit.employee_id || '')) {
       onEditChange({ employee_id: res.employee_id, employee_search: employeeName(res.employee_id) });
     }
   };
@@ -182,19 +191,32 @@ export default function EditBookingScreen({
     el.style.height = `${el.scrollHeight}px`;
   }, [edit.notes, noteFocus]);
 
+  // Mở từ khay thao tác nhanh của Lịch nhóm (B4): đi thẳng tới việc đã chọn sau khi màn trượt vào
+  useEffect(() => {
+    if (!intent || intent === 'details') return undefined;
+    const t = setTimeout(() => {
+      if (intent === 'time') openDateSheet();
+      else if (intent === 'service') setPicker({ open: true, focusId: null });
+      else if (intent === 'staff') openStaffSheet();
+      else if (intent === 'note') noteRef.current?.focus();
+      else if (intent.startsWith('status:')) changeStatus(intent.slice(7));
+    }, 380);
+    return () => clearTimeout(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const showStaffButton = !employee && !['arrived', 'completed'].includes(status);
   const sheetOpen = !!sheet && !sheet.closing;
 
   return (
-    <div className="eb" role="dialog" aria-modal="true" aria-label="Chỉnh lịch">
+    <div className="eb" role="dialog" aria-modal="true" aria-label={group ? 'Lịch nhóm' : 'Chỉnh lịch'}>
       <div className="eb-scroll">
         <div className="eb-hero">
-          <img className="eb-hero-img" src={HERO[status]} alt="" aria-hidden="true" />
+          <img className="eb-hero-img" src={group && status === 'booked' ? heroGroup : HERO[status]} alt="" aria-hidden="true" />
           <div className="eb-top">
             <button type="button" className="eb-back tap" aria-label="Quay lại" onClick={goBack}>
               <CaretLeft size={24} />
             </button>
-            <h2 className="eb-title">Chỉnh lịch</h2>
+            <h2 className="eb-title">{group ? 'Lịch nhóm' : 'Chỉnh lịch'}</h2>
           </div>
           <button type="button" className="eb-pill tap" onClick={openStatusSheet} aria-label={`Trạng thái: ${meta.label}`}>
             <span className="eb-dot" style={{ background: meta.dot }} />
@@ -205,10 +227,10 @@ export default function EditBookingScreen({
 
         <div className="eb-sheet">
           <div className="eb-details">
-            <div className="eb-name">{name}</div>
+            <div className="eb-name">{group ? guests[0]?.name || contact : name}</div>
             <div className="eb-field">
-              <PersonSimpleRun size={20} />
-              <span>{guestLine(booking, members)}</span>
+              {group ? <Users size={20} /> : <PersonSimpleRun size={20} />}
+              <span>{group ? `${guests[0]?.name || contact} (${members.length} người)` : guestLine(booking, members)}</span>
             </div>
             <div className="eb-field tap" role="button" tabIndex={0} onClick={openDateSheet}
               onKeyDown={e => { if (e.key === 'Enter') openDateSheet(); }}>
@@ -223,6 +245,9 @@ export default function EditBookingScreen({
             </label>
           </div>
 
+          {group ? (
+            <GroupSections guests={guests} onOpenGuest={openGuest} onAddGuest={onAddGuest} />
+          ) : (<>
           <div className="eb-sec">
             <ServiceListEditor
               ids={ids}
@@ -269,6 +294,7 @@ export default function EditBookingScreen({
               )}
             </div>
           </div>
+          </>)}
         </div>
       </div>
 
@@ -334,7 +360,7 @@ export default function EditBookingScreen({
 
       {/* Chọn ngày và giờ (Figma S5) */}
       <TimePickerScreen open={timePicker} date={edit.booking_date} start={edit.start_time} duration={duration}
-        employeeId={edit.employee_id || ''} employees={employees} loadDay={loadDay}
+        employeeId={group ? '' : edit.employee_id || ''} employees={employees} loadDay={loadDay}
         onDot={askBusyStaff} onClose={closeTimePicker} />
 
       {/* Lịch nhóm: cả nhóm hay chỉ lịch này */}

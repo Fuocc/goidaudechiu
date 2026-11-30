@@ -135,3 +135,29 @@
   .eb { animation: none; }
   .ebs-ov, .ebs, .ebs-opt, .ebs-ck, .ebs-staff-row, .eb-dot { transition: none; }
 }
+
+/* Lịch nhóm (Figma G1 58721:901) */
+.eb-guest .se-head { padding-right: 16px; }
+.eb-guest-acts { display: inline-flex; align-items: center; gap: 12px; }
+.eb-more { display: grid; place-items: center; width: 32px; height: 32px; margin: -6px; padding: 0; border: 0; border-radius: 10px; background: none; cursor: pointer; }
+.eb-guest-body { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; }
+.eb-guest .se-row { gap: 16px; }
+.eb-guest .se-l { gap: 10px; }
+.eb-gstaff .eb-staff-nm, .eb-gstaff .eb-staff-def { line-height: 20px; }
+.eb-gstaff { display: flex; align-items: center; gap: 8px; padding: 10px 16px; margin: -10px 0; border-radius: 12px; cursor: pointer; user-select: none; }
+.eb-total { display: flex; align-items: center; justify-content: space-between; padding: 23px 24px; border-bottom: 1px solid var(--eb-100); }
+.eb-guest:last-of-type { border-bottom: 0; }
+.eb-total { border-top: 1px solid var(--eb-100); }
+.eb-total-l { font-size: 18px; font-weight: 600; line-height: 22px; color: var(--eb-900); }
+.eb-total-v { font-size: 16px; font-weight: 500; line-height: 22px; color: var(--eb-900); }
+.eb-add-guest .eb-add { margin: 24px 24px 16px; }
+
+/* Thao tác nhanh cho một khách trong nhóm (Figma B4) */
+.eb-qa { padding-bottom: 8px; }
+.eb-qa-tiles { display: flex; gap: 7px; padding: 0 24px 24px; }
+.eb-qa-tile { flex: 1; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; height: 106px; padding: 16px; border: 0; border-radius: 15px; background: var(--eb-100); color: #1c1a17; font: inherit; font-size: 16px; font-weight: 500; text-align: left; cursor: pointer; }
+.eb-qa-tile:disabled { opacity: .4; cursor: default; }
+.eb-qa-grp { display: flex; flex-direction: column; padding: 8px; border-top: 1px solid var(--eb-100); }
+.eb-qa-row { display: flex; align-items: center; gap: 8px; height: 48px; padding: 14px 16px; border: 0; border-radius: 12px; background: none; color: #1c1a17; font: inherit; font-size: 16px; font-weight: 500; text-align: left; cursor: pointer; }
+.eb-qa-row svg { color: #57534e; flex-shrink: 0; }
+.eb-qa-row.danger, .eb-qa-row.danger svg { color: #ae2a29; }

@@ -71,6 +71,9 @@ function Bookings() {
   const [detailEdit, setDetailEdit] = useState(null);
   // Mở từ thẻ nhóm (mobile): đổi ngày/giờ và hủy lịch áp dụng cho cả nhóm, không hỏi từng khách
   const [detailGroupMode, setDetailGroupMode] = useState(false);
+  // Điện thoại: mở lịch một khách từ "Lịch nhóm" (G1) → đóng lịch đó thì quay về Lịch nhóm
+  const [detailIntent, setDetailIntent] = useState(null);
+  const groupReturnRef = useRef(null);
   const [detailCustomerView, setDetailCustomerView] = useState('selected'); // 'selected', 'searching', 'creating'
   const [bookForm, setBookForm] = useState({
     branch_id: '', service_id: '', num_guests: 1,
@@ -1375,6 +1378,22 @@ function Bookings() {
   };
 
   // Khay "Đổi ngày giờ" trên điện thoại: đổi cả ngày và giờ bắt đầu một lần, giữ thời lượng
+  // Lịch nhóm (G1) → bấm tên một khách hoặc một việc trong khay B4 → mở lịch của khách đó (E3)
+  const openGroupGuest = (member, intent) => {
+    groupReturnRef.current = member.group_booking_id || null;
+    setDetailIntent(intent && intent !== 'details' ? intent : null);
+    handleOpenDetail(member);
+  };
+  const closePhoneDetail = () => {
+    const groupId = groupReturnRef.current;
+    groupReturnRef.current = null;
+    setDetailIntent(null);
+    const members = groupId ? bookings.filter(b => b.group_booking_id === groupId) : [];
+    const target = members.find(m => !isHoldBooking(m));
+    if (members.length > 1 && target) handleOpenDetail(target, { groupMode: true });
+    else setDetailModal(null);
+  };
+
   // Dữ liệu một ngày cho màn Chọn ngày và giờ (Figma S5): lịch hẹn, ca làm, giường và giờ mở cửa
   // của chi nhánh lịch đang sửa. Ngày đang xem trên lịch thì dùng luôn dữ liệu đã tải.
   const bedsCacheRef = useRef({});
@@ -1627,7 +1646,11 @@ function Bookings() {
       {/* Chỉnh lịch trên điện thoại (Figma Edit Booking) */}
       {isMobile && detailModal && detailEdit && (
         <EditBookingScreen
-          key={detailModal.id}
+          key={`${detailModal.id}:${detailGroupMode ? 'g' : ''}`}
+          group={detailGroupMode}
+          intent={detailIntent}
+          onOpenGuest={openGroupGuest}
+          onAddGuest={() => toast.info('Thêm khách vào nhóm sẽ có ở bản sau')}
           booking={detailModal}
           edit={detailEdit}
           members={getGroupMembers(detailModal)}
@@ -1645,7 +1668,7 @@ function Bookings() {
           onServiceIds={handleServiceIdsChange}
           onSave={handlePhoneSave}
           onStatus={handlePhoneStatus}
-          onClose={() => setDetailModal(null)}
+          onClose={closePhoneDetail}
         />
       )}
 
