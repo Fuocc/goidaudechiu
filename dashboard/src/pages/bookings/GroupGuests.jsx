@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
-  CalendarDots, Copy, Clock, NoteBlank, Bed, User, CalendarSlash, DotsThreeVertical
+  ArrowsSplit, CalendarDots, Copy, Clock, NoteBlank, Bed, User, DotsThreeVertical
 } from '@phosphor-icons/react';
 import { ActionsChevron, AddPlus, OpenCaret, StaffStar } from './figmaIcons';
 import EditSheet from './EditSheet';
@@ -11,6 +12,8 @@ import { primaryAction, screenStatus, staffTone, vnd } from './editBooking';
 import { groupTotal, guestTap } from './groupView';
 import { canDrag, dropSpot } from './groupDrag';
 import { reorder } from './serviceList';
+import { copyServices, pasteServices } from './serviceClip';
+import { phoneToast } from '../../components/phoneToast';
 import { edgeSpeed, scrollEdges, setHolding } from '../../components/motion/dragAssist';
 import '../../styles/service-editor.css';
 
@@ -117,10 +120,14 @@ function GuestBlock({ guest, onOpen, onMenu, secRef, spot, dragging, settled, on
 
 // Phần thân "Lịch nhóm": các khối khách, "Tổng tiền của nhóm", "Thêm vào nhóm".
 // Kéo dịch vụ (#39): giữ 400ms một dịch vụ để nhấc lên, kéo trong chính khách đó để đổi thứ tự, lưu ngay qua
-// onSaveServices. Không kéo sang khách khác (bỏ 30/11); chép dịch vụ giữa các khách dùng menu ⋮.
+// onSaveServices. Không kéo sang khách khác (bỏ 30/11); chép / dán dịch vụ giữa các khách dùng menu ⋮ (B4).
 export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices, onPickStaff, onSaveServices }) {
   const [menu, setMenu] = useState(null); // khách đang mở khay B4
   const [menuOpen, setMenuOpen] = useState(false);
+  const [clip, setClip] = useState(null); // dịch vụ đã chép (B4), còn khi Lịch nhóm còn mở
+  // Khay B4 gắn vào gốc màn (.eb), không nằm trong tấm trắng: nếu không, thanh nút dưới cùng của màn đè lên nút của khay
+  const [host, setHost] = useState(null);
+  useEffect(() => { setHost(document.querySelector('.eb')); }, []);
   const [drag, setDrag] = useState(null); // { from, id, spot, settled } khi đang kéo / vừa thả
   const secs = useRef(new Map());
   const pend = useRef(null);
@@ -277,7 +284,23 @@ export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices,
     else if (to === 'staff' && onPickStaff) onPickStaff(booking);
     else onOpenGuest(booking, intent);
   };
-  const go = (intent) => { setMenuOpen(false); const g = menu; setTimeout(() => open(g.booking, intent), 200); };
+  const go = (intent) => {
+    setMenuOpen(false);
+    const g = menu;
+    if (intent === 'copy') {
+      const c = copyServices(g);
+      if (c) { setClip(c); phoneToast(`Đã chép ${c.ids.length} dịch vụ của ${g.name}`); }
+      return;
+    }
+    if (intent === 'paste') {
+      const ids = pasteServices(clip, g);
+      // Lưu ngay cho riêng khách này, kèm "Hoàn tác" (như chọn dịch vụ)
+      if (ids) setTimeout(() => onSaveServices?.(g.booking, ids), 200);
+      return;
+    }
+    if (intent === 'split') { phoneToast('Tách khỏi nhóm sẽ có ở bản sau'); return; }
+    setTimeout(() => open(g.booking, intent), 200);
+  };
   return (
     <>
       {guests.map(g => (
@@ -293,18 +316,21 @@ export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices,
       <div className="eb-add-wrap eb-add-guest">
         <button type="button" className="eb-add tap" onClick={onAddGuest}><AddPlus /> Thêm vào nhóm</button>
       </div>
-      <GuestActionsSheet open={menuOpen} guest={menu} onClose={() => setMenuOpen(false)} onPick={go} />
+      {host && createPortal(
+        <GuestActionsSheet open={menuOpen} guest={menu} clip={clip} onClose={() => setMenuOpen(false)} onPick={go} />, host)}
     </>
   );
 }
 
-// Khay thao tác nhanh cho một khách trong nhóm (Figma B4). Mỗi việc mở lịch của khách đó (E3)
-// ở đúng chỗ cần sửa; hủy / báo đã tới chạy luôn trên lịch đó (máy chủ vẫn hỏi cả nhóm hay chỉ khách này).
-// Chưa có: "Sao chép link", "Tách khỏi nhóm" (để ticket sau).
-function GuestActionsSheet({ open, guest, onClose, onPick }) {
+// Khay thao tác nhanh cho một khách trong nhóm (Figma B4 58755:1305): chép / dán dịch vụ, giờ, ghi chú,
+// dịch vụ, nhân viên, tách khỏi nhóm, và "Khách này đã tới". Dán thay cả danh sách của khách này (#39).
+// Chưa có: "Tách khỏi nhóm" (báo sắp có).
+function GuestActionsSheet({ open, guest, clip, onClose, onPick }) {
   const status = screenStatus(guest?.booking.status);
   const a = primaryAction(status, guest?.total || 0);
   const cta = status === 'booked' ? { ...a, label: 'Khách này đã tới' } : a;
+  const canCopy = !!copyServices(guest);
+  const canPaste = !!pasteServices(clip, guest);
   const Row = ({ icon, label, intent, danger }) => (
     <button type="button" className={`eb-qa-row tap ${danger ? 'danger' : ''}`} onClick={() => onPick(intent)}>
       {icon}<span>{label}</span>
@@ -318,11 +344,11 @@ function GuestActionsSheet({ open, guest, onClose, onPick }) {
       {guest && (
         <div className="eb-qa">
           <div className="eb-qa-tiles">
-            <button type="button" className="eb-qa-tile tap" onClick={() => onPick('details')}>
-              <CalendarDots size={20} color="#57534E" /><span>Chi tiết lịch</span>
+            <button type="button" className="eb-qa-tile tap" disabled={!canCopy} onClick={() => onPick('copy')}>
+              <Copy size={20} color="currentColor" /><span>Sao chép dịch vụ</span>
             </button>
-            <button type="button" className="eb-qa-tile tap" disabled aria-disabled="true" title="Sắp có">
-              <Copy size={20} color="#57534E" /><span>Sao chép link</span>
+            <button type="button" className="eb-qa-tile tap" disabled={!canPaste} onClick={() => onPick('paste')}>
+              <CalendarDots size={20} color="currentColor" /><span>Dán để thay đổi dịch vụ</span>
             </button>
           </div>
           <div className="eb-qa-grp">
@@ -333,11 +359,9 @@ function GuestActionsSheet({ open, guest, onClose, onPick }) {
             <Row icon={ic(Bed)} label="Chọn dịch vụ" intent="service" />
             <Row icon={ic(User)} label="Chọn nhân viên" intent="staff" />
           </div>
-          {status !== 'cancelled' && (
-            <div className="eb-qa-grp">
-              <Row icon={ic(CalendarSlash)} label="Hủy lịch" intent="status:cancelled" danger />
-            </div>
-          )}
+          <div className="eb-qa-grp">
+            <Row icon={ic(ArrowsSplit)} label="Tách khỏi nhóm" intent="split" danger />
+          </div>
         </div>
       )}
     </EditSheet>

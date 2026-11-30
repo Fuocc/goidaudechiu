@@ -178,7 +178,9 @@
 .eb-qa { padding-bottom: 8px; }
 .eb-qa-tiles { display: flex; gap: 7px; padding: 0 24px 24px; }
 .eb-qa-tile { flex: 1; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; height: 106px; padding: 16px; border: 0; border-radius: 15px; background: var(--eb-100); color: #1c1a17; font: inherit; font-size: 16px; font-weight: 500; text-align: left; cursor: pointer; }
-.eb-qa-tile:disabled { opacity: .4; cursor: default; }
+.eb-qa-tile svg { color: #78716c; }
+.eb-qa-tile:disabled { background: #fafaf9; color: #d6d3d1; cursor: default; }
+.eb-qa-tile:disabled svg { color: #d6d3d1; }
 .eb-qa-grp { display: flex; flex-direction: column; padding: 8px; border-top: 1px solid var(--eb-100); }
 .eb-qa-row { display: flex; align-items: center; gap: 8px; height: 48px; padding: 14px 16px; border: 0; border-radius: 12px; background: none; color: #1c1a17; font: inherit; font-size: 16px; font-weight: 500; text-align: left; cursor: pointer; }
 .eb-qa-row svg { color: #57534e; flex-shrink: 0; }
