@@ -26,13 +26,15 @@
 
 /* Tấm trắng */
 .eb-sheet { position: relative; z-index: 1; min-height: calc(100% - 178px); background: #fff; border-radius: 20px 20px 0 0; box-shadow: 0 8px 25px rgba(0, 0, 0, .25); padding-bottom: 24px; }
-.eb-details { display: flex; flex-direction: column; padding: 32px 24px 0; }
-.eb-name { font-size: 24px; font-weight: 500; line-height: 29px; padding-bottom: 31px; }
-.eb-field { display: flex; align-items: flex-start; gap: 8px; padding: 24px 24px 23px; margin: 0 -24px; position: relative; font-size: 16px; line-height: 22px; color: var(--eb-900); }
+/* Khoảng cách theo E4 (58733:1447) bản mới: khối chi tiết đệm 24/12/0/12, tên cách các dòng 24 */
+.eb-details { display: flex; flex-direction: column; padding: 24px 12px 0; }
+/* Ô tên khách: cao 48, chữ lùi vào 12 mỗi bên, canh giữa theo chiều dọc */
+.eb-name { display: flex; align-items: center; height: 48px; margin-bottom: 24px; padding: 0 12px; font-size: 24px; font-weight: 500; line-height: 29px; }
+.eb-field { display: flex; align-items: flex-start; gap: 8px; padding: 24px 12px; border-radius: 12px; position: relative; font-size: 16px; line-height: 22px; color: var(--eb-900); }
 .eb-field > svg { flex-shrink: 0; margin-top: 1px; color: var(--eb-500); }
 .eb-field.tap { cursor: pointer; }
-/* Viền nét đứt giữa các dòng, cách hai bên 24px như Figma (vùng bấm vẫn rộng hết tấm) */
-.eb-field::before { content: ''; position: absolute; left: 24px; right: 24px; top: 0; border-top: 1px dashed var(--eb-200); }
+/* Viền nét đứt trên mỗi dòng, rộng bằng dòng (351), nét 2 cách 8 như Figma */
+.eb-field::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: repeating-linear-gradient(to right, var(--eb-200) 0 2px, transparent 2px 10px); }
 .eb-note { cursor: text; }
 /* Ghi đè quy tắc chung 14px !important trong components.css */
 .eb .eb-note textarea { font-size: 16px !important; }
@@ -46,7 +48,7 @@
 .eb-sec:last-child { padding-bottom: 31px; border-bottom: 1px solid var(--eb-100); }
 .eb .se-head { height: 46px; padding: 0 16px 0 0; margin: 0; border-radius: 12px; }
 .eb .se-title { font-size: 18px; font-weight: 600; line-height: 22px; gap: 6px; padding: 12px 16px; margin: 0; border-radius: 12px; }
-.eb .se-chev { width: 14px; height: 8px; }
+.eb .se-chev { width: 13.75px; height: 7.5px; }
 /* Figma: tiêu đề 22 → cách 8 → các dòng (cách nhau 4) → cách 8 → nút thêm */
 .eb .se { gap: 8px; }
 .eb .se-body { gap: 8px; padding-top: 0; }
@@ -58,10 +60,10 @@
 .eb .se-dt { line-height: 1.35; }
 .eb .se-pr { line-height: normal; }
 .eb .se-row.lifted { background: var(--eb-100); }
-.eb .se-add, .eb-add { align-self: flex-start; margin: 0 16px; display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 11px 15px 11px 11px; border: 1px solid var(--eb-200); border-radius: 10px; background: #fff; color: var(--eb-800); font-size: 16px; font-weight: 500; cursor: pointer; }
+.eb .se-add, .eb-add { align-self: flex-start; margin: 8px 16px 0; display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 11px; border: 1px solid var(--eb-200); border-radius: 10px; background: #fff; color: var(--eb-800); font-size: 16px; font-weight: 500; cursor: pointer; }
 .eb .se-add svg, .eb-add svg { width: 24px; height: 24px; }
 .eb-add-wrap { display: flex; }
-.eb-add { margin: 24px 16px 0; }
+.eb-add { margin: 24px 16px 0; padding-right: 15px; } /* Nút "Thêm vào nhóm" (G1): đệm phải 16, gồm viền 1px */
 
 .eb-staff-body { padding-top: 24px; }
 .eb-staff { display: flex; align-items: center; gap: 8px; padding: 12px 16px; margin: -12px 0; border-radius: 12px; cursor: pointer; user-select: none; }
