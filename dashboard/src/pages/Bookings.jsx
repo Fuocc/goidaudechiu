@@ -31,6 +31,8 @@ import BookingDetailModal from './bookings/BookingDetailModal';
 import EditBookingScreen from './bookings/EditBookingScreen';
 import { runWithPrompts, screenStatus, statusChange } from './bookings/editBooking';
 import { contactSave } from './bookings/contactSave';
+import { placementToast, undoPayload } from './bookings/autoSave';
+import { undoToast } from '../components/undoToast';
 import { dayHours } from './bookings/timeOptions';
 import CreateBookingModal from './bookings/CreateBookingModal';
 import { formWithViewBranch } from './bookings/bookingBranch';
@@ -75,6 +77,10 @@ function Bookings() {
   // Điện thoại: mở lịch một khách từ "Lịch nhóm" (G1) → đóng lịch đó thì quay về Lịch nhóm
   const [detailIntent, setDetailIntent] = useState(null);
   const groupReturnRef = useRef(null);
+  const latestDetailRef = useRef(null); // lịch đang mở mới nhất (cho nút Hoàn tác bấm sau vài giây)
+  latestDetailRef.current = detailModal;
+  const detailGroupModeRef = useRef(false);
+  detailGroupModeRef.current = detailGroupMode;
   const [detailCustomerView, setDetailCustomerView] = useState('selected'); // 'selected', 'searching', 'creating'
   const [bookForm, setBookForm] = useState({
     branch_id: '', service_id: '', num_guests: 1,
@@ -1190,27 +1196,66 @@ function Bookings() {
   };
 
   // --- Chỉnh lịch trên điện thoại (EditBookingScreen): hỏi bằng khay của màn hình (ask.scope / ask.conflict) ---
-  // Lưu các thay đổi đang sửa. Trả true khi đã lưu, false khi chọn không lưu hoặc lỗi.
+  // Tự lưu sau mỗi lần chọn (giờ, nhân viên, dịch vụ). Trả true khi đã lưu. Không lưu (chọn không lưu khi vướng,
+  // hoặc lỗi) → màn trở về lịch đã lưu. Lưu xong: thông báo kèm "Hoàn tác".
   const handlePhoneSave = (ask) => run('saveDetailFlow', async () => {
     if (!detailModal || !detailEdit) return false;
-    if (!detailEdit.service_id || !detailEdit.branch_id || !detailEdit.start_time) {
+    const before = detailModal;
+    const edited = detailEdit;
+    const revert = () => handleOpenDetail(before, { groupMode: detailGroupMode });
+    if (!edited.service_id || !edited.branch_id || !edited.start_time) {
       toast.warn('Vui lòng chọn đầy đủ: dịch vụ, chi nhánh, giờ');
+      revert();
       return false;
     }
     try {
-      const saved = await runWithPrompts(p => updateBooking(detailModal.id, p), buildDetailUpdate(), ask);
-      if (!saved) return false;
+      let usedScope;
+      const saved = await runWithPrompts(p => { usedScope = p.scope; return updateBooking(before.id, p); }, buildDetailUpdate(), ask);
+      if (!saved) { revert(); return false; }
       loadBookings();
-      notifySaved(saved, 'Cập nhật thành công!');
+      const fresh = await refreshDetail({ ...before, booking_date: edited.booking_date, branch_id: edited.branch_id });
+      const after = fresh || {
+        ...before, booking_date: edited.booking_date, start_time: edited.start_time, end_time: edited.end_time,
+        employee_id: edited.employee_id || null, service_id: edited.service_id,
+        service_list: (edited.service_ids || []).map(id => ({ service_id: id }))
+      };
+      const moved = saved?.group_updated_ids?.length || 0;
+      const text = moved > 0 ? `Đã cập nhật cả nhóm ${moved + 1} khách!`
+        : placementToast(before, after, { lookup: detailLookup, employeeName: id => employees.find(e => e.id === id)?.name || '' });
+      undoToast(text, () => undoAutoSave(before, after, usedScope));
+      if (saved?.group_failed_count > 0) {
+        toast.warn(`Có ${saved.group_failed_count} lịch trong nhóm chưa cập nhật được, vui lòng kiểm tra lại.`);
+      }
       return true;
     } catch (err) {
       toast.error(err.message);
+      revert();
       return false;
     }
   });
 
-  // Chỉnh lịch trên điện thoại: tên khách, khách đặt (S1) và ghi chú tự lưu ngay, kèm thông báo.
-  // Chỉ gửi phần đó; dịch vụ / giờ / nhân viên đang sửa dở vẫn chờ "Lưu thay đổi".
+  // Nút "Hoàn tác" trên thông báo tự lưu: chỉ trả lại phần lần lưu đó đã đổi, giữ phạm vi đã dùng khi lưu.
+  // Không hỏi lại: giờ cũ đã có lịch khác thì báo lỗi, không đè lên.
+  const undoAutoSave = (before, after, scope) => run(`undo:${before.id}`, async () => {
+    const open = latestDetailRef.current;
+    const current = open?.id === before.id ? open : after;
+    const payload = undoPayload(before, after, current, { scope });
+    if (!payload) return;
+    try {
+      await updateBooking(before.id, payload);
+      loadBookingsRef.current?.();
+      // Màn Chỉnh lịch còn mở thì nạp lại (đã đóng thì thôi, không mở lại)
+      if (latestDetailRef.current?.id === before.id) await refreshDetail(before);
+      else if (latestDetailRef.current) await refreshDetail(latestDetailRef.current);
+      notify('Đã hoàn tác');
+    } catch (err) {
+      toast.error(err?.status === 409 && err.data?.code === 'BOOKING_CONFLICT'
+        ? 'Không hoàn tác được: giờ cũ đã có lịch khác' : `Không hoàn tác được: ${err.message}`);
+    }
+  });
+
+  // Chỉnh lịch trên điện thoại: tên khách, khách đặt (S1) và ghi chú tự lưu ngay, kèm thông báo có "Hoàn tác".
+  // Chỉ gửi phần đó; các ô đặt lịch lấy từ lịch đã lưu.
   const handlePhoneAutoSave = (change, target) => run(`autoSave:${Object.keys(change)[0]}`, async () => {
     const bk = target || detailModal;
     if (!bk) return false;
@@ -1240,7 +1285,7 @@ function Bookings() {
           customer_habits: customers?.habits || ''
         } : prev));
       }
-      notify(r.toast);
+      undoToast(r.toast, () => undoAutoSave(bk, { ...bk, ...fields }, p.scope));
       loadBookings();
       return true;
     } catch (err) {
@@ -1254,8 +1299,9 @@ function Bookings() {
     try {
       const rows = await getBookingsRange(booking.booking_date, booking.booking_date, booking.branch_id || booking.branches?.id || undefined);
       const fresh = rows.find(b => b.id === booking.id);
-      if (fresh) handleOpenDetail(fresh, { groupMode: detailGroupMode });
-    } catch { /* giữ màn như cũ, lịch vẫn tải lại bên dưới */ }
+      if (fresh) handleOpenDetail(fresh, { groupMode: detailGroupModeRef.current });
+      return fresh || null;
+    } catch { return null; /* giữ màn như cũ, lịch vẫn tải lại bên dưới */ }
   };
 
   // Đổi trạng thái từ khay "Chọn trạng thái" hoặc nút dưới cùng (Khách đã tới / Khôi phục / Thanh toán)

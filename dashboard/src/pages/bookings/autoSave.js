@@ -1,0 +1,76 @@
+// Tự lưu trên màn Chỉnh lịch (điện thoại): câu thông báo sau khi lưu và dữ liệu cho nút "Hoàn tác".
+import { savedPayload } from './contactSave.js';
+import { initialServiceIds, sameList, changeLines } from './serviceList.js';
+import { editChangeLines, dateLabel, hm12 } from './editBooking.js';
+
+const hhmm = t => String(t || '').slice(0, 5);
+const serviceIds = b => (b.service_ids?.length ? b.service_ids : initialServiceIds(b));
+const employeeOf = b => b.employee_id || b.employees?.id || null;
+const customerOf = b => b.customer_id || b.customers?.id || null;
+
+// Phần đặt lịch (dịch vụ, chi nhánh, ngày giờ, nhân viên) có khác nhau không
+function placementDiffers(a, b) {
+  return !sameList(serviceIds(a), serviceIds(b)) ||
+    (a.branch_id || a.branches?.id) !== (b.branch_id || b.branches?.id) ||
+    a.booking_date !== b.booking_date ||
+    hhmm(a.start_time) !== hhmm(b.start_time) ||
+    hhmm(a.end_time) !== hhmm(b.end_time) ||
+    employeeOf(a) !== employeeOf(b);
+}
+
+// "Hoàn tác" một lần tự lưu: before = lịch trước khi lưu, after = sau khi lưu, current = lịch đang lưu bây giờ.
+// Chỉ trả lại những phần lần lưu đó đã đổi; phần lưu sau đó (VD ghi chú) giữ theo current.
+// scope: phạm vi đã dùng khi lưu (cả nhóm / chỉ khách này). Trả null khi không có gì để hoàn tác.
+export function undoPayload(before, after, current, { scope } = {}) {
+  const p = savedPayload(current);
+  let changed = false;
+
+  if (placementDiffers(before, after)) {
+    const old = savedPayload(before);
+    const ids = initialServiceIds(before);
+    p.service_id = ids[0] || old.service_id;
+    if (!sameList(ids, serviceIds(current))) p.service_ids = ids;
+    Object.assign(p, {
+      branch_id: old.branch_id, booking_date: old.booking_date,
+      start_time: old.start_time, end_time: old.end_time, employee_id: old.employee_id
+    });
+    changed = true;
+  }
+
+  if ((before.notes || '') !== (after.notes || '')) {
+    p.notes = before.notes || '';
+    changed = true;
+  }
+
+  if (customerOf(before) !== customerOf(after) || (before.temporary_name || null) !== (after.temporary_name || null)) {
+    p.customer_id = customerOf(before);
+    p.temporary_name = before.temporary_name || null;
+    changed = true;
+  } else if (customerOf(before) && before.customers && after.customers && before.customers.name !== after.customers.name) {
+    // Đã đổi tên hồ sơ khách → đổi lại tên cũ, các thông tin khác của khách giữ như hiện tại
+    const now = current.customers || after.customers;
+    p.customer_update = { name: before.customers.name, phone: now.phone || '', email: now.email || '', habits: now.habits || '' };
+    changed = true;
+  }
+
+  if (!changed) return null;
+  return scope ? { ...p, scope } : p;
+}
+
+// Câu thông báo sau khi tự lưu phần đặt lịch. before = lịch đã lưu; after = lịch (hoặc ô đang sửa) vừa lưu.
+export function placementToast(before, after, { lookup = () => null, employeeName = () => '' } = {}) {
+  const lines = editChangeLines(
+    { booking_date: before.booking_date, start_time: before.start_time, employee_id: employeeOf(before) || '' },
+    { booking_date: after.booking_date, start_time: after.start_time, employee_id: employeeOf(after) || '' },
+    { serviceLines: changeLines(initialServiceIds(before), serviceIds(after), lookup), employeeName }
+  );
+  const moved = before.booking_date !== after.booking_date;
+  // Đổi ngày: gộp ngày và giờ thành một câu
+  const timeLead = `Đổi ${hm12(before.start_time)} sang`;
+  const rest = moved ? lines.filter(l => l.lead !== 'Đổi ngày sang' && l.lead !== timeLead) : lines;
+  const all = moved ? [{ lead: 'Dời lịch sang', value: dateLabel(after.booking_date, after.start_time) }, ...rest] : rest;
+  if (all.length === 0) return 'Đã lưu thay đổi';
+  if (all.length > 1) return `Đã lưu ${all.length} thay đổi`;
+  const { lead, value } = all[0];
+  return `Đã ${lead.charAt(0).toLowerCase()}${lead.slice(1)} ${value}`.trim();
+}

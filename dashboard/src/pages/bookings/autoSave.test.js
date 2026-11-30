@@ -1,0 +1,87 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { undoPayload, placementToast } from './autoSave.js';
+
+const cust = { id: 'c1', name: 'Chị Thúy', phone: '0913513846', email: 't@x.vn', habits: 'Thích nước ấm' };
+const saved = {
+  id: 'b1', service_id: 's1', service_list: [{ service_id: 's1' }, { service_id: 's2' }], branch_id: 'br',
+  booking_date: '2026-12-01', start_time: '15:20:00', end_time: '16:50:00', employee_id: 'e1',
+  notes: 'cũ', customer_id: 'c1', temporary_name: null, customers: cust
+};
+
+test('hoàn tác đổi giờ: trả giờ / ngày / nhân viên cũ, giữ ghi chú đang có', () => {
+  const after = { ...saved, booking_date: '2026-12-02', start_time: '17:00:00', end_time: '18:30:00', employee_id: 'e2' };
+  const current = { ...after, notes: 'mới hơn' }; // ghi chú lưu sau đó không bị hoàn tác theo
+  const p = undoPayload(saved, after, current);
+  assert.equal(p.booking_date, '2026-12-01');
+  assert.equal(p.start_time, '15:20');
+  assert.equal(p.end_time, '16:50');
+  assert.equal(p.employee_id, 'e1');
+  assert.equal(p.notes, 'mới hơn');
+  assert.equal(p.customer_id, 'c1');
+  assert.equal(p.service_ids, undefined); // danh sách dịch vụ không đổi → không gửi
+});
+
+test('hoàn tác đổi dịch vụ: gửi lại danh sách cũ theo thứ tự', () => {
+  const after = { ...saved, service_id: 's2', service_list: [{ service_id: 's2' }], end_time: '16:20:00' };
+  const p = undoPayload(saved, after, after);
+  assert.deepEqual(p.service_ids, ['s1', 's2']);
+  assert.equal(p.service_id, 's1');
+  assert.equal(p.end_time, '16:50');
+});
+
+test('hoàn tác ghi chú: chỉ trả ghi chú, giờ lấy theo lịch hiện tại', () => {
+  const after = { ...saved, notes: 'mới' };
+  const current = { ...after, start_time: '18:00:00', end_time: '19:30:00' };
+  const p = undoPayload(saved, after, current);
+  assert.equal(p.notes, 'cũ');
+  assert.equal(p.start_time, '18:00');
+});
+
+test('hoàn tác đổi tên hồ sơ khách: gửi customer_update với tên cũ', () => {
+  const after = { ...saved, customers: { ...cust, name: 'Chị Thúy Vy' } };
+  const p = undoPayload(saved, after, after);
+  assert.deepEqual(p.customer_update, { name: 'Chị Thúy', phone: '0913513846', email: 't@x.vn', habits: 'Thích nước ấm' });
+  assert.equal(p.customer_id, 'c1');
+});
+
+test('hoàn tác chọn khách / khách lạ / tên riêng: trả khách và tên riêng cũ', () => {
+  const walk = { ...saved, customer_id: null, customers: null, temporary_name: 'Chị Thúy' };
+  const p = undoPayload(saved, walk, walk);
+  assert.equal(p.customer_id, 'c1');
+  assert.equal(p.temporary_name, null);
+  assert.equal(p.customer_update, undefined);
+  const back = undoPayload(walk, saved, saved);
+  assert.equal(back.customer_id, null);
+  assert.equal(back.temporary_name, 'Chị Thúy');
+});
+
+test('hoàn tác giữ phạm vi đã lưu (cả nhóm / chỉ khách này)', () => {
+  const after = { ...saved, start_time: '17:00:00', end_time: '18:30:00' };
+  assert.equal(undoPayload(saved, after, after, { scope: 'group' }).scope, 'group');
+  assert.equal(undoPayload(saved, after, after).scope, undefined);
+});
+
+test('không có gì khác → không hoàn tác', () => {
+  assert.equal(undoPayload(saved, saved, saved), null);
+});
+
+const opts = { lookup: id => ({ s1: { name: 'Gội đầu' }, s2: { name: 'Massage' }, s3: { name: 'Ủ tóc' } })[id], employeeName: id => ({ e2: 'Nhung' })[id] };
+
+test('thông báo khi tự lưu một thay đổi', () => {
+  assert.equal(placementToast(saved, { ...saved, start_time: '17:00' }, opts), 'Đã đổi 3:20 PM sang 5:00 PM');
+  assert.equal(placementToast(saved, { ...saved, employee_id: 'e2' }, opts), 'Đã đổi nhân viên sang Nhung');
+  assert.equal(placementToast(saved, { ...saved, service_ids: ['s1', 's2', 's3'] }, opts), 'Đã thêm dịch vụ: Ủ tóc');
+  assert.equal(placementToast(saved, { ...saved, service_ids: ['s2', 's1'] }, opts), 'Đã đổi thứ tự dịch vụ: Massage, Gội đầu');
+});
+
+test('đổi ngày (kèm giờ) → một câu "Đã dời lịch sang …"', () => {
+  assert.equal(
+    placementToast(saved, { ...saved, booking_date: '2026-12-03', start_time: '17:00' }, opts),
+    'Đã dời lịch sang Thứ 5, 3 tháng 12, 5:00 PM'
+  );
+});
+
+test('nhiều thay đổi một lần → "Đã lưu n thay đổi"', () => {
+  assert.equal(placementToast(saved, { ...saved, start_time: '17:00', employee_id: 'e2' }, opts), 'Đã lưu 2 thay đổi');
+});

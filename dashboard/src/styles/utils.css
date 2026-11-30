@@ -201,3 +201,33 @@
     }
   }
 }
+/* Thông báo đã lưu kèm nút Hoàn tác */
+.undo-toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.undo-toast-t {
+  flex: 1;
+  min-width: 0;
+}
+.undo-toast-b {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #f5f5f4;
+  color: #1c1a17;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform .2s cubic-bezier(.3, .75, .1, 1), background-color .2s;
+}
+.undo-toast-b:active {
+  transform: scale(.96);
+  background: #e7e5e4;
+}

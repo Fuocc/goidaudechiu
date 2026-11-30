@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CaretLeft, CaretDown, PersonSimpleRun, CalendarDots, NoteBlank, Check,
-  FloppyDisk, Warning, Users
+  Warning, Users
 } from '@phosphor-icons/react';
 import { ActionsChevron, AddPlus, OpenCaret, StaffStar } from './figmaIcons';
 import { getInitial } from '../../utils/format';
@@ -16,9 +16,9 @@ import CustomerPickerScreen from './CustomerPickerScreen';
 import { GroupSections } from './GroupGuests';
 import { groupAction, groupGuests, groupTotal } from './groupView';
 import EditSheet, { SheetLine } from './EditSheet';
-import { applyPicks, changeLines, initialServiceIds, resetToPlaceholder, summarize } from './serviceList';
+import { applyPicks, resetToPlaceholder, summarize } from './serviceList';
 import {
-  STATUS_OPTIONS, busyStaffSheet, conflictSheet, dateLabel, editChangeLines, guestLine, hm12, primaryAction,
+  STATUS_OPTIONS, busyStaffSheet, conflictSheet, dateLabel, guestLine, hm12, primaryAction,
   screenStatus, staffAvailability, statusChange, statusMeta
 } from './editBooking';
 import heroBooked from '../../assets/edit-booking/hero-booked.webp';
@@ -35,7 +35,7 @@ const toMinutes = t => { const [h, m] = hhmm(t).split(':').map(Number); return (
 const toHHMM = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 // Màn "Chỉnh lịch" trên điện thoại (Figma Edit Booking 58731:840). Desktop vẫn dùng BookingDetailModal.
-// Sửa xong không có nút Lưu: bấm quay lại thì hỏi "Lưu thay đổi trước khi thoát?".
+// Không có nút Lưu: mỗi lần chọn xong (giờ, nhân viên, dịch vụ, kéo đổi thứ tự) là tự lưu, kèm thông báo có "Hoàn tác".
 // Trạng thái đổi qua viên thuốc trên hình hoặc nút dưới cùng. Mọi việc lưu đi qua onSave / onStatus
 // (Bookings.jsx) với các khay hỏi (nhóm, vướng mắc) ở đây.
 export default function EditBookingScreen({
@@ -55,6 +55,10 @@ export default function EditBookingScreen({
   const [noteFocus, setNoteFocus] = useState(false);
   const noteRef = useRef(null);
   const staffBodyRef = useRef(null);
+  // Tự lưu: đánh dấu sau mỗi lần chọn, lưu ở lần vẽ kế tiếp (khi các ô sửa đã cập nhật)
+  const pendingRef = useRef(false);
+  const [saveTick, setSaveTick] = useState(0);
+  const markSave = () => { pendingRef.current = true; setSaveTick(t => t + 1); };
 
   useEffect(() => { installTapRipple(); }, []);
 
@@ -98,7 +102,9 @@ export default function EditBookingScreen({
   };
 
   const askers = {
-    scope: (groupSize, kind = 'save') => (group ? Promise.resolve('group') : ask('group', { groupSize, kind })),
+    // Tự lưu không hỏi phạm vi (docs/booking-rules.md): Lịch nhóm = cả nhóm, lịch một khách = chỉ khách này. Hủy vẫn hỏi.
+    scope: (groupSize, kind = 'save') => (group ? Promise.resolve('group')
+      : kind === 'save' ? Promise.resolve('booking') : ask('group', { groupSize, kind })),
     conflict: async (conflicts, payload, opts = {}) => {
       const r = await ask('conflict', {
         ...conflictSheet(conflicts, { name, start: hhmm(edit.start_time), end: hhmm(edit.end_time) }),
@@ -124,19 +130,16 @@ export default function EditBookingScreen({
     return ok === true;
   };
 
-  // Rời màn này (quay lại, hoặc mở lịch một khách trong nhóm): có thay đổi chưa lưu thì hỏi lưu trước
+  useEffect(() => {
+    if (!pendingRef.current || busy) return;
+    pendingRef.current = false;
+    if (isModified) saveEdits();
+  }, [saveTick, busy]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Rời màn này (quay lại, hoặc mở lịch một khách trong nhóm). Thay đổi đã tự lưu; còn sót thì lưu nốt rồi mới đi.
   const leave = async (then) => {
     if (busy) return;
-    if (!isModified) { then(); return; }
-    const lines = editChangeLines(
-      // Ghi chú, tên và khách đặt tự lưu (không nằm trong danh sách hỏi lưu)
-      { start_time: booking.start_time, booking_date: booking.booking_date, employee_id: booking.employee_id || booking.employees?.id || '' },
-      { ...edit, notes: undefined },
-      { serviceLines: changeLines(initialServiceIds(booking), ids, lookup), employeeName }
-    );
-    const choice = await ask('save', { lines });
-    if (choice === 'discard') { then(); return; }
-    if (choice === 'save' && await saveEdits()) then();
+    if (!isModified || await saveEdits()) then();
   };
   const goBack = () => leave(onClose);
   const openGuest = (member, intentKey) => leave(() => onOpenGuest?.(member, intentKey));
@@ -158,7 +161,10 @@ export default function EditBookingScreen({
   const openStaffSheet = () => { if (!busy) setStaffPicker(true); };
   const closeStaffPicker = (chosen) => {
     setStaffPicker(false);
-    if (chosen !== undefined && chosen !== (edit.employee_id || '')) onEditChange({ employee_id: chosen, employee_search: employeeName(chosen) });
+    if (chosen !== undefined && chosen !== (edit.employee_id || '')) {
+      onEditChange({ employee_id: chosen, employee_search: employeeName(chosen) });
+      markSave();
+    }
   };
 
   // Màn Chọn ngày và giờ (Figma S5)
@@ -167,10 +173,13 @@ export default function EditBookingScreen({
   const closeTimePicker = (res) => {
     setTimePicker(false);
     if (!res) return;
-    if (res.date !== edit.booking_date || res.start !== hhmm(edit.start_time)) onDateTime(res.date, res.start);
+    let changed = false;
+    if (res.date !== edit.booking_date || res.start !== hhmm(edit.start_time)) { onDateTime(res.date, res.start); changed = true; }
     if (!group && res.employee_id !== undefined && res.employee_id !== (edit.employee_id || '')) {
       onEditChange({ employee_id: res.employee_id, employee_search: employeeName(res.employee_id) });
+      changed = true;
     }
+    if (changed) markSave();
   };
   // Giờ có chấm vàng: nhân viên đang chọn không rảnh → khay D6 (đổi sang người rảnh hoặc vẫn giữ)
   const askBusyStaff = ({ date, start, employeeId, data }) => {
@@ -281,7 +290,7 @@ export default function EditBookingScreen({
               ids={ids}
               byId={lookup}
               startTime={hhmm(edit.start_time)}
-              onChange={onServiceIds}
+              onChange={next => { onServiceIds(next); markSave(); }}
               onOpenPicker={focusId => setPicker({ open: true, focusId })}
               showTimes={status === 'completed'}
             />
@@ -352,27 +361,14 @@ export default function EditBookingScreen({
         onClose={picked => {
           setPicker(p => ({ ...p, open: false }));
           const next = picked && applyPicks(ids, picked, lookup);
-          if (next) onServiceIds(next);
+          if (next) { onServiceIds(next); markSave(); }
         }}
         onPlaceholder={() => {
           setPicker(p => ({ ...p, open: false }));
           const hold = resetToPlaceholder(services);
-          if (hold) onServiceIds(hold);
+          if (hold) { onServiceIds(hold); markSave(); }
         }}
       />
-
-      {/* Lưu thay đổi trước khi thoát? */}
-      <EditSheet open={sheetOpen && sheet.type === 'save'} onClose={() => answer(null)}
-        icon={<FloppyDisk size={24} />} title="Lưu thay đổi trước khi thoát?"
-        actions={[{ key: 'save', label: 'Lưu thay đổi', primary: true }, { key: 'discard', label: 'Bỏ thay đổi' }]}
-        onAction={answer}>
-        {sheet?.type === 'save' && (
-          <div className="ebs-body ebs-text">
-            <p>Lịch của {name} có thay đổi chưa lưu:</p>
-            <ul>{sheet.data.lines.map((l, i) => <SheetLine key={i} {...l} />)}</ul>
-          </div>
-        )}
-      </EditSheet>
 
       {/* Chọn trạng thái */}
       <EditSheet open={sheetOpen && sheet.type === 'status'} onClose={() => answer(null)}

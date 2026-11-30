@@ -5,11 +5,9 @@
 // đổi tên lúc đó là tên riêng của khách (hồ sơ giữ nguyên). Khách quen ngoài trường hợp đó: đổi tên = đổi hồ sơ.
 const hhmm = t => String(t || '').slice(0, 5);
 
-export function contactSave(booking, change, { group = false, inGroup = false } = {}) {
-  const cust = booking.customers || null;
-  const customerId = booking.customer_id || cust?.id || null;
-  const shownName = booking.temporary_name || cust?.name || '';
-  const payload = {
+// Các ô PUT /bookings/:id lấy nguyên từ một lịch đã lưu
+export function savedPayload(booking) {
+  return {
     service_id: booking.service_id || booking.services?.id,
     branch_id: booking.branch_id || booking.branches?.id,
     booking_date: booking.booking_date,
@@ -17,9 +15,16 @@ export function contactSave(booking, change, { group = false, inGroup = false } 
     end_time: hhmm(booking.end_time),
     employee_id: booking.employee_id || booking.employees?.id || null,
     notes: booking.notes || '',
-    customer_id: customerId,
+    customer_id: booking.customer_id || booking.customers?.id || null,
     temporary_name: booking.temporary_name || null
   };
+}
+
+export function contactSave(booking, change, { group = false, inGroup = false } = {}) {
+  const cust = booking.customers || null;
+  const customerId = booking.customer_id || cust?.id || null;
+  const shownName = booking.temporary_name || cust?.name || '';
+  const payload = savedPayload(booking);
   const scope = group ? 'group' : inGroup ? 'booking' : undefined;
   const done = toast => ({ payload: scope ? { ...payload, scope } : payload, toast });
 
