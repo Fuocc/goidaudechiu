@@ -41,10 +41,12 @@
 
 /* Phần Dịch vụ / Nhân viên */
 /* Viền Figma nằm trong khung → trừ 1px viền vào khoảng đệm trên */
-.eb-sec { padding: 23px 8px 31px; border-top: 1px solid var(--eb-100); }
-.eb .se-head { height: auto; padding: 0 16px; margin: 0; border-radius: 10px; }
-.eb .se-title { font-size: 18px; font-weight: 600; line-height: 22px; gap: 6px; }
-.eb .se-chev { width: 14px; height: 22px; }
+/* Khoảng cách phần thu gọn theo E4 (58733:1447): viền trong 1px, đệm 16/8/32/8, tiêu đề cao 46 */
+.eb-sec { padding: 15px 8px 32px; border-top: 1px solid var(--eb-100); }
+.eb-sec:last-child { padding-bottom: 31px; border-bottom: 1px solid var(--eb-100); }
+.eb .se-head { height: 46px; padding: 0 16px 0 0; margin: 0; border-radius: 12px; }
+.eb .se-title { font-size: 18px; font-weight: 600; line-height: 22px; gap: 6px; padding: 12px 16px; margin: 0; border-radius: 12px; }
+.eb .se-chev { width: 14px; height: 8px; }
 /* Figma: tiêu đề 22 → cách 8 → các dòng (cách nhau 4) → cách 8 → nút thêm */
 .eb .se { gap: 8px; }
 .eb .se-body { gap: 8px; padding-top: 0; }
