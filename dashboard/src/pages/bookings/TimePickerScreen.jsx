@@ -13,6 +13,7 @@ const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.ge
 
 // Màn "Chọn ngày và giờ" (Figma Select S5). Ngày: bấm tiêu đề để mở lịch của điện thoại.
 // Giờ: mỗi 5 phút, chỉ giờ còn giường; chấm vàng = chỉ người khác rảnh → onDot mở khay đổi nhân viên (D6).
+// Chọn một giờ là xong: dấu tích hiện lên rồi màn tự đóng (không còn nút "Cập nhật ngày và giờ", Figma 30/11).
 // loadDay(date) → { bookings, schedules, beds, hours } của chi nhánh ngày đó.
 // onClose(undefined) = không đổi; onClose({ date, start, employee_id? }) = đổi ngày giờ (và nhân viên nếu chọn ở D6).
 export default function TimePickerScreen({ open, date, start, duration, employeeId, employees, loadDay, onDot, onClose }) {
@@ -56,15 +57,21 @@ export default function TimePickerScreen({ open, date, start, duration, employee
 
   const pickDay = (d) => { if (!d || d === day) return; setDay(d); setSel(''); load(d); };
 
+  const closing = useRef(0);
+  // Cho dấu tích kịp hiện (~220ms) rồi mới đóng màn
+  const pickAndClose = (time, employee) => {
+    setSel(time);
+    clearTimeout(closing.current);
+    closing.current = setTimeout(() => onClose({ date: day, start: time, ...(employee !== undefined ? { employee_id: employee } : {}) }), 220);
+  };
+
   const tap = async (o) => {
-    if (!o.dot) { setSel(o.time); return; }
+    if (!o.dot) { pickAndClose(o.time, staff); return; }
     const r = await onDot({ date: day, start: o.time, employeeId: who, data });
     if (!r) return;
     if (r.employee_id) setStaff(r.employee_id);
-    setSel(o.time);
+    pickAndClose(o.time, r.employee_id || staff);
   };
-
-  const finish = () => onClose(sel ? { date: day, start: sel, ...(staff !== undefined ? { employee_id: staff } : {}) } : undefined);
   const startNow = () => {
     const m = Math.floor(nowMinutes() / 5) * 5;
     onClose({ date: today, start: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` });
@@ -73,16 +80,18 @@ export default function TimePickerScreen({ open, date, start, duration, employee
   return (
     <SelectScreen open={open} art={art} label="Chọn ngày và giờ" onBack={() => onClose(undefined)} scrollRef={scrollRef}
       head={(
-        <button type="button" className="ss-date tap" onClick={() => { try { dateRef.current?.showPicker(); } catch { dateRef.current?.click(); } }}>
+        <label className="ss-date tap">
           <span><Roll text={dateLabel(day).replace(' tháng ', ' thg ')} /></span>
           <DownChevron />
-          <input ref={dateRef} type="date" className="ss-date-in" value={day} tabIndex={-1} aria-hidden="true"
+          {/* Ô ngày của điện thoại phủ trong suốt lên cả tiêu đề: chạm thẳng vào nó là mở lịch,
+              kể cả trên iPhone và khi showPicker() bị chặn */}
+          <input ref={dateRef} type="date" className="ss-date-in" value={day} aria-label="Chọn ngày"
+            onClick={() => { try { dateRef.current?.showPicker(); } catch { /* điện thoại tự mở lịch */ } }}
             onChange={e => pickDay(e.target.value)} />
-        </button>
+        </label>
       )}
       footer={(
         <div className="ss-foot">
-          <button type="button" className="ss-btn dark tap tap-light" onClick={finish}>Cập nhật ngày và giờ</button>
           <button type="button" className="ss-btn tap" onClick={startNow}>Bắt đầu ngay bây giờ</button>
         </div>
       )}>

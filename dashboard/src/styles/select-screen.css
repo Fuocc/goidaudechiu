@@ -80,7 +80,8 @@
 /* Chọn ngày và giờ (S5) */
 .ss .ss-head:has(.ss-date) { padding: 32px 24px 24px; }
 .ss-date { position: relative; align-self: flex-start; display: inline-flex; align-items: center; gap: 10px; margin: -4px -8px; padding: 4px 8px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 24px; font-weight: 500; line-height: 29px; color: #292524; cursor: pointer; }
-.ss-date-in { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+.ss-date-in { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; font-size: 16px; -webkit-appearance: none; appearance: none; }
+.ss-date-in::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; cursor: pointer; }
 .ss-times { display: flex; flex-direction: column; gap: 20px; padding: 24px 32px 24px 24px; }
 .ss-times-h { margin: 0; font-size: 22px; font-weight: 500; line-height: 26px; color: #292524; }
 .ss-time-list { display: flex; flex-direction: column; margin: -8px -12px; }
