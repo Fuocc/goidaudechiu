@@ -10,7 +10,7 @@ import { getInitial } from '../../utils/format';
 import { primaryAction, screenStatus, staffTone, vnd } from './editBooking';
 import { groupTotal, guestTap } from './groupView';
 import ServiceRows from './ServiceRows';
-import { copyServices, pasteServices } from './serviceClip';
+import { copyServices, pasteServices, pasteLabel, copyLabel } from './serviceClip';
 import { phoneToast } from '../../components/phoneToast';
 import '../../styles/service-editor.css';
 
@@ -152,10 +152,10 @@ function GuestActionsSheet({ open, guest, clip, onClose, onPick }) {
         <div className="eb-qa">
           <div className="eb-qa-tiles">
             <button type="button" className="eb-qa-tile tap" disabled={!canCopy} onClick={() => onPick('copy')}>
-              <Copy size={20} color="currentColor" /><span>Sao chép dịch vụ</span>
+              <Copy size={20} color="currentColor" /><span>{copyLabel(guest)}</span>
             </button>
             <button type="button" className="eb-qa-tile tap" disabled={!canPaste} onClick={() => onPick('paste')}>
-              <CalendarDots size={20} color="currentColor" /><span>Dán để thay đổi dịch vụ</span>
+              <CalendarDots size={20} color="currentColor" /><span>{pasteLabel(clip)}</span>
             </button>
           </div>
           <div className="eb-qa-grp">

@@ -17,3 +17,8 @@ export function pasteServices(clip, guest) {
   if (now.length === clip.ids.length && now.every((id, i) => id === clip.ids[i])) return null;
   return [...clip.ids];
 }
+
+// Chữ trên ô Dán (owner 30/11): "Dán 2 dịch vụ", số theo những gì đã chép; chưa chép gì thì "Dán dịch vụ"
+export const pasteLabel = clip => (clip?.ids?.length ? `Dán ${clip.ids.length} dịch vụ` : 'Dán dịch vụ');
+// Chữ trên ô Sao chép (owner 30/11): "Sao chép 3 dịch vụ", số dịch vụ của khách này; không có gì để chép thì "Sao chép dịch vụ"
+export const copyLabel = guest => { const n = copyServices(guest)?.ids.length; return n ? `Sao chép ${n} dịch vụ` : 'Sao chép dịch vụ'; };

@@ -1,8 +1,9 @@
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { toast, cssTransition } from 'react-toastify';
 import { ArrowUDownLeft } from '@phosphor-icons/react';
 import { toastDuration } from '../pages/bookings/autoSave';
 import { dragOffset, lockAxis, swipeEnd } from './toastSwipe';
+import { restack, watchStack } from './toastStack';
 
 const slide = cssTransition({ enter: 'b2-enter', exit: 'b2-exit', collapseDuration: 300 });
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -10,9 +11,16 @@ const EASE = 'cubic-bezier(.3, .75, .1, 1)';
 
 // Thông báo B2 (Figma 58755:1406): chữ, và nút "Hoàn tác" nếu có.
 // Vuốt lên hoặc sang ngang để đóng; vuốt chưa đủ thì bật về chỗ cũ.
+// Nhiều thông báo thì xếp chồng (toastStack.js): mới nhất nằm trên, cái cũ tự hết giờ riêng.
 function B2Toast({ text, onAction, actionLabel, closeToast }) {
   const drag = useRef(null);
   const swiped = useRef(false);
+  const self = useRef(null);
+  useLayoutEffect(() => {
+    const box = self.current?.closest('.Toastify__toast-container');
+    watchStack(box);
+    restack(box);
+  }, []);
 
   const onDown = (e) => {
     if (e.button > 0) return;
@@ -50,6 +58,8 @@ function B2Toast({ text, onAction, actionLabel, closeToast }) {
     el.style.opacity = '0';
     // Hiệu ứng thoát của thông báo bắt đầu từ chỗ đã vuốt tới (không bật về giữa)
     el.style.setProperty('--b2-x', `${x}px`); el.style.setProperty('--b2-y', `${y}px`); el.style.setProperty('--b2-o', '0');
+    // Cái cũ kế tiếp lên trên ngay lúc vuốt đi, không đợi hiệu ứng thoát xong
+    el.dataset.b2Gone = '1';
     setTimeout(() => closeToast?.(), reducedMotion() ? 0 : 240);
   };
   // Vừa vuốt xong thì không tính là bấm (không đóng / không hoàn tác nhầm)
@@ -57,7 +67,7 @@ function B2Toast({ text, onAction, actionLabel, closeToast }) {
 
   const action = typeof onAction === 'function';
   return (
-    <div className="b2-toast-in" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+    <div ref={self} className="b2-toast-in" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
       onClickCapture={onClickCapture}>
       <p className="b2-toast-t">{text}</p>
       {action && (

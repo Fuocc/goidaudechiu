@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyServices, pasteServices } from './serviceClip.js';
+import { copyServices, pasteServices, pasteLabel, copyLabel } from './serviceClip.js';
 
 // Chép / dán dịch vụ giữa các khách trong "Lịch nhóm" (#39, menu ⋮ B4). Dán thay cả danh sách.
 const gc = { id: 'gc', name: 'Giữ chỗ' };
@@ -41,4 +41,15 @@ test('Khách đích đã có đúng danh sách đó → không dán được', (
 test('Khách đích đã hủy → không dán được', () => {
   const clip = copyServices(guest('a', [y2]));
   assert.equal(pasteServices(clip, guest('b', [m2], 'cancelled')), null);
+});
+
+test('Ô Dán ghi số dịch vụ đã chép', () => {
+  assert.equal(pasteLabel(copyServices(guest('a', [y2, m2]))), 'Dán 2 dịch vụ');
+  assert.equal(pasteLabel(copyServices(guest('a', [y2]))), 'Dán 1 dịch vụ');
+  assert.equal(pasteLabel(null), 'Dán dịch vụ');
+});
+
+test('Ô Sao chép ghi số dịch vụ của khách này (bỏ Giữ chỗ)', () => {
+  assert.equal(copyLabel(guest('a', [y2, gc, m2])), 'Sao chép 2 dịch vụ');
+  assert.equal(copyLabel(guest('a', [gc])), 'Sao chép dịch vụ');
 });
