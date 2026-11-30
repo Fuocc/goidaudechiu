@@ -320,7 +320,8 @@ export default function EditBookingScreen({
           {group ? (
             <GroupSections guests={guests} onOpenGuest={openGuest} onAddGuest={onAddGuest}
               onPickServices={m => { if (!busy) setGuestPicker({ open: true, member: m }); }}
-              onPickStaff={m => { if (!busy) setGuestStaff({ open: true, member: m }); }} />
+              onPickStaff={m => { if (!busy) setGuestStaff({ open: true, member: m }); }}
+              onSaveServices={(m, next) => { if (!busy) onGuestServices(m, next, askers).then(afterPrompts); }} />
           ) : (<>
           <div className="eb-sec">
             <ServiceListEditor
