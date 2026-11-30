@@ -1,37 +1,81 @@
+import { useRef } from 'react';
 import { toast, cssTransition } from 'react-toastify';
 import { ArrowUDownLeft } from '@phosphor-icons/react';
 import { toastDuration } from '../pages/bookings/autoSave';
+import { dragOffset, lockAxis, swipeEnd } from './toastSwipe';
 
-// Thông báo trên điện thoại theo Figma B2 (nền tối, trên cùng màn hình, không biểu tượng / nút đóng / thanh thời gian).
-// Có onAction thì kèm nút (VD "Hoàn tác"): bấm nút thì đóng thông báo rồi gọi onAction.
-// Thời gian: chữ ngắn 2s, dài 3.5s, có nút 5s.
-// Trượt xuống từ trên + hiện dần theo đường cong của app; đóng thì trượt lên và mờ đi (docs/ui-motion.md)
 const slide = cssTransition({ enter: 'b2-enter', exit: 'b2-exit', collapseDuration: 300 });
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const EASE = 'cubic-bezier(.3, .75, .1, 1)';
 
-export function phoneToast(text, { onAction, actionLabel = 'Hoàn tác' } = {}) {
+// Thông báo B2 (Figma 58755:1406): chữ, và nút "Hoàn tác" nếu có.
+// Vuốt lên hoặc sang ngang để đóng; vuốt chưa đủ thì bật về chỗ cũ.
+function B2Toast({ text, onAction, actionLabel, closeToast }) {
+  const drag = useRef(null);
+  const swiped = useRef(false);
+
+  const onDown = (e) => {
+    if (e.button > 0) return;
+    swiped.current = false;
+    drag.current = { x0: e.clientX, y0: e.clientY, t0: performance.now(), axis: null, dx: 0, dy: 0, id: e.pointerId,
+      el: e.currentTarget.closest('.Toastify__toast'), from: e.currentTarget };
+  };
+  const onMove = (e) => {
+    const d = drag.current;
+    if (!d || !d.el) return;
+    d.dx = e.clientX - d.x0; d.dy = e.clientY - d.y0;
+    if (!d.axis) {
+      d.axis = lockAxis(d.dx, d.dy);
+      if (!d.axis) return;
+      swiped.current = true;
+      d.el.style.transition = 'none';
+      try { d.from.setPointerCapture(d.id); } catch { /* không sao */ }
+    }
+    const o = dragOffset(d.axis, d.dx, d.dy);
+    const fade = d.axis === 'x' ? Math.abs(o.x) / d.el.offsetWidth : Math.max(0, -o.y) / 80;
+    d.el.style.transform = `translate(${o.x}px, ${o.y}px)`;
+    d.el.style.opacity = String(Math.max(0.2, 1 - fade));
+  };
+  const onUp = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || !d.el || !d.axis) return;
+    const el = d.el;
+    const dir = swipeEnd({ axis: d.axis, dx: d.dx, dy: d.dy, ms: performance.now() - d.t0, width: el.offsetWidth });
+    el.style.transition = reducedMotion() ? 'none' : `transform .26s ${EASE}, opacity .26s ${EASE}`;
+    if (!dir) { el.style.transform = ''; el.style.opacity = ''; return; }
+    const w = el.offsetWidth + 48;
+    const [x, y] = dir === 'left' ? [-w, 0] : dir === 'right' ? [w, 0] : [0, -(el.offsetHeight + 80)];
+    el.style.transform = `translate(${x}px, ${y}px)`;
+    el.style.opacity = '0';
+    // Hiệu ứng thoát của thông báo bắt đầu từ chỗ đã vuốt tới (không bật về giữa)
+    el.style.setProperty('--b2-x', `${x}px`); el.style.setProperty('--b2-y', `${y}px`); el.style.setProperty('--b2-o', '0');
+    setTimeout(() => closeToast?.(), reducedMotion() ? 0 : 240);
+  };
+  // Vừa vuốt xong thì không tính là bấm (không đóng / không hoàn tác nhầm)
+  const onClickCapture = (e) => { if (swiped.current) { e.stopPropagation(); e.preventDefault(); swiped.current = false; } };
+
   const action = typeof onAction === 'function';
-  return toast(({ closeToast }) => (
-    <div className="b2-toast-in">
+  return (
+    <div className="b2-toast-in" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+      onClickCapture={onClickCapture}>
       <p className="b2-toast-t">{text}</p>
       {action && (
         <button type="button" className="b2-toast-b tap tap-light"
           onClick={e => { e.stopPropagation(); closeToast?.(); onAction(); }}>
-          <ArrowUDownLeft size={20} color="#fff" />
-          <span>{actionLabel}</span>
+          <ArrowUDownLeft size={20} color="#fff" /><span>{actionLabel}</span>
         </button>
       )}
     </div>
-  ), {
-    position: 'top-center',
-    transition: slide,
-    className: 'b2-toast',
-    icon: false,
-    closeButton: false,
-    hideProgressBar: true,
-    closeOnClick: !action,
-    autoClose: toastDuration(text, { action })
-  });
+  );
 }
 
-// Thông báo kèm nút Hoàn tác (tự lưu trên màn Chỉnh lịch)
+export function phoneToast(text, { onAction, actionLabel = 'Hoàn tác' } = {}) {
+  const action = typeof onAction === 'function';
+  return toast(({ closeToast }) => (
+    <B2Toast text={text} onAction={onAction} actionLabel={actionLabel} closeToast={closeToast} />
+  ), { position: 'top-center', transition: slide, className: 'b2-toast', icon: false, closeButton: false,
+       hideProgressBar: true, draggable: false, closeOnClick: !action, autoClose: toastDuration(text, { action }) });
+}
+
 export const undoToast = (text, onUndo) => phoneToast(text, { onAction: onUndo });
