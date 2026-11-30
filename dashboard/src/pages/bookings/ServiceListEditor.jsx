@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { CaretDown, CaretRight, DotsSixVertical, Plus } from '@phosphor-icons/react';
+import { DotsSixVertical } from '@phosphor-icons/react';
+import { ActionsChevron, AddPlus, OpenCaret } from './figmaIcons';
 import Roll from '../../components/motion/Roll';
 import { installTapRipple } from '../../components/motion/tapRipple';
 import { vnd } from './editBooking';
@@ -15,8 +16,8 @@ const HOLD_MS = 400;
 
 // Phần "Dịch vụ" trong Chỉnh lịch trên điện thoại (#38, Figma Edit Booking + khung kéo 58693:717).
 // Bấm cả hàng tiêu đề để thu gọn; bấm chữ "Dịch vụ" hoặc một dịch vụ để mở Chọn dịch vụ;
-// giữ 400ms để nhấc dịch vụ lên và kéo đổi thứ tự.
-export default function ServiceListEditor({ ids, byId, startTime, onChange, onOpenPicker }) {
+// giữ 400ms để nhấc dịch vụ lên và kéo đổi thứ tự. showTimes: mọi dòng hiện giờ bắt đầu (lịch đã hoàn thành, Figma E5).
+export default function ServiceListEditor({ ids, byId, startTime, onChange, onOpenPicker, showTimes = false }) {
   const [open, setOpen] = useState(true);
   const [liftId, setLiftId] = useState(null);
   const bodyRef = useRef(null);
@@ -116,9 +117,9 @@ export default function ServiceListEditor({ ids, byId, startTime, onChange, onOp
         onClick={e => { if (!e.target.closest('.se-title')) toggle(); }}
         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } }}>
         <button type="button" className="se-title tap" onClick={() => onOpenPicker(null)}>
-          Dịch vụ <CaretRight size={10} weight="bold" color="#78716C" />
+          Dịch vụ <OpenCaret />
         </button>
-        <span className={`se-chev ${open ? '' : 'shut'}`}><CaretDown size={16} weight="bold" /></span>
+        <span className={`se-chev ${open ? '' : 'shut'}`}><ActionsChevron /></span>
       </div>
       <div className="se-body" ref={bodyRef}>
         <div className="se-rows" ref={rowsRef} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
@@ -127,7 +128,7 @@ export default function ServiceListEditor({ ids, byId, startTime, onChange, onOp
             const s = byId(id) || { name: '', duration_minutes: 0, price: 0 };
             const t = timeOf(id);
             const held = liftId === id;
-            const detail = isPlaceholder(s) || held
+            const detail = showTimes || isPlaceholder(s) || held
               ? `${t ? hm12(t.start) : ''}${t ? ' - ' : ''}${s.duration_minutes} phút`
               : `${s.duration_minutes} phút`;
             return (
@@ -142,14 +143,14 @@ export default function ServiceListEditor({ ids, byId, startTime, onChange, onOp
                 </div>
                 <div className="se-r">
                   <span className="se-pr">{isPlaceholder(s) ? 'Mặc định' : vnd(s.price)}</span>
-                  <span className="se-dg"><DotsSixVertical size={24} /></span>
+                  <span className="se-dg"><DotsSixVertical size={24} color="#44403C" /></span>
                 </div>
               </div>
             );
           })}
         </div>
         <button type="button" className="se-add tap" onClick={() => onOpenPicker(null)}>
-          <Plus size={20} /> <Roll text={onlyPlaceholder ? 'Chọn dịch vụ' : 'Thêm dịch vụ'} />
+          <AddPlus /> <Roll text={onlyPlaceholder ? 'Chọn dịch vụ' : 'Thêm dịch vụ'} />
         </button>
       </div>
     </div>

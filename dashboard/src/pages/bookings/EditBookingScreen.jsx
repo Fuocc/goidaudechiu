@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CaretLeft, CaretDown, CaretRight, PersonSimpleWalk, CalendarDots, NoteBlank, Plus, Star, Check,
+  CaretLeft, CaretDown, PersonSimpleRun, CalendarDots, NoteBlank, Check,
   FloppyDisk, Warning, Users, Clock
 } from '@phosphor-icons/react';
+import { ActionsChevron, AddPlus, OpenCaret, StaffStar } from './figmaIcons';
 import { getInitial } from '../../utils/format';
 import { installTapRipple } from '../../components/motion/tapRipple';
 import Roll from '../../components/motion/Roll';
@@ -179,7 +180,7 @@ export default function EditBookingScreen({
           <button type="button" className="eb-pill tap" onClick={openStatusSheet} aria-label={`Trạng thái: ${meta.label}`}>
             <span className="eb-dot" style={{ background: meta.dot }} />
             <span className="eb-pill-l"><Roll text={meta.label} /></span>
-            <CaretDown size={20} />
+            <CaretDown size={20} color="#44403C" />
           </button>
         </div>
 
@@ -187,7 +188,7 @@ export default function EditBookingScreen({
           <div className="eb-details">
             <div className="eb-name">{name}</div>
             <div className="eb-field">
-              <PersonSimpleWalk size={20} />
+              <PersonSimpleRun size={20} />
               <span>{guestLine(booking, members)}</span>
             </div>
             <div className="eb-field tap" role="button" tabIndex={0} onClick={openDateSheet}
@@ -210,6 +211,7 @@ export default function EditBookingScreen({
               startTime={hhmm(edit.start_time)}
               onChange={onServiceIds}
               onOpenPicker={focusId => setPicker({ open: true, focusId })}
+              showTimes={status === 'completed'}
             />
           </div>
 
@@ -218,9 +220,9 @@ export default function EditBookingScreen({
               onClick={e => { if (!e.target.closest('.se-title')) toggleStaff(); }}
               onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleStaff(); } }}>
               <button type="button" className="se-title tap" onClick={openStaffSheet}>
-                Nhân viên <CaretRight size={10} weight="bold" color="#78716C" />
+                Nhân viên <OpenCaret />
               </button>
-              <span className={`se-chev ${staffOpen ? '' : 'shut'}`}><CaretDown size={16} weight="bold" /></span>
+              <span className={`se-chev ${staffOpen ? '' : 'shut'}`}><ActionsChevron /></span>
             </div>
             <div className="eb-staff-body" ref={staffBodyRef} hidden={!staffOpen}>
               <div className="eb-staff tap" role="button" tabIndex={0} onClick={openStaffSheet}
@@ -233,7 +235,7 @@ export default function EditBookingScreen({
                   </>
                 ) : (
                   <>
-                    <span className="eb-star"><Star size={14} weight="fill" color="#fff" /></span>
+                    <StaffStar />
                     <span className="eb-staff-nm">Nhân viên trống</span>
                     <span className="eb-staff-def">Mặc định</span>
                   </>
@@ -242,7 +244,7 @@ export default function EditBookingScreen({
               {showStaffButton && (
                 <div className="eb-add-wrap">
                   <button type="button" className="eb-add tap" onClick={openStaffSheet}>
-                    <Plus size={24} /> Chọn nhân viên
+                    <AddPlus /> Chọn nhân viên
                   </button>
                 </div>
               )}
@@ -361,7 +363,7 @@ function StaffRow({ id, name, label, on, onPick, empty }) {
     <button type="button" className={`ebs-staff-row tap ${on ? 'on' : ''}`} role="radio" aria-checked={on}
       onClick={() => onPick(id)}>
       {empty
-        ? <span className="eb-star"><Star size={14} weight="fill" color="#fff" /></span>
+        ? <StaffStar />
         : <span className="eb-av"><span>{getInitial(name, '?', { upper: true })}</span></span>}
       <span className="ebs-staff-nm">{name}</span>
       <span className="ebs-staff-l">{label}</span>

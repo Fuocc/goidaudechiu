@@ -27,30 +27,41 @@
 /* Tấm trắng */
 .eb-sheet { position: relative; z-index: 1; min-height: calc(100% - 178px); background: #fff; border-radius: 20px 20px 0 0; box-shadow: 0 8px 25px rgba(0, 0, 0, .25); padding-bottom: 24px; }
 .eb-details { display: flex; flex-direction: column; padding: 32px 24px 0; }
-.eb-name { font-size: 24px; font-weight: 500; line-height: 1.2; padding-bottom: 31px; }
-.eb-field { display: flex; align-items: flex-start; gap: 8px; padding: 24px 24px 23px; margin: 0 -24px; position: relative; font-size: 16px; line-height: 1.35; color: var(--eb-900); }
-.eb-field > svg { flex-shrink: 0; margin-top: 1px; color: var(--eb-900); }
+.eb-name { font-size: 24px; font-weight: 500; line-height: 29px; padding-bottom: 31px; }
+.eb-field { display: flex; align-items: flex-start; gap: 8px; padding: 24px 24px 23px; margin: 0 -24px; position: relative; font-size: 16px; line-height: 22px; color: var(--eb-900); }
+.eb-field > svg { flex-shrink: 0; margin-top: 1px; color: var(--eb-500); }
 .eb-field.tap { cursor: pointer; }
 /* Viền nét đứt giữa các dòng, cách hai bên 24px như Figma (vùng bấm vẫn rộng hết tấm) */
 .eb-field::before { content: ''; position: absolute; left: 24px; right: 24px; top: 0; border-top: 1px dashed var(--eb-200); }
 .eb-note { cursor: text; }
-.eb-note textarea { flex: 1; min-width: 0; border: 0; outline: 0; padding: 0; resize: none; overflow: hidden; background: none; font: inherit; line-height: 1.35; color: var(--eb-900); }
+/* Ghi đè quy tắc chung 14px !important trong components.css */
+.eb .eb-note textarea { font-size: 16px !important; }
+.eb-note textarea { flex: 1; min-width: 0; border: 0; outline: 0; padding: 0; resize: none; overflow: hidden; background: none; font: inherit; line-height: 22px; color: var(--eb-900); }
 .eb-note textarea::placeholder { color: var(--eb-500); }
 
 /* Phần Dịch vụ / Nhân viên */
-.eb-sec { padding: 24px 8px 31px; border-top: 1px solid var(--eb-100); }
+/* Viền Figma nằm trong khung → trừ 1px viền vào khoảng đệm trên */
+.eb-sec { padding: 23px 8px 31px; border-top: 1px solid var(--eb-100); }
 .eb .se-head { height: auto; padding: 0 16px; margin: 0; border-radius: 10px; }
-.eb .se-title { font-size: 18px; font-weight: 600; line-height: 1.35; gap: 6px; }
-.eb .se-title svg { margin-top: 1px; }
-.eb .se { gap: 0; }
-.eb .se-body { gap: 0; padding-top: 5px; }
+.eb .se-title { font-size: 18px; font-weight: 600; line-height: 22px; gap: 6px; }
+.eb .se-chev { width: 14px; height: 22px; }
+/* Figma: tiêu đề 22 → cách 8 → các dòng (cách nhau 4) → cách 8 → nút thêm */
+.eb .se { gap: 8px; }
+.eb .se-body { gap: 8px; padding-top: 0; }
 .eb .se-rows { gap: 4px; }
-.eb .se-add, .eb-add { align-self: flex-start; margin: 6px 16px 0; display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 12px 16px 12px 12px; border: 1px solid var(--eb-200); border-radius: 10px; background: #fff; color: var(--eb-800); font-size: 16px; font-weight: 500; cursor: pointer; }
+.eb .se-row .se-l { gap: 10px; }
+.eb .se-row .se-l > div { display: flex; flex-direction: column; gap: 6px; }
+.eb .se-sq { margin-top: 0; }
+.eb .se-nm { line-height: normal; }
+.eb .se-dt { line-height: 1.35; }
+.eb .se-pr { line-height: normal; }
+.eb .se-row.lifted { background: var(--eb-100); }
+.eb .se-add, .eb-add { align-self: flex-start; margin: 0 16px; display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 11px 15px 11px 11px; border: 1px solid var(--eb-200); border-radius: 10px; background: #fff; color: var(--eb-800); font-size: 16px; font-weight: 500; cursor: pointer; }
 .eb .se-add svg, .eb-add svg { width: 24px; height: 24px; }
 .eb-add-wrap { display: flex; }
-.eb-add { margin: 22px 16px 0; }
+.eb-add { margin: 24px 16px 0; }
 
-.eb-staff-body { padding-top: 22px; }
+.eb-staff-body { padding-top: 24px; }
 .eb-staff { display: flex; align-items: center; gap: 8px; padding: 12px 16px; margin: -12px 0; border-radius: 12px; cursor: pointer; user-select: none; }
 .eb-staff-nm { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .eb-staff-def { font-size: 14px; line-height: 1.35; color: var(--eb-600); }
@@ -58,12 +69,12 @@
 .eb-staff-t b { font-size: 16px; font-weight: 500; color: var(--eb-900); }
 .eb-star { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6.667px; background: var(--eb-300); flex-shrink: 0; }
 .eb-av { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; background: var(--eb-teal); color: #25836b; font-size: 12px; font-weight: 600; flex-shrink: 0; }
-.eb-av.ring { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px #25836b; margin: 2px; }
+.eb-av.ring { box-shadow: inset 0 0 0 2px #e7efe6, 0 0 0 1px #25836b; }
 
 /* Thanh dưới cùng */
 .eb-bar { padding: 24px 24px calc(24px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--eb-100); }
 .eb-cta { width: 100%; height: 48px; border: 0; border-radius: 15px; background: var(--eb-800); color: #fff; font-size: 16px; font-weight: 500; cursor: pointer; transition: opacity .2s; }
-.eb-cta:disabled { cursor: default; opacity: .4; }
+.eb-cta:disabled { cursor: default; opacity: .2; } /* Figma E5: nút tắt ở 20% */
 
 /* ---------- Khay dưới cùng (Figma "Action bar") ---------- */
 .ebs-ov { position: fixed; inset: 0; z-index: 1300; display: flex; align-items: flex-end; background: rgba(68, 64, 60, 0); transition: background-color .42s var(--eb-app, cubic-bezier(.3, .75, .1, 1)); font-family: 'Bricolage Grotesque', sans-serif; }

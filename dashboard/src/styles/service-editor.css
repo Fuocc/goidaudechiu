@@ -69,3 +69,7 @@
 @media (prefers-reduced-motion: reduce) {
   .se-row, .se-chev, .sp, .sp-ck { transition: none; }
 }
+
+/* Ô cố định cỡ Figma cho icon Phosphor (figmaIcons.jsx): icon canh giữa, tràn ra ngoài không đẩy chữ */
+.fi-cell { position: relative; display: inline-block; flex-shrink: 0; }
+.fi-cell > svg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
