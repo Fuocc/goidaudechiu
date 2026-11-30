@@ -20,6 +20,11 @@
 .ss-title { margin: 0; font-size: 24px; font-weight: 500; line-height: 29px; color: #1c1a17; }
 .ss-search { display: flex; align-items: center; gap: 10px; box-sizing: border-box; height: 48px; padding: 0 15px; border: 1px solid #e7e5e4; border-radius: 12px; background: #fff; cursor: text; }
 .ss-search > svg { flex-shrink: 0; }
+/* Đã gõ: bỏ đệm phải, nút X 48×48 sát mép phải (Figma Search field / Clear Search) */
+.ss-search.has { padding-right: 0; }
+.ss-clear { display: grid; place-items: center; flex-shrink: 0; width: 46px; height: 46px; margin-left: auto; padding: 0; border: 0; border-radius: 15px; background: none; cursor: pointer; animation: ss-clear-in .3s var(--ss-app, cubic-bezier(.3, .75, .1, 1)); }
+@keyframes ss-clear-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ss-clear { animation: none; } }
 .ss .ss-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font-family: inherit; font-size: 14px !important; color: #1c1a17; }
 .ss-search input::placeholder { color: #888; font-family: Inter, var(--font-sans, sans-serif); }
 .ss-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: calc(160px + env(safe-area-inset-bottom)); }

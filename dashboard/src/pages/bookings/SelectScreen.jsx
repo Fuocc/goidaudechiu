@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { CaretLeft, MagnifyingGlass } from '@phosphor-icons/react';
+import { CaretLeft, MagnifyingGlass, X } from '@phosphor-icons/react';
 import { installTapRipple } from '../../components/motion/tapRipple';
 import '../../styles/service-editor.css';
 import '../../styles/select-screen.css';
@@ -23,7 +23,7 @@ export default function SelectScreen({ open, art, label, title, head, search, on
         <div className="ss-head">
           {head || <h2 className="ss-title">{title}</h2>}
           {search && (
-            <label className="ss-search">
+            <label className={`ss-search ${search.value ? 'has' : ''}`}>
               <MagnifyingGlass size={20} color="#44403C" />
               <input ref={search.inputRef || inputRef} type="text" value={search.value}
                 onChange={e => search.onChange(e.target.value)} placeholder={search.placeholder}
@@ -32,6 +32,18 @@ export default function SelectScreen({ open, art, label, title, head, search, on
                   // Enter / Go / OK trên bàn phím điện thoại: đóng bàn phím
                   if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
                 }} />
+              {/* Xóa chữ tìm (Figma Search field, trạng thái Clear Search): chỉ hiện khi đã gõ, xóa xong vẫn giữ con trỏ trong ô */}
+              {!!search.value && (
+                <button type="button" className="ss-clear tap" aria-label="Xóa tìm kiếm"
+                  onPointerDown={e => e.preventDefault()}
+                  onClick={e => {
+                    e.preventDefault();
+                    search.onChange('');
+                    (search.inputRef || inputRef).current?.focus();
+                  }}>
+                  <X size={24} color="#000" />
+                </button>
+              )}
             </label>
           )}
         </div>
