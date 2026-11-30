@@ -160,11 +160,6 @@
 .eb-guest .se-row { gap: 16px; }
 .eb-guest .se-l { gap: 10px; }
 /* Kéo đổi thứ tự dịch vụ trong Lịch nhóm (#39) */
-.eb-grows { display: flex; flex-direction: column; gap: 4px; }
-.eb-guest .se-row { touch-action: pan-y; }
-.eb-hole { visibility: hidden; }
-.eb-ghost { position: fixed; left: 0; top: 0; z-index: 1400; margin: 0; gap: 16px; pointer-events: none; background: var(--eb-100, #f5f5f4); box-shadow: 0 12px 32px rgba(28, 26, 23, .14); will-change: transform; }
-.eb-ghost .se-l { gap: 10px; }
 .eb-gstaff .eb-staff-nm, .eb-gstaff .eb-staff-def { line-height: 20px; }
 .eb-gstaff { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 48px; padding: 0 16px; border-radius: 12px; cursor: pointer; user-select: none; } /* Figma G1 Staff line: cao 48, cách dịch vụ 4 */
 .eb-total { display: flex; align-items: center; justify-content: space-between; padding: 23px 24px; border-bottom: 1px solid var(--eb-100); }

@@ -46,7 +46,7 @@ export default function EditBookingScreen({
   onGuestStaff = async () => true
 }) {
   const [picker, setPicker] = useState({ open: false, focusId: null });
-  const [guestPicker, setGuestPicker] = useState({ open: false, member: null }); // Lịch nhóm: dịch vụ của một khách
+  const [guestPicker, setGuestPicker] = useState({ open: false, member: null, focusId: null }); // Lịch nhóm: dịch vụ của một khách
   const [guestStaff, setGuestStaff] = useState({ open: false, member: null }); // Lịch nhóm: nhân viên của một khách
   const [staffPicker, setStaffPicker] = useState(false);
   const [timePicker, setTimePicker] = useState(false);
@@ -319,7 +319,7 @@ export default function EditBookingScreen({
 
           {group ? (
             <GroupSections guests={guests} onOpenGuest={openGuest} onAddGuest={onAddGuest}
-              onPickServices={m => { if (!busy) setGuestPicker({ open: true, member: m }); }}
+              onPickServices={(m, focusId = null) => { if (!busy) setGuestPicker({ open: true, member: m, focusId }); }}
               onPickStaff={m => { if (!busy) setGuestStaff({ open: true, member: m }); }}
               onSaveServices={(m, next) => (busy ? undefined : onGuestServices(m, next, askers).then(afterPrompts))} />
           ) : (<>
@@ -412,7 +412,7 @@ export default function EditBookingScreen({
       {group && (
         <ServicePickerSheet
           open={guestPicker.open}
-          focusId={null}
+          focusId={guestPicker.focusId}
           services={services}
           initial={guestPicker.member ? initialServiceIds(guestPicker.member) : []}
           onClose={picked => {
