@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CaretLeft, CaretDown, PersonSimpleRun, CalendarDots, NoteBlank, Check,
-  FloppyDisk, Warning, Users, Clock
+  FloppyDisk, Warning, Users
 } from '@phosphor-icons/react';
 import { ActionsChevron, AddPlus, OpenCaret, StaffStar } from './figmaIcons';
 import { getInitial } from '../../utils/format';
@@ -10,10 +10,11 @@ import Roll from '../../components/motion/Roll';
 import ServiceListEditor from './ServiceListEditor';
 import ServicePickerSheet from './ServicePickerSheet';
 import StaffPickerScreen from './StaffPickerScreen';
+import TimePickerScreen from './TimePickerScreen';
 import EditSheet, { SheetLine } from './EditSheet';
 import { applyPicks, changeLines, initialServiceIds, resetToPlaceholder, summarize } from './serviceList';
 import {
-  STATUS_OPTIONS, conflictSheet, dateLabel, editChangeLines, guestLine, hm12, primaryAction,
+  STATUS_OPTIONS, busyStaffSheet, conflictSheet, dateLabel, editChangeLines, guestLine, hm12, primaryAction,
   screenStatus, staffAvailability, statusChange, statusMeta
 } from './editBooking';
 import heroBooked from '../../assets/edit-booking/hero-booked.webp';
@@ -25,6 +26,8 @@ import '../../styles/edit-booking.css';
 // Hình đầu trang theo trạng thái: bản dựng sẵn từ Figma (shader "Hatching" cần WebGPU, điện thoại chưa chạy được)
 const HERO = { booked: heroBooked, cancelled: heroCancelled, arrived: heroArrived, completed: heroCompleted };
 const hhmm = t => String(t || '').slice(0, 5);
+const toMinutes = t => { const [h, m] = hhmm(t).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+const toHHMM = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 // Màn "Chỉnh lịch" trên điện thoại (Figma Edit Booking 58731:840). Desktop vẫn dùng BookingDetailModal.
 // Sửa xong không có nút Lưu: bấm quay lại thì hỏi "Lưu thay đổi trước khi thoát?".
@@ -32,10 +35,11 @@ const hhmm = t => String(t || '').slice(0, 5);
 // (Bookings.jsx) với các khay hỏi (nhóm, vướng mắc) ở đây.
 export default function EditBookingScreen({
   booking, edit, members, services, lookup, employees, schedules, dayBookings, loadedDate,
-  isModified, busy, onEditChange, onDateTime, onServiceIds, onSave, onStatus, onClose
+  isModified, busy, onEditChange, onDateTime, onServiceIds, onSave, onStatus, onClose, loadDay
 }) {
   const [picker, setPicker] = useState({ open: false, focusId: null });
   const [staffPicker, setStaffPicker] = useState(false);
+  const [timePicker, setTimePicker] = useState(false);
   const [sheet, setSheet] = useState(null); // { type, data, closing }
   const answerRef = useRef(null); // resolve của khay đang mở
   const wantTimeRef = useRef(false); // bấm "Chọn giờ khác" trong khay vướng mắc
@@ -140,10 +144,22 @@ export default function EditBookingScreen({
     if (chosen !== undefined && chosen !== (edit.employee_id || '')) onEditChange({ employee_id: chosen, employee_search: employeeName(chosen) });
   };
 
-  const openDateSheet = async () => {
-    if (busy) return;
-    const res = await ask('date', {}, { date: edit.booking_date, start: hhmm(edit.start_time) });
-    if (res && (res.date !== edit.booking_date || res.start !== hhmm(edit.start_time))) onDateTime(res.date, res.start);
+  // Màn Chọn ngày và giờ (Figma S5)
+  const duration = summarize(ids, lookup).minutes || (toMinutes(edit.end_time) - toMinutes(edit.start_time));
+  const openDateSheet = () => { if (!busy) setTimePicker(true); };
+  const closeTimePicker = (res) => {
+    setTimePicker(false);
+    if (!res) return;
+    if (res.date !== edit.booking_date || res.start !== hhmm(edit.start_time)) onDateTime(res.date, res.start);
+    if (res.employee_id !== undefined && res.employee_id !== (edit.employee_id || '')) {
+      onEditChange({ employee_id: res.employee_id, employee_search: employeeName(res.employee_id) });
+    }
+  };
+  // Giờ có chấm vàng: nhân viên đang chọn không rảnh → khay D6 (đổi sang người rảnh hoặc vẫn giữ)
+  const askBusyStaff = ({ date, start, employeeId, data }) => {
+    const end = toHHMM(toMinutes(start) + duration);
+    const d = busyStaffSheet({ employees, schedules: data.schedules, bookings: data.bookings, bookingId: booking.id, employeeId, start, end });
+    return ask('conflict', d).then(r => (r && typeof r === 'object' ? r : null));
   };
 
   const toggleStaff = () => {
@@ -316,22 +332,10 @@ export default function EditBookingScreen({
       {/* Chọn nhân viên (Figma S2) */}
       <StaffPickerScreen open={staffPicker} rows={staffRows} current={edit.employee_id || ''} onClose={closeStaffPicker} />
 
-      {/* Đổi ngày giờ */}
-      <EditSheet open={sheetOpen && sheet.type === 'date'} onClose={() => answer(null)}
-        icon={<CalendarDots size={24} />} title="Đổi ngày giờ"
-        actions={[{ key: 'go', label: 'Xong', primary: true }]}
-        onAction={() => answer(pick?.date && pick?.start ? pick : null)}>
-        {sheet?.type === 'date' && pick && (
-          <div className="ebs-body ebs-inputs">
-            <label className="ebs-input tap"><CalendarDots size={20} />
-              <input type="date" value={pick.date} onChange={e => setPick(p => ({ ...p, date: e.target.value }))} />
-            </label>
-            <label className="ebs-input tap"><Clock size={20} />
-              <input type="time" step={300} value={pick.start} onChange={e => setPick(p => ({ ...p, start: e.target.value }))} />
-            </label>
-          </div>
-        )}
-      </EditSheet>
+      {/* Chọn ngày và giờ (Figma S5) */}
+      <TimePickerScreen open={timePicker} date={edit.booking_date} start={edit.start_time} duration={duration}
+        employeeId={edit.employee_id || ''} employees={employees} loadDay={loadDay}
+        onDot={askBusyStaff} onClose={closeTimePicker} />
 
       {/* Lịch nhóm: cả nhóm hay chỉ lịch này */}
       <EditSheet open={sheetOpen && sheet.type === 'group'} onClose={() => answer(null)}
@@ -370,7 +374,8 @@ function StaffRow({ id, name, label, on, onPick, empty }) {
 function ConflictSheet({ open, data, staffRows, pick, setPick, onAnswer, employeeName }) {
   const { variant } = data;
   const canPick = data.canPickStaff && (variant === 'staff_busy' || variant === 'no_staff');
-  const rows = variant === 'staff_busy'
+  const rows = data.rows ? data.rows.filter(r => r.free && r.id !== data.busyEmployeeId)
+    : variant === 'staff_busy'
     ? staffRows.filter(r => r.free && r.id !== data.busyEmployeeId && r.name !== data.busyEmployee)
     : staffRows;
   const picked = canPick && pick ? employeeName(pick) : '';

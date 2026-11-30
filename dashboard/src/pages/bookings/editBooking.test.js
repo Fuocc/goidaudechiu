@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   screenStatus, statusChange, primaryAction, vnd, hm12, range12, dateLabel, guestLine,
-  staffAvailability, conflictSheet, editChangeLines, runWithPrompts, staffPickerRows, staffTone
+  staffAvailability, conflictSheet, editChangeLines, runWithPrompts, staffPickerRows, staffTone, busyStaffSheet
 } from './editBooking.js';
 
 test('trạng thái màn hình: pending/confirmed là Đã đặt', () => {
@@ -187,4 +187,20 @@ test('màu ô chữ cái nhân viên: 4 tông của Figma, cố định theo ng�
   assert.deepEqual(staffTone('vy'), staffTone('vy'));
   assert.ok(new Set(tones.map(t => t.bg)).size > 1);
   assert.ok(tones.every(t => ['#FCF3E9', '#E7EFE6', '#EFE6EF', '#EFE9E6'].includes(t.bg)));
+});
+
+test('chấm vàng → khay đổi nhân viên (D6): đã có lịch hoặc ngoài ca, kèm người rảnh lúc đó', () => {
+  const ctx = { employees: emps, schedules: shifts, bookingId: 'me', start: '15:00', end: '16:00' };
+  const busyDay = [{ id: 'x1', employee_id: 'vy', start_time: '15:00:00', end_time: '16:00:00', customers: { name: 'Chị Hoa' } }];
+  const a = busyStaffSheet({ ...ctx, bookings: busyDay, employeeId: 'vy' });
+  assert.equal(a.variant, 'staff_busy');
+  assert.equal(a.title, 'Vy đã có lịch lúc này');
+  assert.equal(a.subtitle, 'Chị Hoa · 3:00 – 4:00 PM');
+  assert.equal(a.busyEmployeeId, 'vy');
+  assert.equal(a.canPickStaff, true);
+  assert.deepEqual(a.rows.filter(r => r.free).map(r => r.id), ['mi', 'nh']);
+  const b = busyStaffSheet({ ...ctx, start: '11:00', end: '12:00', bookings: [], employeeId: 'vy' });
+  assert.equal(b.variant, 'staff_busy');
+  assert.equal(b.title, 'Vy vào ca lúc 1:00 PM');
+  assert.equal(b.subtitle, '1:00 – 9:00 PM');
 });

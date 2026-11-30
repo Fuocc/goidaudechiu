@@ -80,6 +80,26 @@ const empOf = (b) => b.employee_id || b.employees?.id || null;
 // Nhân viên rảnh trong khung giờ của lịch (chỉ nhân viên có ca hôm đó).
 // Rảnh: không có lịch nào tới hết ca → "Rảnh cả buổi", có → "Rảnh đến {giờ lịch kế}".
 // Bận: "Rảnh sau {giờ xong lịch / giờ vào ca}", hoặc "Hết ca lúc {giờ}" nếu không còn kịp trong ca.
+// Bấm giờ có chấm vàng (Figma S5 → D6): khay "… đã có lịch lúc này" / "… vào ca lúc …" để đổi sang người rảnh.
+// rows = staffAvailability lúc giờ mới (khay chỉ hiện người rảnh, trừ người đang bận).
+export function busyStaffSheet({ employees = [], schedules = [], bookings = [], bookingId, employeeId, start, end }) {
+  const emp = employees.find(e => e.id === employeeId);
+  const name = emp?.name || 'Nhân viên';
+  const s = toMin(start); const e = toMin(end);
+  const base = { variant: 'staff_busy', busyEmployee: name, busyEmployeeId: employeeId, canPickStaff: true,
+    rows: staffAvailability({ employees, schedules, bookings, bookingId, start, end }) };
+  const clash = bookings.find(b => b.id !== bookingId && b.status !== 'cancelled' && empOf(b) === employeeId
+    && toMin(b.start_time) < e && s < toMin(b.end_time));
+  if (clash) {
+    const who = clash.customers?.name || clash.temporary_name || 'Khách';
+    return { ...base, title: `${name} đã có lịch lúc này`, subtitle: `${who} · ${range12(clash.start_time, clash.end_time)}` };
+  }
+  const sc = schedules.find(x => x.employee_id === employeeId && !x.is_day_off && x.start_time && x.end_time);
+  if (!sc) return { ...base, title: `${name} không có ca hôm nay`, subtitle: '' };
+  const late = e > toMin(sc.end_time);
+  return { ...base, title: `${name} ${late ? 'hết' : 'vào'} ca lúc ${hm12(late ? sc.end_time : sc.start_time)}`, subtitle: range12(sc.start_time, sc.end_time) };
+}
+
 // Màn "Chọn nhân viên" (Figma S2): người rảnh không ghi gì; người bận ghi "Bận tới …"; hết ca giữ chữ cũ
 export function staffPickerRows(rows) {
   return rows.map(r => ({ id: r.id, name: r.name, free: r.free, info: r.free ? '' : (r.busyUntil ? `Bận tới ${r.busyUntil}` : r.label) }));

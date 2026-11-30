@@ -4,7 +4,7 @@ import { toast } from 'react-toastify';
 import {
   getBookingsRange, createBooking, updateBooking, updateBookingStatus, cancelBooking, checkInBooking,
   getBranches, getServices, getEmployees, getCustomers, getEmployeeSchedules,
-  getSettings
+  getSettings, getBeds
 } from '../api';
 
 import { subscribeRealtime, REALTIME_RECONNECTED } from '../realtime';
@@ -30,6 +30,7 @@ import BookingListView from './bookings/BookingListView';
 import BookingDetailModal from './bookings/BookingDetailModal';
 import EditBookingScreen from './bookings/EditBookingScreen';
 import { runWithPrompts, screenStatus, statusChange } from './bookings/editBooking';
+import { dayHours } from './bookings/timeOptions';
 import CreateBookingModal from './bookings/CreateBookingModal';
 import { formWithViewBranch } from './bookings/bookingBranch';
 import DragConfirmDialog from './bookings/DragConfirmDialog';
@@ -1374,6 +1375,27 @@ function Bookings() {
   };
 
   // Khay "Đổi ngày giờ" trên điện thoại: đổi cả ngày và giờ bắt đầu một lần, giữ thời lượng
+  // Dữ liệu một ngày cho màn Chọn ngày và giờ (Figma S5): lịch hẹn, ca làm, giường và giờ mở cửa
+  // của chi nhánh lịch đang sửa. Ngày đang xem trên lịch thì dùng luôn dữ liệu đã tải.
+  const bedsCacheRef = useRef({});
+  const loadEditDay = async (date) => {
+    const branchId = detailModal?.branch_id || detailModal?.branches?.id || '';
+    const loaded = date === toDateStr(currentDate);
+    if (!bedsCacheRef.current[branchId]) bedsCacheRef.current[branchId] = getBeds(branchId || undefined).catch(() => []);
+    const [rows, scheds, beds] = await Promise.all([
+      loaded ? bookings : getBookingsRange(date, date, branchId || undefined),
+      loaded ? employeeSchedules : getEmployeeSchedules({ date_from: date, date_to: date }),
+      bedsCacheRef.current[branchId]
+    ]);
+    return {
+      bookingId: detailModal?.id,
+      bookings: (rows || []).filter(b => b.status !== 'cancelled'),
+      schedules: scheds || [],
+      beds: (beds || []).filter(b => !branchId || b.branch_id === branchId),
+      hours: dayHours(branches.find(b => b.id === branchId)?.opening_hours, date)
+    };
+  };
+
   const handleDateTimeChange = (date, start) => {
     const updated = { ...detailEdit, booking_date: date, start_time: start, end_time: calculateEndTime(start, detailDuration(detailEdit)) };
     setDetailEdit(updated);
@@ -1619,6 +1641,7 @@ function Bookings() {
           busy={isBusy('saveDetailFlow') || isBusy('statusFlow')}
           onEditChange={patch => setDetailEdit(prev => ({ ...prev, ...patch }))}
           onDateTime={handleDateTimeChange}
+          loadDay={loadEditDay}
           onServiceIds={handleServiceIdsChange}
           onSave={handlePhoneSave}
           onStatus={handlePhoneStatus}

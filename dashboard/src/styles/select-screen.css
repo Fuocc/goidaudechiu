@@ -76,3 +76,15 @@
 .ss-av { display: grid; place-items: center; flex-shrink: 0; width: 48px; height: 48px; border-radius: 15px; font-size: 32px; font-weight: 300; line-height: 1; }
 .ss-person-t { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ss-info { flex-shrink: 0; font-size: 14px; line-height: 19px; color: #57534e; }
+
+/* Chọn ngày và giờ (S5) */
+.ss .ss-head:has(.ss-date) { padding: 32px 24px 24px; }
+.ss-date { position: relative; align-self: flex-start; display: inline-flex; align-items: center; gap: 10px; margin: -4px -8px; padding: 4px 8px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 24px; font-weight: 500; line-height: 29px; color: #292524; cursor: pointer; }
+.ss-date-in { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+.ss-times { display: flex; flex-direction: column; gap: 20px; padding: 24px 32px 24px 24px; }
+.ss-times-h { margin: 0; font-size: 22px; font-weight: 500; line-height: 26px; color: #292524; }
+.ss-time-list { display: flex; flex-direction: column; margin: -8px -12px; }
+.ss-time { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 12px; border: 0; border-radius: 10px; background: none; font: inherit; text-align: left; cursor: pointer; }
+.ss-time-t { flex: 1; font-size: 16px; font-weight: 500; line-height: 19px; color: #1c1a17; }
+.ss-time-i { display: grid; place-items: center end; width: 20px; height: 19px; }
+.ss-dot { width: 8px; height: 8px; border-radius: 50%; background: #E6A02A; }

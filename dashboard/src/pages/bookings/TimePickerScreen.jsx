@@ -1,0 +1,109 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Check } from '@phosphor-icons/react';
+import SelectScreen from './SelectScreen';
+import { DownChevron } from './figmaIcons';
+import Roll from '../../components/motion/Roll';
+import { dateLabel } from './editBooking';
+import { startTimeOptions } from './timeOptions';
+import { toDateStr } from '../../utils/time';
+import art from '../../assets/edit-booking/sheet-time.webp';
+
+const hhmm = t => String(t || '').slice(0, 5);
+const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+
+// Màn "Chọn ngày và giờ" (Figma Select S5). Ngày: bấm tiêu đề để mở lịch của điện thoại.
+// Giờ: mỗi 5 phút, chỉ giờ còn giường; chấm vàng = chỉ người khác rảnh → onDot mở khay đổi nhân viên (D6).
+// loadDay(date) → { bookings, schedules, beds, hours } của chi nhánh ngày đó.
+// onClose(undefined) = không đổi; onClose({ date, start, employee_id? }) = đổi ngày giờ (và nhân viên nếu chọn ở D6).
+export default function TimePickerScreen({ open, date, start, duration, employeeId, employees, loadDay, onDot, onClose }) {
+  const [day, setDay] = useState(date);
+  const [sel, setSel] = useState(hhmm(start));
+  const [staff, setStaff] = useState(undefined); // nhân viên đổi ở D6
+  const [data, setData] = useState(null); // { date, hours, ... }
+  const scrollRef = useRef(null);
+  const dateRef = useRef(null);
+  const seq = useRef(0);
+
+  const load = async (d) => {
+    const n = ++seq.current;
+    setData(null);
+    let res;
+    try { res = await loadDay(d); } catch { res = { bookings: [], schedules: [], beds: [], hours: { open: '08:00', close: '20:00' } }; }
+    if (n === seq.current) setData({ date: d, ...res });
+  };
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    setDay(date); setSel(hhmm(start)); setStaff(undefined);
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    load(date);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Có danh sách giờ → cuộn giờ đang chọn vào giữa
+  useLayoutEffect(() => {
+    const sc = scrollRef.current;
+    const el = sc?.querySelector('.ss-time.on');
+    if (!el) return;
+    sc.scrollTop = Math.max(0, el.offsetTop - sc.clientHeight * 0.4);
+  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const today = toDateStr(new Date());
+  const who = staff !== undefined ? staff : employeeId;
+  const options = data && data.date === day && data.hours
+    ? startTimeOptions({ ...data, open: data.hours.open, close: data.hours.close, nowMin: day === today ? nowMinutes() : null,
+      duration, bookingId: data.bookingId, employees, employeeId: who || '' })
+    : [];
+
+  const pickDay = (d) => { if (!d || d === day) return; setDay(d); setSel(''); load(d); };
+
+  const tap = async (o) => {
+    if (!o.dot) { setSel(o.time); return; }
+    const r = await onDot({ date: day, start: o.time, employeeId: who, data });
+    if (!r) return;
+    if (r.employee_id) setStaff(r.employee_id);
+    setSel(o.time);
+  };
+
+  const finish = () => onClose(sel ? { date: day, start: sel, ...(staff !== undefined ? { employee_id: staff } : {}) } : undefined);
+  const startNow = () => {
+    const m = Math.floor(nowMinutes() / 5) * 5;
+    onClose({ date: today, start: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` });
+  };
+
+  return (
+    <SelectScreen open={open} art={art} label="Chọn ngày và giờ" onBack={() => onClose(undefined)} scrollRef={scrollRef}
+      head={(
+        <button type="button" className="ss-date tap" onClick={() => { try { dateRef.current?.showPicker(); } catch { dateRef.current?.click(); } }}>
+          <span><Roll text={dateLabel(day).replace(' tháng ', ' thg ')} /></span>
+          <DownChevron />
+          <input ref={dateRef} type="date" className="ss-date-in" value={day} tabIndex={-1} aria-hidden="true"
+            onChange={e => pickDay(e.target.value)} />
+        </button>
+      )}
+      footer={(
+        <div className="ss-foot">
+          <button type="button" className="ss-btn dark tap tap-light" onClick={finish}>Cập nhật ngày và giờ</button>
+          <button type="button" className="ss-btn tap" onClick={startNow}>Bắt đầu ngay bây giờ</button>
+        </div>
+      )}>
+      <div className="ss-times">
+        <h3 className="ss-times-h">Chọn giờ bắt đầu</h3>
+        <div className="ss-time-list" role="radiogroup" aria-label="Giờ bắt đầu">
+          {options.map(o => (
+            <button key={o.time} type="button" role="radio" aria-checked={sel === o.time}
+              className={`ss-time tap ${sel === o.time ? 'on' : ''}`} onClick={() => tap(o)}>
+              <span className="ss-time-t">{o.time}</span>
+              <span className="ss-time-i">
+                {sel === o.time
+                  ? <Check size={20} color="#25836B" />
+                  : o.dot && <span className="ss-dot" aria-label="Chỉ nhân viên khác rảnh" />}
+              </span>
+            </button>
+          ))}
+          {data && data.date === day && !data.hours && <p className="ss-empty">Chi nhánh nghỉ ngày này</p>}
+          {data && data.date === day && data.hours && !options.length && <p className="ss-empty">Không còn giờ trống</p>}
+        </div>
+      </div>
+    </SelectScreen>
+  );
+}
