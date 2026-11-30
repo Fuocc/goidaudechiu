@@ -159,13 +159,10 @@
 .eb-guest-body { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; }
 .eb-guest .se-row { gap: 16px; }
 .eb-guest .se-l { gap: 10px; }
-/* Kéo dịch vụ sang khách khác (#39, Figma G1 58841:7245 / 58841:7455) */
+/* Kéo đổi thứ tự dịch vụ trong Lịch nhóm (#39) */
 .eb-grows { display: flex; flex-direction: column; gap: 4px; }
 .eb-guest .se-row { touch-action: pan-y; }
 .eb-hole { visibility: hidden; }
-.eb-drop { position: relative; display: flex; align-items: center; justify-content: center; min-height: 76px; padding: 16px; box-sizing: border-box; overflow: hidden; border-radius: 12px; background-color: #fafaf9; font-size: 14px; line-height: 1.35; color: var(--eb-600, #57534e); text-align: center; }
-/* Viền nét đứt 1px, gạch 8 cách 6 (CSS border dashed không chỉnh được độ dài gạch): nét 2px nằm giữa mép, nửa ngoài bị cắt */
-.eb-drop { background-image: url("data:image/svg+xml,%3csvg width='100%25' height='100%25' xmlns='http://www.w3.org/2000/svg'%3e%3crect width='100%25' height='100%25' fill='none' rx='12' ry='12' stroke='%23E7E5E4' stroke-width='2' stroke-dasharray='8%2c6'/%3e%3c/svg%3e"); }
 .eb-ghost { position: fixed; left: 0; top: 0; z-index: 1400; margin: 0; gap: 16px; pointer-events: none; background: var(--eb-100, #f5f5f4); box-shadow: 0 12px 32px rgba(28, 26, 23, .14); will-change: transform; }
 .eb-ghost .se-l { gap: 10px; }
 .eb-gstaff .eb-staff-nm, .eb-gstaff .eb-staff-def { line-height: 20px; }
