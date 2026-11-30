@@ -5,7 +5,7 @@ import SelectScreen from './SelectScreen';
 import SummaryTray from './SummaryTray';
 import { vnd } from './editBooking';
 import art from '../../assets/edit-booking/sheet-service.webp';
-import { countByCategory, isPlaceholder, matchesQuery, summarize, togglePick } from './serviceList';
+import { closePicks, countByCategory, isPlaceholder, matchesQuery, summarize, togglePick } from './serviceList';
 import { serviceColor } from '../../utils/serviceColor';
 
 const OTHER = 'Khác';
@@ -58,11 +58,17 @@ export default function ServicePickerSheet({ open, services, initial, focusId, o
     return () => { clearTimeout(timer); stop(); sc.removeEventListener('pointerdown', stop); };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const finish = () => onClose(picks.length ? picks : null);
+  // Nút Lưu / Đóng hoặc ‹ đều lưu những gì đã đổi (tự lưu), kể cả bỏ chọn
+  const result = closePicks(initial, picks, byId);
+  const finish = () => {
+    if (result.kind === 'placeholder' && onPlaceholder) onPlaceholder();
+    else onClose(result.kind === 'save' ? result.ids : null);
+  };
+  const saveLabel = sum.count > 0 || result.kind !== 'none'; // bỏ hết dịch vụ cũng là một thay đổi → "Lưu"
   const shown = cats.filter(c => counts[c]);
 
   return (
-    <SelectScreen open={open} art={art} title="Chọn dịch vụ" onBack={() => onClose(null)} scrollRef={scrollRef}
+    <SelectScreen open={open} art={art} title="Chọn dịch vụ" onBack={finish} scrollRef={scrollRef}
       search={{ value: q, onChange: setQ, placeholder: 'Tìm kiếm dịch vụ bằng tên hoặc mã' }}
       footer={(
         <div className={`ss-foot ${sum.count ? 'line' : ''}`}>
@@ -70,8 +76,8 @@ export default function ServicePickerSheet({ open, services, initial, focusId, o
             <span>Đã chọn <Roll text={String(sum.count)} /> dịch vụ</span>
             <span><Roll text={vnd(sum.price)} /></span>
           </SummaryTray>
-          <button type="button" className={`ss-btn tap ${sum.count ? 'dark tap-light' : ''}`} onClick={finish}>
-            <Roll text={sum.count ? 'Lưu' : 'Đóng'} />
+          <button type="button" className={`ss-btn tap ${saveLabel ? 'dark tap-light' : ''}`} onClick={finish}>
+            <Roll text={saveLabel ? 'Lưu' : 'Đóng'} />
           </button>
         </div>
       )}>

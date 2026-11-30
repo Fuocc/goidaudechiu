@@ -40,3 +40,11 @@ export function groupAction(status, total) {
   const a = primaryAction(status, total);
   return status === 'booked' ? { ...a, label: 'Cả nhóm đã tới' } : a;
 }
+
+// Lịch nhóm (G1): bấm vào dịch vụ / nhân viên của một khách → mở thẳng màn chọn, lưu cho khách đó;
+// việc khác (giờ, ghi chú, chi tiết) → mở lịch của khách (E3).
+export function guestTap(intent) {
+  if (intent === 'service') return 'services';
+  if (intent === 'staff') return 'staff';
+  return 'guest';
+}

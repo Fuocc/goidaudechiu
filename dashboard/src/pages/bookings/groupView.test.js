@@ -41,3 +41,12 @@ test('nút dưới cùng của nhóm: Đã đặt → "Cả nhóm đã tới"', 
   assert.deepEqual(groupAction('booked', 0), { label: 'Cả nhóm đã tới', to: 'arrived', disabled: false });
   assert.equal(groupAction('arrived', 179000).label, 'Thanh toán 179,000đ');
 });
+
+test('Lịch nhóm: chọn dịch vụ / nhân viên của một khách mở thẳng màn chọn, việc khác mở lịch của khách', async () => {
+  const { guestTap } = await import('./groupView.js');
+  assert.equal(guestTap('service'), 'services');
+  assert.equal(guestTap('staff'), 'staff');
+  assert.equal(guestTap('time'), 'guest');
+  assert.equal(guestTap('note'), 'guest');
+  assert.equal(guestTap(undefined), 'guest');
+});

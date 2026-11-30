@@ -101,3 +101,9 @@ test('thông báo đổi trạng thái', () => {
   assert.equal(statusToast({ kind: 'cancel' }, 'booked', 1), 'Đã hủy lịch hẹn');
   assert.equal(statusToast({ kind: 'cancel' }, 'booked', 2), 'Đã hủy cả nhóm 2 khách');
 });
+
+test('bỏ hết dịch vụ → Giữ chỗ: một câu "Đã đổi sang Giữ chỗ 75 phút"', () => {
+  const lk = id => ({ s1: { name: 'Gội đầu', duration_minutes: 30 }, s2: { name: 'Massage', duration_minutes: 60 }, hold: { name: 'Giữ chỗ', duration_minutes: 75 } })[id];
+  const after = { ...saved, service_id: 'hold', service_ids: ['hold'], end_time: '16:35:00' };
+  assert.equal(placementToast(saved, after, { lookup: lk }), 'Đã đổi sang Giữ chỗ 75 phút');
+});

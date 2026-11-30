@@ -42,10 +42,12 @@ export default function EditBookingScreen({
   booking, edit, members, services, lookup, employees, schedules, dayBookings, loadedDate,
   isModified, busy, onEditChange, onDateTime, onServiceIds, onSave, onStatus, onClose, loadDay,
   group = false, onOpenGuest, onAddGuest, intent = null, onAutoSave = async () => true, onNewCustomer, searchCustomers,
-  onGuestServices = async () => true
+  onGuestServices = async () => true,
+  onGuestStaff = async () => true
 }) {
   const [picker, setPicker] = useState({ open: false, focusId: null });
   const [guestPicker, setGuestPicker] = useState({ open: false, member: null }); // Lịch nhóm: dịch vụ của một khách
+  const [guestStaff, setGuestStaff] = useState({ open: false, member: null }); // Lịch nhóm: nhân viên của một khách
   const [staffPicker, setStaffPicker] = useState(false);
   const [timePicker, setTimePicker] = useState(false);
   const [custPicker, setCustPicker] = useState(false);
@@ -102,6 +104,13 @@ export default function EditBookingScreen({
       ? staffAvailability({ employees, schedules, bookings: dayBookings, bookingId: booking.id, start: edit.start_time, end: edit.end_time })
       : employees.map(e => ({ id: e.id, name: e.name, free: true, label: '' }))
   ), [employees, schedules, dayBookings, booking.id, edit.start_time, edit.end_time, edit.booking_date, loadedDate]);
+  // Lịch nhóm: người rảnh theo giờ của riêng khách đang chọn nhân viên
+  const gm = guestStaff.member;
+  const guestStaffRows = useMemo(() => (
+    gm && gm.booking_date === loadedDate
+      ? staffAvailability({ employees, schedules, bookings: dayBookings, bookingId: gm.id, start: gm.start_time, end: gm.end_time })
+      : employees.map(e => ({ id: e.id, name: e.name, free: true, label: '' }))
+  ), [gm, employees, schedules, dayBookings, loadedDate]);
 
   // --- Khay hỏi: trả Promise, đóng khay = null ---
   const ask = (type, data = {}, initialPick = null) => new Promise(resolve => {
@@ -310,7 +319,8 @@ export default function EditBookingScreen({
 
           {group ? (
             <GroupSections guests={guests} onOpenGuest={openGuest} onAddGuest={onAddGuest}
-              onPickServices={m => { if (!busy) setGuestPicker({ open: true, member: m }); }} />
+              onPickServices={m => { if (!busy) setGuestPicker({ open: true, member: m }); }}
+              onPickStaff={m => { if (!busy) setGuestStaff({ open: true, member: m }); }} />
           ) : (<>
           <div className="eb-sec">
             <ServiceListEditor
@@ -443,6 +453,14 @@ export default function EditBookingScreen({
 
       {/* Chọn nhân viên (Figma S2) */}
       <StaffPickerScreen open={staffPicker} rows={staffRows} current={edit.employee_id || ''} onClose={closeStaffPicker} />
+      {/* Lịch nhóm: chọn nhân viên cho một khách, lưu ngay cho khách đó */}
+      {group && (
+        <StaffPickerScreen open={guestStaff.open} rows={guestStaffRows} current={gm?.employee_id || ''}
+          onClose={chosen => {
+            setGuestStaff(p => ({ ...p, open: false }));
+            if (gm && chosen !== undefined && chosen !== (gm.employee_id || '')) onGuestStaff(gm, chosen, askers).then(afterPrompts);
+          }} />
+      )}
 
       {/* Chọn ngày và giờ (Figma S5) */}
       <TimePickerScreen open={timePicker} date={edit.booking_date} start={edit.start_time} duration={duration}

@@ -110,3 +110,16 @@ test('tra dịch vụ: thực đơn trước, dịch vụ đã ngưng thì lấy
   assert.deepEqual(lookup('old'), { id: 'old', name: 'Dịch vụ cũ', duration_minutes: 45, price: 100000, color: '#abc', shortcodes: [] });
   assert.equal(lookup('nope'), undefined);
 });
+
+test('đóng màn Chọn dịch vụ (Lưu hoặc ‹) lưu những gì đã đổi, kể cả bỏ chọn', async () => {
+  const { closePicks } = await import('./serviceList.js');
+  const by = id => S.find(s => s.id === id);
+  const ids = S.filter(s => s.id !== 'hold').map(s => s.id);
+  const [a, b] = ids;
+  assert.deepEqual(closePicks([a, b], [a], by), { kind: 'save', ids: [a] });          // bỏ một dịch vụ
+  assert.deepEqual(closePicks([a, b], [a, b], by), { kind: 'none' });                 // không đổi
+  assert.deepEqual(closePicks([a, b], [b, a], by), { kind: 'none' });                 // cùng các dịch vụ (thứ tự giữ nguyên)
+  assert.deepEqual(closePicks([a], [], by), { kind: 'placeholder' });                 // bỏ hết → Giữ chỗ (chủ chốt 30/11)
+  assert.deepEqual(closePicks(['hold'], [], by), { kind: 'none' });                   // đang Giữ chỗ, không chọn gì
+  assert.deepEqual(closePicks(['hold'], [a], by), { kind: 'save', ids: [a] });
+});

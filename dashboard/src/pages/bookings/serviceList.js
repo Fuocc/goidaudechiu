@@ -119,3 +119,13 @@ export function serviceLookup(services, booking) {
   }]));
   return id => services.find(s => s.id === id) || snap.get(id);
 }
+
+// Đóng màn Chọn dịch vụ (nút Lưu / Đóng hoặc ‹): { kind: 'save', ids } khi danh sách đổi,
+// { kind: 'placeholder' } khi bỏ chọn hết (lưu Giữ chỗ, chủ chốt 30/11), { kind: 'none' } khi không đổi.
+export function closePicks(initial, picks, byId) {
+  const real = picks.filter(id => !isPlaceholder(byId(id)));
+  const before = initial.filter(id => !isPlaceholder(byId(id)));
+  if (!real.length) return before.length ? { kind: 'placeholder' } : { kind: 'none' };
+  const same = before.length === real.length && before.every(id => real.includes(id));
+  return same ? { kind: 'none' } : { kind: 'save', ids: real };
+}

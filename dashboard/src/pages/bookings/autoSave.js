@@ -59,10 +59,13 @@ export function undoPayload(before, after, current, { scope } = {}) {
 
 // Câu thông báo sau khi tự lưu phần đặt lịch. before = lịch đã lưu; after = lịch (hoặc ô đang sửa) vừa lưu.
 export function placementToast(before, after, { lookup = () => null, employeeName = () => '' } = {}) {
+  const svc = changeLines(initialServiceIds(before), serviceIds(after), lookup);
+  // Bỏ hết dịch vụ → Giữ chỗ: chỉ báo một câu, không kể từng dịch vụ đã bỏ
+  const serviceLines = svc.some(l => l.kind === 'placeholder') ? svc.filter(l => l.kind === 'placeholder') : svc;
   const lines = editChangeLines(
     { booking_date: before.booking_date, start_time: before.start_time, employee_id: employeeOf(before) || '' },
     { booking_date: after.booking_date, start_time: after.start_time, employee_id: employeeOf(after) || '' },
-    { serviceLines: changeLines(initialServiceIds(before), serviceIds(after), lookup), employeeName }
+    { serviceLines, employeeName }
   );
   const moved = before.booking_date !== after.booking_date;
   // Đổi ngày: gộp ngày và giờ thành một câu

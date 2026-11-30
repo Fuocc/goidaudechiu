@@ -1275,6 +1275,24 @@ function Bookings() {
     }
   });
 
+  // Lịch nhóm (G1): đổi nhân viên của một khách, lưu ngay cho khách đó (không hỏi cả nhóm), kèm "Hoàn tác"
+  const handleGuestStaff = (member, employeeId, ask) => run('saveDetailFlow', async () => {
+    if (!member || (employeeId || '') === (member.employee_id || '')) return true;
+    const payload = { ...savedPayload(member), employee_id: employeeId || null, scope: 'booking' };
+    try {
+      const saved = await runWithPrompts(p => updateBooking(member.id, p), payload, { ...ask, scope: () => Promise.resolve('booking') });
+      if (!saved) return false;
+      await loadBookings();
+      const after = { ...member, employee_id: employeeId || null };
+      const text = placementToast(member, after, { lookup: serviceLookup(services, member), employeeName: id => employees.find(e => e.id === id)?.name || '' });
+      undoToast(text, () => undoAutoSave(member, after, 'booking'));
+      return true;
+    } catch (err) {
+      phoneToast(err.message);
+      return false;
+    }
+  });
+
   // Chỉnh lịch trên điện thoại: tên khách, khách đặt (S1) và ghi chú tự lưu ngay, kèm thông báo có "Hoàn tác".
   // Chỉ gửi phần đó; các ô đặt lịch lấy từ lịch đã lưu.
   const handlePhoneAutoSave = (change, target) => run(`autoSave:${Object.keys(change)[0]}`, async () => {
@@ -1783,6 +1801,7 @@ function Bookings() {
           isModified={isPhoneModified}
           onAutoSave={handlePhoneAutoSave}
           onGuestServices={handleGuestServices}
+          onGuestStaff={handleGuestStaff}
           onNewCustomer={() => phoneToast('Thêm khách hàng mới sẽ có ở bản sau')}
           busy={isBusy('saveDetailFlow') || isBusy('statusFlow')}
           onEditChange={patch => setDetailEdit(prev => ({ ...prev, ...patch }))}

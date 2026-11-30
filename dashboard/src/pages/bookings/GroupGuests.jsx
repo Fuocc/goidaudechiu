@@ -8,7 +8,7 @@ import { setCollapsed } from '../../components/motion/collapse';
 import { getInitial } from '../../utils/format';
 import { serviceColor } from '../../utils/serviceColor';
 import { primaryAction, screenStatus, staffTone, vnd } from './editBooking';
-import { groupTotal } from './groupView';
+import { groupTotal, guestTap } from './groupView';
 
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -76,12 +76,18 @@ function GuestBlock({ guest, onOpen, onMenu }) {
 }
 
 // Phần thân "Lịch nhóm": các khối khách, "Tổng tiền của nhóm", "Thêm vào nhóm".
-export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices }) {
+export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices, onPickStaff }) {
   const [menu, setMenu] = useState(null); // khách đang mở khay B4
   const [menuOpen, setMenuOpen] = useState(false);
   const openMenu = g => { setMenu(g); setMenuOpen(true); };
   // Chọn dịch vụ: mở thẳng danh sách dịch vụ ngay trên Lịch nhóm, không qua lịch của khách
-  const open = (booking, intent) => (intent === 'service' && onPickServices ? onPickServices(booking) : onOpenGuest(booking, intent));
+  // Dịch vụ / nhân viên của một khách: mở thẳng màn chọn; việc khác: mở lịch của khách
+  const open = (booking, intent) => {
+    const to = guestTap(intent);
+    if (to === 'services' && onPickServices) onPickServices(booking);
+    else if (to === 'staff' && onPickStaff) onPickStaff(booking);
+    else onOpenGuest(booking, intent);
+  };
   const go = (intent) => { setMenuOpen(false); const g = menu; setTimeout(() => open(g.booking, intent), 200); };
   return (
     <>
