@@ -48,3 +48,8 @@ export function guestTap(intent) {
   if (intent === 'staff') return 'staff';
   return 'guest';
 }
+
+// Tách khỏi nhóm (B4, owner 30/11): khách rời nhóm; nhóm chỉ còn 1 khách thì nhóm kết thúc
+export const leaveToast = (name, dissolved) => (dissolved
+  ? `Đã tách ${name} khỏi nhóm. Nhóm chỉ còn 1 khách nên thành lịch riêng`
+  : `Đã tách ${name} khỏi nhóm`);

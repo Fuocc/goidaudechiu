@@ -659,3 +659,41 @@ test('#38 guardUpdate: danh sách dịch vụ đi cạnh set (booking_guard_writ
   // Không đổi danh sách → không gửi "services"
   assert.deepEqual(guardUpdate('bk1', { service_id: 's1' }, { service_id: 's1', notes: 'x' }), { id: 'bk1', set: { notes: 'x' } });
 });
+
+// --- Tách khỏi nhóm (staff, owner 30/11): chỉ đổi liên kết nhóm, khách giữ mọi thứ khác ---
+const { planLeaveGroup } = require('./bookingChange');
+const member = (id, o = {}) => booking({ id, group_booking_id: 'grp', num_guests: 3, ...o });
+
+test('Tách khỏi nhóm: khách rời nhóm thành lịch thường; nhóm còn ≥ 2 khách thì giữ nhóm, số khách giảm', () => {
+  const plan = planLeaveGroup({ booking: member('a'), group: [member('b'), member('c')] });
+  assert.deepEqual(plan.targets, [
+    { id: 'a', set: { group_booking_id: null, num_guests: 1 } },
+    { id: 'b', set: { num_guests: 2 } },
+    { id: 'c', set: { num_guests: 2 } }
+  ]);
+  assert.equal(plan.dissolved, false);
+});
+
+test('Tách khỏi nhóm 2 khách: nhóm chỉ còn 1 khách → cả hai thành lịch thường', () => {
+  const plan = planLeaveGroup({ booking: member('a', { num_guests: 2 }), group: [member('b', { num_guests: 2 })] });
+  assert.deepEqual(plan.targets, [
+    { id: 'a', set: { group_booking_id: null, num_guests: 1 } },
+    { id: 'b', set: { group_booking_id: null, num_guests: 1 } }
+  ]);
+  assert.equal(plan.dissolved, true);
+});
+
+test('Tách khỏi nhóm: số khách nhóm còn lại không tính khách đã hủy; còn 1 khách chưa hủy → nhóm kết thúc', () => {
+  const plan = planLeaveGroup({ booking: member('a'), group: [member('b'), member('c', { status: 'cancelled' })] });
+  assert.equal(plan.dissolved, true);
+  assert.deepEqual(plan.targets.map(t => t.set.group_booking_id), [null, null, null]);
+});
+
+test('Tách khỏi nhóm: chỉ ghi liên kết nhóm + số khách (tên, khách đặt, giờ, NV, giường, trạng thái giữ nguyên)', () => {
+  const plan = planLeaveGroup({ booking: member('a', { temporary_name: 'Chị Lan' }), group: [member('b'), member('c')] });
+  plan.targets.forEach(t => assert.deepEqual(Object.keys(t.set).sort(), t.id === 'a' ? ['group_booking_id', 'num_guests'] : ['num_guests']));
+});
+
+test('Tách khỏi nhóm: lịch không thuộc nhóm → từ chối', () => {
+  assert.ok(planLeaveGroup({ booking: booking({ group_booking_id: null }), group: [] }).refused);
+});

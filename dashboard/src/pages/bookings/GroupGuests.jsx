@@ -77,7 +77,7 @@ function GuestBlock({ guest, onOpen, onMenu, onSaveServices }) {
 // Phần thân "Lịch nhóm": các khối khách, "Tổng tiền của nhóm", "Thêm vào nhóm".
 // Kéo đổi thứ tự dịch vụ trong từng khách (ServiceRows, như Chỉnh lịch), lưu ngay qua onSaveServices.
 // Không kéo sang khách khác (bỏ 30/11); chép / dán dịch vụ giữa các khách dùng menu ⋮ (B4).
-export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices, onPickStaff, onSaveServices }) {
+export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices, onPickStaff, onSaveServices, onLeaveGroup }) {
   const [menu, setMenu] = useState(null); // khách đang mở khay B4
   const [menuOpen, setMenuOpen] = useState(false);
   const [clip, setClip] = useState(null); // dịch vụ đã chép (B4), còn khi Lịch nhóm còn mở
@@ -107,7 +107,8 @@ export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices,
       if (ids) setTimeout(() => onSaveServices?.(g.booking, ids), 200);
       return;
     }
-    if (intent === 'split') { phoneToast('Tách khỏi nhóm sẽ có ở bản sau'); return; }
+    // Tách khỏi nhóm: khách rời nhóm, giữ mọi thứ khác (owner 30/11)
+    if (intent === 'split') { setTimeout(() => onLeaveGroup?.(g.booking, g.name), 200); return; }
     setTimeout(() => open(g.booking, intent), 200);
   };
   return (
@@ -131,7 +132,6 @@ export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices,
 
 // Khay thao tác nhanh cho một khách trong nhóm (Figma B4 58755:1305): chép / dán dịch vụ, giờ, ghi chú,
 // dịch vụ, nhân viên, tách khỏi nhóm, và "Khách này đã tới". Dán thay cả danh sách của khách này (#39).
-// Chưa có: "Tách khỏi nhóm" (báo sắp có).
 function GuestActionsSheet({ open, guest, clip, onClose, onPick }) {
   const status = screenStatus(guest?.booking.status);
   const a = primaryAction(status, guest?.total || 0);

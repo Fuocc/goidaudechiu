@@ -4,7 +4,7 @@ import { toast } from 'react-toastify';
 import {
   getBookingsRange, createBooking, updateBooking, updateBookingStatus, cancelBooking, checkInBooking,
   getBranches, getServices, getEmployees, getCustomers, getEmployeeSchedules,
-  getSettings, getBeds
+  getSettings, getBeds, leaveGroup, undoBookingActions
 } from '../api';
 
 import { subscribeRealtime, REALTIME_RECONNECTED } from '../realtime';
@@ -23,6 +23,7 @@ import {
   getLogicalDate, convertYToTime, calculateEndTime
 } from './bookings/helpers';
 import { initialServiceIds, sameList, serviceLookup, summarize } from './bookings/serviceList';
+import { leaveToast } from './bookings/groupView';
 import BookingToolbar from './bookings/BookingToolbar';
 import CalendarView from './bookings/CalendarView';
 import { serviceColor } from '../utils/serviceColor';
@@ -1275,6 +1276,31 @@ function Bookings() {
     }
   });
 
+  // Lịch nhóm (B4): "Tách khỏi nhóm" → khách rời nhóm, giữ mọi thứ khác; nhóm chỉ còn 1 khách thì kết thúc
+  // (owner 30/11). Kèm "Hoàn tác" đưa mọi lịch về nhóm cũ.
+  const handleLeaveGroup = (member, name) => run('saveDetailFlow', async () => {
+    const rest = getGroupMembers(member).filter(b => b.id !== member.id && !isHoldBooking(b));
+    try {
+      const res = await leaveGroup(member.id);
+      await loadBookings();
+      if (res.dissolved) setDetailModal(null);
+      else if (detailModal?.id === member.id && rest[0]) handleOpenDetail(rest[0], { groupMode: true });
+      undoToast(leaveToast(name, res.dissolved), () => run(`undo:${member.id}`, async () => {
+        try {
+          await undoBookingActions([res.undo]);
+          await loadBookings();
+          phoneToast('Đã hoàn tác');
+        } catch (err) {
+          phoneToast(`Không hoàn tác được: ${err.message}`);
+        }
+      }));
+      return true;
+    } catch (err) {
+      phoneToast(err.message);
+      return false;
+    }
+  });
+
   // Lịch nhóm (G1): đổi nhân viên của một khách, lưu ngay cho khách đó (không hỏi cả nhóm), kèm "Hoàn tác"
   const handleGuestStaff = (member, employeeId, ask) => run('saveDetailFlow', async () => {
     if (!member || (employeeId || '') === (member.employee_id || '')) return true;
@@ -1802,6 +1828,7 @@ function Bookings() {
           onAutoSave={handlePhoneAutoSave}
           onGuestServices={handleGuestServices}
           onGuestStaff={handleGuestStaff}
+          onLeaveGroup={handleLeaveGroup}
           onNewCustomer={() => phoneToast('Thêm khách hàng mới sẽ có ở bản sau')}
           busy={isBusy('saveDetailFlow') || isBusy('statusFlow')}
           onEditChange={patch => setDetailEdit(prev => ({ ...prev, ...patch }))}

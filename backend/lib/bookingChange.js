@@ -715,4 +715,73 @@ async function rotateTour(supabase, branchId, employeeId) {
   await supabase.from('settings').upsert({ key: tourKey, value: tour }, { onConflict: 'key' });
 }
 
-module.exports = { guardUpdate, planChange, planCheckIn, planStatusChange, planRestore, planReassign, changeBooking, changeStatus, restoreBookings, reassignEmployee, writeSet, RESTORE_FIELDS };
+/**
+ * Tách khỏi nhóm (thuần) — docs/booking-rules.md › "Group rules": Tách khỏi nhóm (owner 30/11).
+ * Chỉ đổi liên kết nhóm + số khách; khách giữ tên, khách đặt, dịch vụ, giờ, NV, giường, trạng thái (không xếp lại chỗ).
+ * Nhóm còn lại có ≤ 1 khách chưa hủy → nhóm kết thúc, mọi lịch còn lại thành lịch thường.
+ * @returns {{ targets: { id, set }[], dissolved: boolean } | { refused: string }}
+ */
+function planLeaveGroup({ booking, group = [] }) {
+  if (!booking?.group_booking_id) return { refused: 'Lịch này không thuộc nhóm nào.' };
+  const rest = group.filter(g => g.id !== booking.id);
+  const dissolved = rest.filter(g => g.status !== 'cancelled').length <= 1;
+  return {
+    dissolved,
+    targets: [
+      { id: booking.id, set: { group_booking_id: null, num_guests: 1 } },
+      ...rest.map(g => ({ id: g.id, set: dissolved ? { group_booking_id: null, num_guests: 1 } : { num_guests: rest.length } }))
+    ]
+  };
+}
+
+/**
+ * Tách 1 khách khỏi nhóm, ghi cả nhóm trong 1 giao dịch (booking_guard_write, không xếp lại chỗ).
+ * @returns { ok: true, booking, dissolved, updatedIds, snapshot } | { ok: false, status, error }
+ *   snapshot = các dòng trước khi tách — để "Hoàn tác" (POST /bookings/undo) đưa về nhóm cũ
+ */
+async function leaveGroup(supabase, { bookingId, broadcast = () => { } }) {
+  const fail = (code, error) => ({ ok: false, status: code, error });
+  const { data: booking, error: bkErr } = await supabase.from('bookings').select('*').eq('id', bookingId).maybeSingle();
+  if (bkErr) throw bkErr;
+  if (!booking) return fail(404, 'Booking not found');
+  if (isHoldBooking(booking)) return fail(409, 'Đây là lịch giữ chỗ tạm thời của khách đang đặt online, không thể tách khỏi nhóm.');
+
+  let group = [];
+  if (booking.group_booking_id) {
+    const { data: members, error: grpErr } = await supabase.from('bookings').select('*')
+      .eq('group_booking_id', booking.group_booking_id).neq('id', booking.id);
+    if (grpErr) throw grpErr;
+    group = members || [];
+  }
+  const plan = planLeaveGroup({ booking, group });
+  if (plan.refused) return fail(400, plan.refused);
+
+  const ids = plan.targets.map(t => t.id);
+  const { data: before, error: snapErr } = await supabase.from('bookings')
+    .select('*, booking_services(position, service_id, price, duration_minutes)').in('id', ids);
+  if (snapErr) throw snapErr;
+
+  const result = await placeBookings(supabase, {
+    source: 'staff',
+    branchId: booking.branch_id,
+    date: booking.booking_date,
+    items: [],
+    lockDates: [...new Set([booking, ...group].map(b => b.booking_date))],
+    build: () => ({ updates: plan.targets.map(t => ({ id: t.id, set: t.set })) })
+  });
+  if (!result.ok) return fail(409, 'Không tách được khỏi nhóm, hãy thử lại.');
+
+  const { data: rows, error } = await supabase.from('bookings').select(UPDATED_SELECT).in('id', ids);
+  if (error) throw error;
+  const updated = (rows || []).map(withServiceList);
+  updated.forEach(r => broadcast('booking.updated', r));
+  return {
+    ok: true,
+    booking: updated.find(r => r.id === booking.id),
+    dissolved: plan.dissolved,
+    updatedIds: ids,
+    snapshot: before || []
+  };
+}
+
+module.exports = { planLeaveGroup, leaveGroup, guardUpdate, planChange, planCheckIn, planStatusChange, planRestore, planReassign, changeBooking, changeStatus, restoreBookings, reassignEmployee, writeSet, RESTORE_FIELDS };

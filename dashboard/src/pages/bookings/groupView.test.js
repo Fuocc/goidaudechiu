@@ -50,3 +50,11 @@ test('Lịch nhóm: chọn dịch vụ / nhân viên của một khách mở th�
   assert.equal(guestTap('note'), 'guest');
   assert.equal(guestTap(undefined), 'guest');
 });
+
+// --- Tách khỏi nhóm (B4, owner 30/11) ---
+import { leaveToast } from './groupView.js';
+
+test('Tách khỏi nhóm: toast nêu tên khách; nhóm kết thúc thì nói thêm', () => {
+  assert.equal(leaveToast('Khách của Chị Lan', false), 'Đã tách Khách của Chị Lan khỏi nhóm');
+  assert.equal(leaveToast('Khách của Chị Lan', true), 'Đã tách Khách của Chị Lan khỏi nhóm. Nhóm chỉ còn 1 khách nên thành lịch riêng');
+});

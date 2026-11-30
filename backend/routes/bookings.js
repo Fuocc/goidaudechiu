@@ -13,8 +13,8 @@ const {
   releaseActiveHoldsForIp, checkSlotBudget, computeSpamFlag
 } = require('../lib/antiSpam');
 const { checkInBooking } = require('../lib/checkIn');
-const { changeBooking, changeStatus, restoreBookings } = require('../lib/bookingChange');
-const { UNDO_MAX_AGE_MS, fingerprintRow, verifyUndoAction } = require('../lib/undoToken');
+const { changeBooking, changeStatus, restoreBookings, leaveGroup } = require('../lib/bookingChange');
+const { UNDO_MAX_AGE_MS, fingerprintRow, verifyUndoAction, signUndoAction } = require('../lib/undoToken');
 const { SERVICE_LIST_SELECT, withServiceList } = require('../lib/serviceList');
 
 // ---- Kiểm tra dữ liệu đầu vào (dùng cho request từ landing page / chưa đăng nhập) ----
@@ -1052,6 +1052,21 @@ router.put('/:id/status', async (req, res) => {
     const result = await respondStatusChange(req, res, { status, scope: scopeOf(req.body), allowConflict: req.body.allow_conflict });
     if (!result?.ok) return;
     res.json({ ...result.booking, oldBooking: result.before, updated_ids: result.updatedIds });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * POST /api/bookings/:id/leave-group — "Tách khỏi nhóm" (staff, owner 30/11): khách rời nhóm, giữ mọi thứ khác.
+ * Nhóm còn ≤ 1 khách chưa hủy → nhóm kết thúc. Trả kèm `undo` (action đã ký) để dashboard gửi POST /bookings/undo.
+ */
+router.post('/:id/leave-group', async (req, res) => {
+  try {
+    const result = await leaveGroup(supabase, { bookingId: req.params.id, broadcast: getBroadcast(req) });
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    const undo = await signUndoAction({ type: 'update', booking_ids: result.updatedIds, snapshot: result.snapshot }, req.auth?.id);
+    res.json({ ...result.booking, dissolved: result.dissolved, updated_ids: result.updatedIds, undo });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

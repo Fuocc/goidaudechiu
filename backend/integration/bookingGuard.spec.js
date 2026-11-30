@@ -1559,3 +1559,48 @@ describe('Nhân viên đổi danh sách dịch vụ (#38)', () => {
     assert.equal((await h.bookingRow(booking.id)).service_id, first.id);
   });
 });
+
+describe('Tách khỏi nhóm (owner 30/11)', () => {
+  async function groupOf(count) {
+    const groupId = crypto.randomUUID();
+    const rows = [];
+    for (let i = 0; i < count; i++) {
+      rows.push(await h.insertFixture({ employeeId: h.employee(i).id, bedId: h.ctx.beds[i].id, start: '14:00', end: '15:00', name: `Split ${i}`, groupId }));
+    }
+    return rows;
+  }
+  const leave = (id) => h.http('POST', `/${id}/leave-group`, { role: 'admin' });
+
+  test('nhóm 3 khách: khách rời nhóm thành lịch thường, giữ tên / giờ / NV / giường; 2 khách còn lại vẫn là nhóm', T, async () => {
+    const [a, b, c] = await groupOf(3);
+    const r = await leave(b.id);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.dissolved, false);
+    const rowB = await h.bookingRow(b.id);
+    assert.equal(rowB.group_booking_id, null);
+    assert.equal(rowB.num_guests, 1);
+    for (const key of ['temporary_name', 'start_time', 'end_time', 'employee_id', 'bed_id', 'status']) assert.equal(rowB[key], b[key], key);
+    assert.equal((await h.bookingRow(a.id)).group_booking_id, a.group_booking_id);
+    assert.equal((await h.bookingRow(c.id)).group_booking_id, a.group_booking_id);
+    assert.equal((await h.bookingRow(a.id)).num_guests, 2);
+  });
+
+  test('nhóm 2 khách: nhóm kết thúc, cả hai thành lịch thường; Hoàn tác đưa cả hai về nhóm', T, async () => {
+    const [a, b] = await groupOf(2);
+    const r = await leave(b.id);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.dissolved, true);
+    assert.equal((await h.bookingRow(a.id)).group_booking_id, null);
+    assert.equal((await h.bookingRow(b.id)).group_booking_id, null);
+
+    const u = await h.undo([r.data.undo]);
+    assert.equal(u.status, 200, JSON.stringify(u.data));
+    assert.equal((await h.bookingRow(a.id)).group_booking_id, a.group_booking_id);
+    assert.equal((await h.bookingRow(b.id)).group_booking_id, a.group_booking_id);
+  });
+
+  test('lịch không thuộc nhóm → 400, không đổi gì', T, async () => {
+    const solo = await h.insertFixture({ employeeId: h.employee(0).id, bedId: h.ctx.beds[0].id, start: '14:00', end: '15:00', name: 'Split solo' });
+    assert.equal((await leave(solo.id)).status, 400);
+  });
+});

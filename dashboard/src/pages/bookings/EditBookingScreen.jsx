@@ -43,7 +43,8 @@ export default function EditBookingScreen({
   isModified, busy, onEditChange, onDateTime, onServiceIds, onSave, onStatus, onClose, loadDay,
   group = false, onOpenGuest, onAddGuest, intent = null, onAutoSave = async () => true, onNewCustomer, searchCustomers,
   onGuestServices = async () => true,
-  onGuestStaff = async () => true
+  onGuestStaff = async () => true,
+  onLeaveGroup = async () => true
 }) {
   const [picker, setPicker] = useState({ open: false, focusId: null });
   const [guestPicker, setGuestPicker] = useState({ open: false, member: null, focusId: null }); // Lịch nhóm: dịch vụ của một khách
@@ -321,7 +322,8 @@ export default function EditBookingScreen({
             <GroupSections guests={guests} onOpenGuest={openGuest} onAddGuest={onAddGuest}
               onPickServices={(m, focusId = null) => { if (!busy) setGuestPicker({ open: true, member: m, focusId }); }}
               onPickStaff={m => { if (!busy) setGuestStaff({ open: true, member: m }); }}
-              onSaveServices={(m, next) => (busy ? undefined : onGuestServices(m, next, askers).then(afterPrompts))} />
+              onSaveServices={(m, next) => (busy ? undefined : onGuestServices(m, next, askers).then(afterPrompts))}
+              onLeaveGroup={(m, name) => { if (!busy) onLeaveGroup(m, name); }} />
           ) : (<>
           <div className="eb-sec">
             <ServiceListEditor

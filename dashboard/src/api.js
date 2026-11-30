@@ -96,6 +96,9 @@ export const createBooking = (data) => request('/bookings', { method: 'POST', bo
 export const updateBookingStatus = (id, status, { scope, allow_conflict } = {}) =>
   request(`/bookings/${id}/status`, { method: 'PUT', body: JSON.stringify({ status, scope, allow_conflict }) });
 export const updateBooking = (id, data) => request(`/bookings/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+// Tách khỏi nhóm (owner 30/11); trả kèm `undo` để hoàn tác qua undoBookingActions
+export const leaveGroup = (id) => request(`/bookings/${id}/leave-group`, { method: 'POST' });
+export const undoBookingActions = (actions) => request('/bookings/undo', { method: 'POST', body: JSON.stringify({ actions }) });
 // body.allow_conflict = true sau khi người dùng xác nhận "Vẫn lưu" (khách trễ chồng lên lịch kế tiếp)
 export const checkInBooking = (id, body) => request(`/bookings/${id}/check-in`, { method: 'POST', body: JSON.stringify(body || {}) });
 // Hủy lịch (status cancelled, không xóa). scope như updateBookingStatus
