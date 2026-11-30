@@ -3,6 +3,7 @@ import { DotsSixVertical } from '@phosphor-icons/react';
 import { ActionsChevron, AddPlus, OpenCaret } from './figmaIcons';
 import Roll from '../../components/motion/Roll';
 import { installTapRipple } from '../../components/motion/tapRipple';
+import { setCollapsed } from '../../components/motion/collapse';
 import { vnd } from './editBooking';
 import { isPlaceholder, reorder, rowTimes } from './serviceList';
 import '../../styles/service-editor.css';
@@ -32,16 +33,8 @@ export default function ServiceListEditor({ ids, byId, startTime, onChange, onOp
   const onlyPlaceholder = ids.length === 1 && isPlaceholder(byId(ids[0]));
 
   const toggle = () => {
-    const b = bodyRef.current;
-    if (!b) { setOpen(o => !o); return; }
-    const h = b.scrollHeight;
-    const closing = open;
-    setOpen(!closing);
-    b.style.overflow = 'hidden';
-    const kf = [{ height: `${h}px`, opacity: 1 }, { height: '0px', opacity: 0 }];
-    const a = b.animate(closing ? kf : kf.slice().reverse(), { duration: 340, easing: 'cubic-bezier(.3,.75,.1,1)' });
-    a.onfinish = () => { b.style.height = closing ? '0px' : ''; b.style.overflow = closing ? 'hidden' : ''; };
-    if (!closing) b.style.height = '';
+    setCollapsed(bodyRef.current, open);
+    setOpen(o => !o);
   };
 
   const cancelPend = () => {
@@ -95,17 +88,20 @@ export default function ServiceListEditor({ ids, byId, startTime, onChange, onOp
     cancelPend();
     if (!d) return;
     drag.current = null;
-    d.rows.forEach(r => { r.style.transition = 'none'; r.style.transform = ''; });
-    // FLIP: ghi vị trí trước khi đổi thứ tự để các dòng trượt về chỗ mới
+    // FLIP: ghi vị trí đang thấy (còn transform lúc kéo) TRƯỚC khi gỡ transform, để dòng thả ra
+    // trượt tiếp từ chỗ ngón tay buông chứ không giật về chỗ cũ rồi mới trượt xuống
     const before = new Map(d.rows.map(r => [r.dataset.id, r.getBoundingClientRect().top]));
-    const dropTop = d.el.getBoundingClientRect().top;
+    d.rows.forEach(r => { r.style.transition = 'none'; r.style.transform = ''; });
     onChange(reorder(ids, d.from, d.to));
     requestAnimationFrame(() => {
       [...rowsRef.current.children].forEach(r => {
-        const prev = r.dataset.id === d.id ? dropTop : before.get(r.dataset.id);
-        const dy = prev - r.getBoundingClientRect().top;
+        const dy = before.get(r.dataset.id) - r.getBoundingClientRect().top;
         r.style.transition = '';
-        if (dy) r.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.3,.75,.1,1)' });
+        const held = r.dataset.id === d.id;
+        if (dy || held) {
+          r.animate([{ transform: `translateY(${dy}px)${held ? ' scale(1.02)' : ''}` }, { transform: 'none' }],
+            { duration: 320, easing: 'cubic-bezier(.3,.75,.1,1)' });
+        }
       });
       setTimeout(() => setLiftId(null), 200);
     });

@@ -6,6 +6,7 @@ import {
 import { ActionsChevron, AddPlus, OpenCaret, StaffStar } from './figmaIcons';
 import { getInitial } from '../../utils/format';
 import { installTapRipple } from '../../components/motion/tapRipple';
+import { setCollapsed } from '../../components/motion/collapse';
 import Roll from '../../components/motion/Roll';
 import ServiceListEditor from './ServiceListEditor';
 import ServicePickerSheet from './ServicePickerSheet';
@@ -172,15 +173,8 @@ export default function EditBookingScreen({
   };
 
   const toggleStaff = () => {
-    const b = staffBodyRef.current;
-    const closing = staffOpen;
-    setStaffOpen(!closing);
-    if (!b || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const h = b.scrollHeight;
-    b.style.overflow = 'hidden';
-    const kf = [{ height: `${h}px`, opacity: 1 }, { height: '0px', opacity: 0 }];
-    const a = b.animate(closing ? kf : kf.slice().reverse(), { duration: 340, easing: 'cubic-bezier(.3,.75,.1,1)' });
-    a.onfinish = () => { b.style.overflow = ''; };
+    setCollapsed(staffBodyRef.current, staffOpen);
+    setStaffOpen(o => !o);
   };
 
   // Ghi chú: bấm dòng thì sửa ngay tại chỗ
@@ -268,7 +262,7 @@ export default function EditBookingScreen({
               </button>
               <span className={`se-chev ${staffOpen ? '' : 'shut'}`}><ActionsChevron /></span>
             </div>
-            <div className="eb-staff-body" ref={staffBodyRef} hidden={!staffOpen}>
+            <div className="eb-staff-body" ref={staffBodyRef}>
               <div className="eb-staff tap" role="button" tabIndex={0} onClick={openStaffSheet}
                 onKeyDown={e => { if (e.key === 'Enter') openStaffSheet(); }}>
                 {employee ? (

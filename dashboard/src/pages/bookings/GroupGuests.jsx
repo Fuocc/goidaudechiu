@@ -4,12 +4,12 @@ import {
 } from '@phosphor-icons/react';
 import { ActionsChevron, AddPlus, OpenCaret, StaffStar } from './figmaIcons';
 import EditSheet from './EditSheet';
+import { setCollapsed } from '../../components/motion/collapse';
 import { getInitial } from '../../utils/format';
 import { serviceColor } from '../../utils/serviceColor';
 import { primaryAction, screenStatus, staffTone, vnd } from './editBooking';
 import { groupTotal } from './groupView';
 
-const APP = 'cubic-bezier(.3,.75,.1,1)';
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // Một khối khách trong "Lịch nhóm" (Figma G1): tiêu đề kiểu E4 (tên ›, ⋮, thu gọn), dịch vụ, nhân viên.
@@ -18,15 +18,8 @@ function GuestBlock({ guest, onOpen, onMenu }) {
   const [open, setOpen] = useState(true);
   const bodyRef = useRef(null);
   const toggle = () => {
-    const b = bodyRef.current;
-    const closing = open;
-    setOpen(!closing);
-    if (!b || reduced()) return;
-    const h = b.scrollHeight;
-    b.style.overflow = 'hidden';
-    const kf = [{ height: `${h}px`, opacity: 1 }, { height: '0px', opacity: 0 }];
-    const a = b.animate(closing ? kf : kf.slice().reverse(), { duration: 340, easing: APP });
-    a.onfinish = () => { b.style.overflow = ''; };
+    setCollapsed(bodyRef.current, open);
+    setOpen(o => !o);
   };
   const { staff } = guest;
   return (
@@ -44,7 +37,7 @@ function GuestBlock({ guest, onOpen, onMenu }) {
           <span className={`se-chev ${open ? '' : 'shut'}`}><ActionsChevron /></span>
         </span>
       </div>
-      <div className="eb-guest-body" ref={bodyRef} hidden={!open}>
+      <div className="eb-guest-body" ref={bodyRef}>
         {guest.rows.map(r => (
           <div key={r.id} className="se-row tap" role="button" tabIndex={0} onClick={() => onOpen('service')}
             onKeyDown={e => { if (e.key === 'Enter') onOpen('service'); }}>
