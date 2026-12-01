@@ -1604,3 +1604,81 @@ describe('Tách khỏi nhóm (owner 30/11)', () => {
     assert.equal((await leave(solo.id)).status, 400);
   });
 });
+
+// #40 — nhân viên tạo lịch với nhiều dịch vụ (service_ids, có thứ tự)
+describe('Nhân viên tạo lịch nhiều dịch vụ (#40)', () => {
+  const hhmm = (t) => String(t).slice(0, 5);
+  async function listOf(id) {
+    const { data, error } = await h.supabase.from('booking_services')
+      .select('service_id, price, duration_minutes').eq('booking_id', id).order('position');
+    if (error) throw error;
+    return data;
+  }
+  function twoServices() {
+    const first = h.service('Ý dễ chịu');
+    const second = h.ctx.services.find(s => s.id !== first.id && s.duration_minutes > 0 && Number(s.price) > 0);
+    assert.ok(second, 'cần 1 dịch vụ khác có thời lượng và giá');
+    return [first, second];
+  }
+
+  test('2 dịch vụ → giờ kết thúc và giá là tổng, lưu đúng thứ tự, service_id = dịch vụ đầu', T, async () => {
+    const [a, b] = twoServices();
+    const r = await h.http('POST', '', {
+      role: 'admin',
+      body: {
+        branch_id: h.ctx.branch.id, service_ids: [b.id, a.id], num_guests: 1,
+        temporary_name: h.TEST_PREFIX + 'Create multi', booking_date: h.TEST_DATE, start_time: '10:00',
+        employee_id: h.employee(0).id
+      }
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    const row = await h.bookingRow(r.data.id);
+    assert.equal(hhmm(row.end_time), h.toHHMM(10 * 60 + a.duration_minutes + b.duration_minutes));
+    assert.equal(Number(row.total_price), Number(a.price) + Number(b.price));
+    assert.equal(row.service_id, b.id);
+    assert.deepEqual((await listOf(row.id)).map(s => s.service_id), [b.id, a.id]);
+    assert.deepEqual(r.data.service_list.map(s => s.service_id), [b.id, a.id]);
+  });
+
+  test('nhóm 2 khách, 2 dịch vụ → mỗi khách có cùng danh sách và tổng thời lượng', T, async () => {
+    const [a, b] = twoServices();
+    const r = await h.http('POST', '', {
+      role: 'admin',
+      body: {
+        branch_id: h.ctx.branch.id, service_ids: [a.id, b.id], num_guests: 2,
+        temporary_name: h.TEST_PREFIX + 'Create multi group', booking_date: h.TEST_DATE, start_time: '11:00',
+        allow_conflict: true
+      }
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal(r.data.length, 2);
+    for (const b0 of r.data) {
+      const row = await h.bookingRow(b0.id);
+      assert.equal(hhmm(row.end_time), h.toHHMM(11 * 60 + a.duration_minutes + b.duration_minutes));
+      assert.deepEqual((await listOf(row.id)).map(s => s.service_id), [a.id, b.id]);
+    }
+  });
+
+  test('danh sách rỗng → 400, không tạo lịch', T, async () => {
+    const before = (await h.activeBookings()).length;
+    const r = await h.http('POST', '', {
+      role: 'admin',
+      body: { branch_id: h.ctx.branch.id, service_ids: [], num_guests: 1, temporary_name: h.TEST_PREFIX + 'Create empty', booking_date: h.TEST_DATE, start_time: '10:00' }
+    });
+    assert.equal(r.status, 400, JSON.stringify(r.data));
+    assert.equal((await h.activeBookings()).length, before);
+  });
+
+  test('khách online gửi service_ids → bỏ qua, chỉ dùng service_id', T, async () => {
+    const [a, b] = twoServices();
+    const r = await h.http('POST', '', {
+      body: {
+        branch_id: h.ctx.branch.id, service_id: a.id, service_ids: [a.id, b.id], num_guests: 1,
+        customer_name: h.TEST_PREFIX + 'Online multi', customer_phone: '0999' + String(Date.now()).slice(-6),
+        booking_date: h.TEST_DATE, start_time: '13:00'
+      }
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.deepEqual((await listOf(r.data.id)).map(s => s.service_id), [a.id]);
+  });
+});

@@ -697,3 +697,28 @@ test('Tách khỏi nhóm: chỉ ghi liên kết nhóm + số khách (tên, khác
 test('Tách khỏi nhóm: lịch không thuộc nhóm → từ chối', () => {
   assert.ok(planLeaveGroup({ booking: booking({ group_booking_id: null }), group: [] }).refused);
 });
+
+// #40 — nhân viên tạo lịch với nhiều dịch vụ: thời lượng + giá = tổng, giữ thứ tự, bỏ "Giữ chỗ"
+const { planNewServices } = require('./bookingChange');
+const createMenu = [
+  { id: 'gc', name: 'Giữ chỗ', duration_minutes: 30, price: 0 },
+  { id: 'a', name: 'Ý dễ chịu', duration_minutes: 60, price: 199000 },
+  { id: 'b', name: 'Massage cổ vai gáy', duration_minutes: 45, price: 150000 }
+];
+
+test('tạo lịch 2 dịch vụ → dòng theo thứ tự, thời lượng và giá là tổng', () => {
+  const p = planNewServices(['b', 'a'], createMenu);
+  assert.deepEqual(p.rows.map(r => r.service_id), ['b', 'a']);
+  assert.equal(p.duration, 105);
+  assert.equal(p.price, 349000);
+});
+
+test('tạo lịch có "Giữ chỗ" kèm dịch vụ thật → bỏ "Giữ chỗ"; chỉ "Giữ chỗ" → giữ lại', () => {
+  assert.deepEqual(planNewServices(['gc', 'a'], createMenu).rows.map(r => r.service_id), ['a']);
+  assert.deepEqual(planNewServices(['gc'], createMenu).rows.map(r => r.service_id), ['gc']);
+});
+
+test('tạo lịch danh sách rỗng hoặc dịch vụ không có → từ chối', () => {
+  assert.ok(planNewServices([], createMenu).refused);
+  assert.ok(planNewServices(['zzz'], createMenu).refused);
+});

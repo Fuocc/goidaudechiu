@@ -784,4 +784,18 @@ async function leaveGroup(supabase, { bookingId, broadcast = () => { } }) {
   };
 }
 
-module.exports = { planLeaveGroup, leaveGroup, guardUpdate, planChange, planCheckIn, planStatusChange, planRestore, planReassign, changeBooking, changeStatus, restoreBookings, reassignEmployee, writeSet, RESTORE_FIELDS };
+/**
+ * Danh sách dịch vụ cho lịch MỚI (#40, nhân viên tạo / AI tạo): theo thứ tự đã chọn, bỏ "Giữ chỗ" khi có dịch vụ thật.
+ * @returns {{ rows, duration, price } | { refused }} duration + price = tổng các dòng
+ */
+function planNewServices(serviceIds, catalog = []) {
+  const plan = planServiceList({}, serviceIds, catalog);
+  if (plan.refused) return plan;
+  return {
+    rows: plan.rows,
+    duration: plan.rows.reduce((sum, r) => sum + r.duration_minutes, 0),
+    price: totalPrice(plan.rows)
+  };
+}
+
+module.exports = { planNewServices, planLeaveGroup, leaveGroup, guardUpdate, planChange, planCheckIn, planStatusChange, planRestore, planReassign, changeBooking, changeStatus, restoreBookings, reassignEmployee, writeSet, RESTORE_FIELDS };

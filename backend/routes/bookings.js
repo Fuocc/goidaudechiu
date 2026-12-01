@@ -13,7 +13,7 @@ const {
   releaseActiveHoldsForIp, checkSlotBudget, computeSpamFlag
 } = require('../lib/antiSpam');
 const { checkInBooking } = require('../lib/checkIn');
-const { changeBooking, changeStatus, restoreBookings, leaveGroup } = require('../lib/bookingChange');
+const { changeBooking, changeStatus, restoreBookings, leaveGroup, planNewServices } = require('../lib/bookingChange');
 const { UNDO_MAX_AGE_MS, fingerprintRow, verifyUndoAction, signUndoAction } = require('../lib/undoToken');
 const { SERVICE_LIST_SELECT, withServiceList } = require('../lib/serviceList');
 
@@ -774,8 +774,24 @@ router.post('/', bookingRateLimiter, async (req, res) => {
     // 1) Resolve service-like data (duration + price)
     let duration = null;
     let price = 0;
+    // Nhân viên chọn nhiều dịch vụ (#40): service_ids có thứ tự → thời lượng + giá là tổng, lưu cả danh sách.
+    // Khách online luôn chỉ 1 service_id (req.body đã dựng lại ở trên, không có service_ids).
+    let serviceRows = null;
+    let firstServiceId = service_id || null;
 
-    if (service_id) {
+    if (!isPublic && req.body.service_ids !== undefined) {
+      const ids = Array.isArray(req.body.service_ids) ? req.body.service_ids.filter(id => typeof id === 'string' && id) : [];
+      const { data: catalog, error: catalogErr } = ids.length
+        ? await supabase.from('services').select('id, name, price, duration_minutes').in('id', [...new Set(ids)])
+        : { data: [], error: null };
+      if (catalogErr) throw catalogErr;
+      const plan = planNewServices(ids, catalog || []);
+      if (plan.refused) return res.status(400).json({ error: plan.refused });
+      serviceRows = plan.rows;
+      firstServiceId = plan.rows[0].service_id;
+      duration = plan.duration;
+      price = plan.price;
+    } else if (service_id) {
       const { data: service, error: serviceErr } = await supabase
         .from('services')
         .select('*')
@@ -991,7 +1007,7 @@ router.post('/', bookingRateLimiter, async (req, res) => {
         inserts: assignments.map(({ employee_id, bed_id }) => ({
           customer_id: isTemporary ? null : customer.id,
           temporary_name: isTemporary ? finalTemporaryName : null,
-          service_id: service_id || null,
+          service_id: firstServiceId,
           employee_id,
           bed_id,
           branch_id,
@@ -1004,7 +1020,8 @@ router.post('/', bookingRateLimiter, async (req, res) => {
           notes: notes || null,
           internal_note: spamFlag.internalNote,
           group_booking_id: groupBookingId,
-          ...clientIpField
+          ...clientIpField,
+          ...(serviceRows ? { _services: serviceRows } : {})
         }))
       })
     });
