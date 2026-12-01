@@ -5,7 +5,8 @@ import { Check, Plus, CaretUpDown } from '@phosphor-icons/react';
 import { clickableProps } from '../utils/a11y';
 import '../styles/BranchDropdown.css';
 
-export default function BranchDropdown({ branches, value, onChange }) {
+// caret: mũi tên riêng (Home điện thoại dùng CaretDown của Figma); mặc định ⇅ như cũ
+export default function BranchDropdown({ branches, value, onChange, caret }) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
   const navigate = useNavigate();
@@ -58,7 +59,7 @@ export default function BranchDropdown({ branches, value, onChange }) {
           />
         )}
         <span>{selectedBranch ? selectedBranch.name : 'Chọn chi nhánh'}</span>
-        <CaretUpDown size={16} color="#6B7280" className="dropdown-icon" />
+        {caret ?? <CaretUpDown size={16} color="#6B7280" className="dropdown-icon" />}
       </button>
 
       {isOpen && (

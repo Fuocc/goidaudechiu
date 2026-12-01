@@ -579,6 +579,11 @@
     z-index: 9999;
   }
 
+  /* Mở từ Home: thanh nổi H5 (lịch / chat) nằm dưới cùng → chừa chỗ để không che ô nhập */
+  .ai-chat-panel-floating.with-phone-bar {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+
   /* Prevent zoom on text focus for mobile chat textarea */
   .ai-chat-textarea {
     font-size: 16px !important;

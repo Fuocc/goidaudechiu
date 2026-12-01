@@ -7,15 +7,16 @@ const fmt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())
 const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return fmt(d); };
 const monthIndex = s => { const [y, m] = s.split('-').map(Number); return y * 12 + (m - 1); };
 
-// Hôm nay, Ngày mai, Thứ 7 này, Chủ nhật này. Thứ 7: "Thứ 7 này" là hôm nay; Chủ nhật: ẩn "Thứ 7 này".
+// Hôm nay, Ngày mai, Thứ 7 này, Chủ nhật này. Hôm nay là Thứ 7 / Chủ nhật → ẩn cả hai lối tắt cuối tuần (chủ chốt 1/12).
 export function quickPicks(today) {
   const dow = parse(today).getDay(); // 0 = Chủ nhật
   const out = [
     { key: 'today', label: 'Hôm nay', date: today },
     { key: 'tomorrow', label: 'Ngày mai', date: addDays(today, 1) }
   ];
-  if (dow !== 0) out.push({ key: 'sat', label: 'Thứ 7 này', date: addDays(today, 6 - dow) });
-  out.push({ key: 'sun', label: 'Chủ nhật này', date: dow === 0 ? today : addDays(today, 7 - dow) });
+  if (dow === 0 || dow === 6) return out;
+  out.push({ key: 'sat', label: 'Thứ 7 này', date: addDays(today, 6 - dow) });
+  out.push({ key: 'sun', label: 'Chủ nhật này', date: addDays(today, 7 - dow) });
   return out;
 }
 

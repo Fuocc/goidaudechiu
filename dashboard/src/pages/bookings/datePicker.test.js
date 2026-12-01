@@ -9,12 +9,13 @@ test('lối tắt ngày thường: Hôm nay, Ngày mai, Thứ 7 này, Chủ nh�
   assert.deepEqual(picks('2026-11-30'), ['Hôm nay=2026-11-30', 'Ngày mai=2026-12-01', 'Thứ 7 này=2026-12-05', 'Chủ nhật này=2026-12-06']);
 });
 
-test('thứ Bảy: "Thứ 7 này" là hôm nay', () => {
-  assert.deepEqual(picks('2026-12-05'), ['Hôm nay=2026-12-05', 'Ngày mai=2026-12-06', 'Thứ 7 này=2026-12-05', 'Chủ nhật này=2026-12-06']);
+// Chủ chốt 1/12 (thay quy tắc 30/11): cuối tuần ẩn cả "Thứ 7 này" và "Chủ nhật này"
+test('thứ Bảy: ẩn "Thứ 7 này" và "Chủ nhật này"', () => {
+  assert.deepEqual(picks('2026-12-05'), ['Hôm nay=2026-12-05', 'Ngày mai=2026-12-06']);
 });
 
-test('Chủ nhật: ẩn "Thứ 7 này", "Chủ nhật này" là hôm nay', () => {
-  assert.deepEqual(picks('2026-12-06'), ['Hôm nay=2026-12-06', 'Ngày mai=2026-12-07', 'Chủ nhật này=2026-12-06']);
+test('Chủ nhật: ẩn "Thứ 7 này" và "Chủ nhật này"', () => {
+  assert.deepEqual(picks('2026-12-06'), ['Hôm nay=2026-12-06', 'Ngày mai=2026-12-07']);
 });
 
 test('lối tắt qua cuối năm', () => {

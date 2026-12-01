@@ -17,7 +17,6 @@ import { useAppUI } from '../context/AppUIContext';
 import { useBusy } from '../hooks/useBusy';
 import BusyLabel from './BusyLabel';
 import { CalendarIcon, BellIcon, SmileIcon, TagIcon, StoreIcon, UsersIcon, UserIcon, ClockIcon, ExternalLinkIcon, SettingsIcon, LogOutIcon } from './sidebar/SidebarIcons';
-import MobileBottomNav from './sidebar/MobileBottomNav';
 import NotificationPanel from './sidebar/NotificationPanel';
 import { serviceNames } from '../pages/bookings/serviceList';
 
@@ -27,9 +26,10 @@ function Sidebar({ user, onLogout }) {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [aiChatOpen, setAiChatOpen] = useState(false);
+  const { gotoBooking, aiReplyTarget, chatOpen: aiChatOpen, setChatOpen: setAiChatOpen, registerPhoneActions, setPhoneOverlay } = useAppUI();
   const toggleAiChat = () => setAiChatOpen(prev => !prev);
-  const { gotoBooking, aiReplyTarget } = useAppUI();
+  // Home trên điện thoại (H1) có thanh nổi + / chat riêng → ẩn nút Gemini nổi, chừa chỗ cho thanh nổi dưới chat
+  const onPhoneHome = location.pathname === '/';
   // "Chat AI" từ thẻ lịch → mở chat panel (AIChatPanel tự gắn ngữ cảnh)
   useEffect(() => { if (aiReplyTarget) setAiChatOpen(true); }, [aiReplyTarget]);
 
@@ -474,6 +474,12 @@ function Sidebar({ user, onLogout }) {
     setMobileOpen(false);
   }, []);
 
+  // Home trên điện thoại: chuông mở bảng thông báo (tới #57), ảnh tài khoản mở menu (tới #58)
+  useEffect(() => {
+    registerPhoneActions({ notifications: () => togglePanel(), menu: toggleMobile });
+  }, [registerPhoneActions, togglePanel, toggleMobile]);
+  useEffect(() => { setPhoneOverlay(panelOpen || mobileOpen); }, [setPhoneOverlay, panelOpen, mobileOpen]);
+
   const userDisplayName = user?.fullName || user?.primaryEmailAddress?.emailAddress?.split('@')[0] || 'Admin';
   const firstLetter = userDisplayName[0].toUpperCase();
 
@@ -645,15 +651,6 @@ function Sidebar({ user, onLogout }) {
         </div>
       </aside>
 
-      {/* Mobile Bottom Navigation */}
-      <MobileBottomNav
-        isAdmin={isAdmin}
-        mobileOpen={mobileOpen}
-        panelOpen={panelOpen}
-        toggleMobile={toggleMobile}
-        togglePanel={togglePanel}
-        unreadCount={unreadCount}
-      />
 
       {/* Notifications Slide-over Sheet */}
       <NotificationPanel
@@ -677,7 +674,7 @@ function Sidebar({ user, onLogout }) {
 
       {/* AI Chat Slide-over Sheet (Floating like Notifications) */}
       <div
-        className={`ai-chat-panel-floating${aiChatOpen ? ' visible' : ''}`}
+        className={`ai-chat-panel-floating${aiChatOpen ? ' visible' : ''}${onPhoneHome ? ' with-phone-bar' : ''}`}
         onClick={e => e.stopPropagation()}
       >
         <AIChatPanel
@@ -687,7 +684,7 @@ function Sidebar({ user, onLogout }) {
       </div>
       {/* Floating AI Chat Button (Mobile/Tablet only) */}
       <button
-        className="float-gemini-btn"
+        className={`float-gemini-btn${onPhoneHome ? ' hide-on-phone' : ''}`}
         onClick={(e) => {
           e.preventDefault();
           closePanel();

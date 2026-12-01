@@ -1,0 +1,107 @@
+// Các mục của Home trên điện thoại (H1, #51): Chưa tới, Lịch chưa sắp xếp, Nhân viên (đang làm / rảnh), Đã hoàn thành.
+// Logic thuần, không React. `now` = 'HH:MM' của hôm nay; ngày khác thì null (không có trạng thái "lúc này").
+import { isHoldBooking } from '../../utils/booking.js';
+import { hm12 } from '../bookings/editBooking.js';
+import { isPlaceholder } from '../bookings/serviceList.js';
+import { groupGuests } from '../bookings/groupView.js';
+
+const hm = (t) => String(t || '').slice(0, 5);
+const byStart = (a, b) => hm(a.start_time).localeCompare(hm(b.start_time));
+const customerName = (b) => b.customers?.name || b.temporary_name || 'Khách';
+const keyOf = (b) => b.group_booking_id || b.id;
+const onlyHold = (b) => {
+  const list = b.service_list?.length ? b.service_list : (b.services ? [b.services] : []);
+  return list.length > 0 && list.every(isPlaceholder);
+};
+const codes = (b) => (b.service_list || []).map(s => s.shortcodes?.[0]).filter(Boolean).join(', ');
+
+const mins = (t) => { const [h, m] = hm(t).split(':').map(Number); return h * 60 + m; };
+const ACTIVE = ['pending', 'confirmed', 'arrived'];
+
+// Vòng tiến độ của lịch đang làm: phần thời gian đã qua, 0 → 1 (quá giờ xong thì đầy)
+function progressOf(b, now) {
+  const start = mins(b.start_time), len = mins(b.end_time) - start;
+  if (len <= 0) return 1;
+  return Math.min(1, Math.max(0, (mins(now) - start) / len));
+}
+
+// Vòng đỏ: nhân viên còn lịch khác (chưa xong) chen vào khoảng đang làm
+function clashes(b, live) {
+  const start = mins(b.start_time), end = mins(b.end_time);
+  return live.some(o => o.id !== b.id && o.employee_id === b.employee_id && ACTIVE.includes(o.status)
+    && mins(o.start_time) < end && mins(o.end_time) > start);
+}
+
+// Gom các lịch theo khách (nhóm = group_booking_id), giữ thứ tự giờ của lịch đầu mỗi nhóm
+function byCustomer(list) {
+  const groups = new Map();
+  for (const b of [...list].sort(byStart)) {
+    if (!groups.has(keyOf(b))) groups.set(keyOf(b), []);
+    groups.get(keyOf(b)).push(b);
+  }
+  return [...groups.values()];
+}
+
+// Một dòng cho mỗi lịch / mỗi nhóm (đếm số khách trong danh sách đã lọc)
+const bookingRows = (list) => byCustomer(list).map(members => ({
+  key: keyOf(members[0]), booking: members[0], members,
+  name: customerName(members[0]), guests: members.length,
+  note: members[0].notes || '', time: hm12(hm(members[0].start_time))
+}));
+
+export function homeSections({ bookings = [], employees = [], schedules = [], now = null }) {
+  const live = bookings.filter(b => b.status !== 'cancelled' && !isHoldBooking(b));
+  const arrived = live.filter(b => b.status === 'arrived');
+  const needsWork = (b) => onlyHold(b) || !b.employee_id;
+
+  // Tên khách trong nhóm ("Khách của …") tính trên cả nhóm trong ngày
+  const guestName = new Map();
+  for (const members of byCustomer(live)) {
+    groupGuests(members).forEach(g => guestName.set(g.id, g.name));
+  }
+
+  const unassigned = byCustomer(arrived.filter(needsWork)).map(members => ({
+    customer: customerName(members[0]),
+    rows: members.map(b => ({ booking: b, label: onlyHold(b) ? 'Chọn dịch vụ' : 'Chọn nhân viên', guest: guestName.get(b.id) }))
+  }));
+
+  // Đang làm = đã tới, có dịch vụ thật và nhân viên, tới giờ xong. Hết giờ (hoặc ngày khác) → Đã hoàn thành,
+  // ghi chưa thanh toán; trạng thái trong dữ liệu không đổi (chủ chốt 1/12)
+  const assigned = arrived.filter(b => !needsWork(b));
+  const servingList = now ? assigned.filter(b => now < hm(b.end_time)) : [];
+  const overdue = assigned.filter(b => !servingList.includes(b));
+  const busy = new Set(servingList.map(b => b.employee_id));
+  const empById = new Map(employees.map(e => [e.id, e]));
+  const serving = byCustomer(servingList).map(members => ({
+    customer: customerName(members[0]),
+    rows: members.map(b => ({
+      booking: b, employee: empById.get(b.employee_id) || { id: b.employee_id, name: b.employees?.name || '' },
+      codes: codes(b), until: hm12(hm(b.end_time)),
+      progress: progressOf(b, now), conflict: clashes(b, live)
+    }))
+  }));
+
+  // Rảnh: có ca (không nghỉ); hôm nay thì phải đang trong ca và không đang làm
+  const shiftOf = new Map(schedules.map(s => [s.employee_id, s]));
+  const free = employees.filter(e => {
+    const s = shiftOf.get(e.id);
+    if (!s || s.is_day_off || !s.start_time || !s.end_time) return false;
+    if (!now) return true;
+    return hm(s.start_time) <= now && now < hm(s.end_time) && !busy.has(e.id);
+  }).map(e => {
+    if (!now) return { employee: e, until: null };
+    const next = live
+      .filter(b => b.employee_id === e.id && ['pending', 'confirmed'].includes(b.status) && hm(b.start_time) >= now)
+      .sort(byStart)[0];
+    return { employee: e, until: next ? hm12(hm(next.start_time)) : null };
+  });
+
+  return {
+    upcoming: bookingRows(live.filter(b => ['pending', 'confirmed'].includes(b.status))),
+    unassigned,
+    serving,
+    free,
+    finished: bookingRows([...live.filter(b => b.status === 'completed'), ...overdue])
+      .map(r => ({ ...r, unpaid: r.members.some(m => m.status === 'arrived') }))
+  };
+}

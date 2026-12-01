@@ -1,0 +1,170 @@
+/* Home trên điện thoại (Figma H1 58703:642, #51). Màu theo biến Figma (stone, Illustration, Teal BG). */
+.ph-home {
+  --ph-s100: #f5f5f4; --ph-s200: #e7e5e4; --ph-s300: #d6d3d1; --ph-s400: #a8a29e; --ph-s500: #78716c;
+  --ph-s600: #57534e; --ph-s800: #292524; --ph-s900: #1c1a17;
+  --ph-teal: #25836b; --ph-yellow: #e8a531; --ph-cream: #f7f2ea;
+  --ph-ease: cubic-bezier(.3, .75, .1, 1);
+  display: flex; flex-direction: column; min-height: 100%;
+  margin: calc(-1 * var(--safe-area-top)) 0 0; padding-top: var(--safe-area-top);
+  background: var(--ph-s100); color: var(--ph-s900); font-family: var(--font-heading);
+  touch-action: pan-y;
+}
+
+/* Đầu trang (Header 58703:787): đệm 12; ảnh chi nhánh 35 bo 8.75; nút chi nhánh cao 48, chữ 20/500 stone-800, CaretDown 16 trong ô 24 */
+.ph-top { display: flex; align-items: center; justify-content: space-between; padding: 12px; }
+.ph-branch .branch-dropdown-trigger { height: 48px; border: 0; background: transparent; padding: 0 12px 0 0; gap: 16px; border-radius: 10px;
+  font: 500 20px var(--font-heading); color: var(--ph-s800); }
+.ph-branch .branch-dropdown-trigger img { width: 35px; height: 35px; border-radius: 8.75px; object-fit: cover; }
+.ph-caret-slot { width: 24px; height: 24px; display: grid; place-items: center; margin-left: -14px; }
+.ph-icons { display: flex; align-items: center; gap: 8px; }
+.ph-icon { width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--ph-s800); }
+/* Tài khoản: bo 8px (chủ chốt 1/12), cả ảnh bên trong */
+.ph-acct { width: 35px; height: 35px; border-radius: 8px; background: #fde7dc; font: 700 20px Georgia, 'Times New Roman', serif; overflow: hidden; }
+.ph-acct img { width: 100%; height: 100%; border-radius: 8px; object-fit: cover; }
+
+/* Thân (Body 58703:790): nền trắng, viền 1px stone-200, bo trên 20 */
+.ph-sheet { flex: 1; background: #fff; border: 1px solid var(--ph-s200); border-bottom: 0; border-radius: 20px 20px 0 0;
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); overflow-x: hidden; }
+
+/* Ngày (Date header 58703:791): đệm 24/12/8; khối ngày và khối thứ/ngày cao 68, đệm ngang 12, bo 15, cùng mở Chọn ngày */
+.ph-day { display: flex; justify-content: space-between; align-items: center; padding: 24px 12px 8px; }
+.ph-big, .ph-wd { display: flex; align-items: center; height: 68px; padding: 0 12px; border: 0; border-radius: 15px;
+  background: transparent; color: inherit; font-family: inherit; cursor: pointer; }
+.ph-big { gap: 8px; font-size: 56px; font-weight: 500; line-height: normal; color: var(--ph-s900); }
+.ph-dot { width: 18px; height: 18px; border-radius: 5px; background: var(--ph-teal); transition: background-color .3s var(--ph-ease); }
+.ph-dot.other { background: var(--ph-yellow); }
+.ph-wd { flex-direction: column; align-items: flex-end; justify-content: center; gap: 3px; text-align: right; font-weight: 500; line-height: normal; }
+.ph-wd b { font-size: 20px; font-weight: 500; color: var(--ph-s800); }
+.ph-wd span { font-size: 16px; color: var(--ph-s400); }
+
+/* Dải tuần (Week strip 58703:675): đệm ngang 12, các ngày dàn đều; mỗi ngày đệm 14/12, bo 12; số 22, thứ 10 */
+.ph-week { padding: 0 12px; overflow: hidden; touch-action: pan-y; }
+.ph-weekrow { display: flex; justify-content: space-between; animation: ph-week-in .45s var(--ph-ease); }
+@keyframes ph-week-in { from { opacity: 0; transform: translateX(12%); } }
+.ph-wday { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 14px 12px; border: 0; border-radius: 12px;
+  background: transparent; font-family: inherit; font-weight: 500; line-height: normal; transition: background-color .15s, color .15s; }
+.ph-wday b { font-size: 22px; font-weight: 500; color: var(--ph-s400); }
+.ph-wday small { font-size: 10px; color: var(--ph-s500); }
+.ph-wday.sel { background: var(--ph-s100); }
+.ph-wday.sel b { color: var(--ph-s900); }
+.ph-wday.sel small { color: var(--ph-teal); }
+
+/* Danh sách lịch (Bookings 58703:794): đệm 16/8/32, cách nhau 8 */
+.ph-upcoming { padding: 16px 8px 32px; }
+.ph-blist, .ph-bitem { display: flex; flex-direction: column; gap: 8px; }
+.ph-divider { height: 2px; margin: 0 16px;
+  background: linear-gradient(90deg, var(--ph-s200) 2px, transparent 2px) 0 0 / 9.91px 2px repeat-x; }
+/* Hàng lịch (Booking row): đệm 16, cách 12, bo 12; ô 24 viền 1px nét đứt stone-300 bo 8 */
+.ph-brow { display: flex; gap: 12px; align-items: center; padding: 16px; border-radius: 12px; background: #fff; cursor: pointer; }
+.ph-brow.two { align-items: flex-start; }
+.ph-check { flex: none; width: 24px; height: 24px; border: 1px dashed var(--ph-s300); border-radius: 8px; }
+/* Đã xong (Completed booking 58905:1492): ô xanh Illustration bo 8, dấu ✓ trắng 16 ở giữa */
+.ph-check.done { display: grid; place-items: center; border: 0; background: var(--ph-teal); }
+.ph-bmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.ph-brow.two .ph-bmain { padding-top: 2px; }
+.ph-btitle { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ph-bname { font-size: 16px; font-weight: 500; line-height: normal; color: var(--ph-s900); overflow-wrap: anywhere; }
+.ph-bname small { margin-left: 8px; font-size: 14px; font-weight: 400; line-height: 1.35; color: var(--ph-s600); }
+.ph-btime { flex: none; font-size: 16px; font-weight: 500; line-height: normal; color: var(--ph-s900); font-variant-numeric: tabular-nums; }
+.ph-bnote { font-size: 14px; line-height: 1.35; color: var(--ph-s600); overflow-wrap: anywhere; }
+
+/* Mục (Unscheduled / Staff 58703:808): viền trên 1px stone-100, đệm 16/8/32, cách nhau 8; tiêu đề cao 48 */
+.ph-sec { display: flex; flex-direction: column; gap: 8px; padding: 16px 8px 32px; border-top: 1px solid var(--ph-s100); }
+.ph-sec.closed { padding-bottom: 16px; }
+.ph-sechead { display: flex; justify-content: space-between; align-items: center; height: 48px; padding: 0 16px; border-radius: 12px;
+  font-size: 16px; font-weight: 500; line-height: normal; color: var(--ph-s900); cursor: pointer; }
+.ph-count { margin-left: 8px; font-size: 14px; font-weight: 400; color: var(--ph-s600); }
+.ph-caret { transition: transform .4s var(--ph-ease); }
+.ph-sec.closed .ph-caret { transform: rotate(180deg); }
+.ph-secbody { display: flex; flex-direction: column; gap: 4px; }
+.ph-secbody[hidden] { display: none; }
+/* Nhóm khách (Customer group): nhãn đệm 4/16, các hàng cách nhau 4 */
+.ph-group { display: flex; flex-direction: column; gap: 4px; }
+.ph-cust { padding: 4px 16px; font-size: 14px; line-height: 1.35; color: var(--ph-s600); }
+/* Hàng người / dịch vụ (Person row 58712:814, Service row 58703:812): đệm 12/16, cách 10 */
+.ph-prow { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 12px; cursor: pointer; }
+.ph-pname { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; line-height: normal; color: var(--ph-s900); }
+.ph-pname small { margin-left: 8px; font-size: 14px; font-weight: 400; line-height: 1.35; color: var(--ph-s600); }
+.ph-pright { flex: none; font-size: 14px; line-height: 1.35; color: var(--ph-s600); font-variant-numeric: tabular-nums; text-align: right; }
+.ph-pright.strong { font-size: 16px; font-weight: 500; line-height: normal; color: var(--ph-s900); }
+/* Ô sao "Chọn dịch vụ" (Service icon 58703:813): 24×24, bo 8, nền stone-300, sao đặc 16 trắng ở giữa */
+.ph-star { flex: none; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--ph-s300); }
+/* Vạch chấm giữa "đang làm" và "Đang rảnh" (Divider 58885:1525): cao 34, đệm 16 */
+.ph-sep { display: flex; align-items: center; height: 34px; padding: 0 16px; }
+.ph-sep i { flex: 1; height: 2px; background: linear-gradient(90deg, var(--ph-s200) 2px, transparent 2px) 0 0 / 9.91px 2px repeat-x; }
+
+/* Ảnh nhân viên 24, bo 8, viền 2px Teal BG; vòng tiến độ vẽ đè lên đúng dải viền đó */
+.ph-av { position: relative; flex: none; width: 24px; height: 24px; }
+.ph-av-face { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 8px; font-size: 11px; font-weight: 600; }
+.ph-av::after { content: ""; position: absolute; inset: 0; border: 2px solid #e7efe6; border-radius: 8px; pointer-events: none; }
+.ph-av.conflict::after { border-color: var(--error-bg, #fde8e8); }
+.ph-ring { position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  --ring: linear-gradient(#25836b, #00c492); }
+/* Lịch đang làm: vòng xanh nhấp nháy nhẹ mỗi 5 giây để báo đang tiến triển (chủ chốt 1/12) */
+.ph-av:not(.conflict) .ph-ring { animation: ph-ring-flash 5s ease-in-out infinite; }
+@keyframes ph-ring-flash {
+  0%, 78% { opacity: 1; filter: none; }
+  86% { opacity: .35; filter: none; }
+  94% { opacity: 1; filter: drop-shadow(0 0 3px rgba(0, 196, 146, .75)); }
+  100% { opacity: 1; filter: none; }
+}
+.ph-av.conflict .ph-ring { --ring: linear-gradient(var(--error, #ef4444), var(--error, #ef4444)); }
+/* Phần đã chạy: mặt nạ conic từ đỉnh tới góc --deg; bên trong là viền 2px bo 8 */
+.ph-ring-arc { position: absolute; inset: 0;
+  -webkit-mask: conic-gradient(#000 var(--deg), #0000 0); mask: conic-gradient(#000 var(--deg), #0000 0); }
+.ph-ring-arc::before { content: ""; position: absolute; inset: 0; padding: 2px; border-radius: 8px; background: var(--ring);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+/* Đầu tròn: chấm 2px lấy đúng màu gradient tại chỗ đó */
+.ph-cap { position: absolute; width: 2px; height: 2px; margin: -1px 0 0 -1px; border-radius: 50%;
+  background: var(--ring); background-size: 24px 24px; }
+.ph-cap.start { left: 12px; top: 1px; background-position: -11px 0; }
+.ph-cap.end { left: var(--ex); top: var(--ey); background-position: calc(1px - var(--ex)) calc(1px - var(--ey)); }
+
+/* Thẻ Trống lịch (H2) / Lỗi (H3): bấm cả thẻ */
+.ph-card { position: relative; margin: 16px 24px 22px; border-radius: 16px; background: var(--ph-cream); cursor: pointer; }
+.ph-card-txt { padding: 20px 76px 0 20px; }
+.ph-card-txt b { display: block; font-size: 16px; font-weight: 500; }
+.ph-card-txt span { font-size: 14px; color: var(--ph-s600); }
+.ph-card-act { position: absolute; top: 18px; right: 18px; width: 42px; height: 42px; display: grid; place-items: center;
+  border: 1px solid var(--ph-s300); border-radius: 50%; color: var(--ph-s800); }
+.ph-card-art { display: block; width: 100%; height: auto; margin-top: 14px; }
+
+/* Đang tải (H4, Skeleton row 58712:820): ô 24 + tên 164 + phụ 57, cao 24, bo 6, nền stone-100 */
+.ph-sk { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; }
+.ph-sk i { display: block; height: 24px; border-radius: 6px; background: var(--ph-s100); animation: ph-pulse 1.4s ease-in-out infinite; }
+.ph-sk i:nth-child(1) { width: 24px; }
+.ph-sk i:nth-child(2) { width: 164px; margin: 0 auto 0 10px; }
+.ph-sk i:nth-child(3) { width: 57px; }
+@keyframes ph-pulse { 50% { opacity: .55; } }
+.ph-gap { height: 20px; }
+
+/* Thanh dưới (Bottom bar 58821:6704): dải kính mờ cao 80 phủ đáy màn (mờ dần lên trên) + cụm nút kính 96×48 bo 15 */
+.ph-bottom { --ph-s400: #a8a29e; --ph-s900: #1c1a17;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10000; height: calc(80px + env(safe-area-inset-bottom, 0px));
+  display: flex; justify-content: center; padding-top: 11px; pointer-events: none; }
+.ph-glass { position: absolute; inset: 0;
+  background: linear-gradient(to top, rgba(255, 255, 255, .72), rgba(255, 255, 255, 0));
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, .9), rgba(0, 0, 0, 0)); mask-image: linear-gradient(to top, rgba(0, 0, 0, .9), rgba(0, 0, 0, 0)); }
+.ph-fbar { position: relative; display: flex; width: 96px; height: 48px; border-radius: 15px; pointer-events: auto;
+  background: rgba(231, 229, 228, .6);
+  -webkit-backdrop-filter: blur(6px) saturate(180%); backdrop-filter: blur(6px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 0 0 .5px rgba(255, 255, 255, .35), 0 6px 20px rgba(28, 26, 23, .08); }
+.ph-fbar button { position: relative; width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 13px;
+  background: transparent; color: var(--ph-s400); transition: color .15s; }
+.ph-fbar button > svg { position: relative; z-index: 1; }
+/* Nút đang chọn: ô trắng 80% bo 13, lùi vào 3px */
+.ph-fbar button.on { color: var(--ph-s900); }
+.ph-fbar button.on::before { content: ""; position: absolute; inset: 3px 2.56px 3px 3px; border-radius: 13px; background: rgba(255, 255, 255, .8);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
+
+.ph-home :focus-visible, .ph-fbar :focus-visible { outline: 2px solid #25836b; outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  .ph-weekrow, .ph-sk i { animation: none; }
+  .ph-dot, .ph-caret, .ph-wday, .ph-fbar button { transition: none; }
+  .ph-av:not(.conflict) .ph-ring { animation: none; }
+}
+
+/* Trang Lịch hẹn trên điện thoại = Home */
+.ph-page { min-height: 100%; }

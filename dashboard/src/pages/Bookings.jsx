@@ -39,6 +39,7 @@ import { pickNewServices } from './bookings/createServices';
 import CreateBookingModal from './bookings/CreateBookingModal';
 import { formWithViewBranch } from './bookings/bookingBranch';
 import DragConfirmDialog from './bookings/DragConfirmDialog';
+import PhoneHome from './home/PhoneHome';
 import '../styles/bookings.css';
 
 function Bookings() {
@@ -1546,6 +1547,12 @@ function Bookings() {
     setDetailIntent(intent && intent !== 'details' ? intent : null);
     handleOpenDetail(member);
   };
+  // Home (H1) "Lịch chưa sắp xếp": mở lịch của khách và mở luôn màn chọn dịch vụ / nhân viên
+  const openHomeIntent = (booking, intent) => {
+    groupReturnRef.current = null;
+    setDetailIntent(intent);
+    handleOpenDetail(booking);
+  };
   const closePhoneDetail = () => {
     const groupId = groupReturnRef.current;
     groupReturnRef.current = null;
@@ -1758,7 +1765,28 @@ function Bookings() {
   }, [listBookings, services]);
 
   return (
-    <div className='full-view full-view-bookings' style={{ '--staff-count': loading ? 3 : (calendarEmployees.length || 1) }}>
+    <div className={isMobile ? 'full-view ph-page' : 'full-view full-view-bookings'} style={isMobile ? undefined : { '--staff-count': loading ? 3 : (calendarEmployees.length || 1) }}>
+      {/* Điện thoại: Home (Figma H1–H5, #51) thay cho thanh công cụ + lịch / danh sách */}
+      {isMobile ? (
+        <PhoneHome
+          branches={branches}
+          filterBranch={filterBranch}
+          setFilterBranch={setFilterBranch}
+          currentDate={currentDate}
+          setCurrentDate={setCurrentDate}
+          bookings={bookings}
+          employees={employees}
+          schedules={employeeSchedules}
+          loading={loading}
+          loadError={loadError}
+          onRetry={handleRetryLoad}
+          now={now}
+          onOpen={handleOpenDetail}
+          onOpenIntent={openHomeIntent}
+          onCreate={employee => openBookingModal(toDateStr(currentDate), employee)}
+          covered={modalOpen || !!detailModal}
+        />
+      ) : (<>
       {/* Calendar Toolbar */}
       <BookingToolbar
         branches={branches}
@@ -1818,6 +1846,7 @@ function Bookings() {
           mobileListItems={mobileListItems}
         />
       )}
+      </>)}
 
 
       {/* Chỉnh lịch trên điện thoại (Figma Edit Booking) */}
