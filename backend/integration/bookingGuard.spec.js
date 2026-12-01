@@ -794,16 +794,16 @@ describe('Nhân viên đổi field áp cho cả nhóm', () => {
   const hhmm = (t) => String(t).slice(0, 5);
 
   test('Cả nhóm đổi dịch vụ → mọi khách dịch vụ mới, giờ kết thúc = giờ bắt đầu của từng người + thời lượng mới', T, async () => {
-    const combo = h.service('Combo dễ chịu'); // 100 phút
+    const combo = h.service('Combo dễ chịu'); // thời lượng đọc từ dữ liệu (owner đổi 100 → 90 phút, 1/12)
     const { a, b } = await groupOfTwo();
     const r = await h.staffUpdate(a, { service_id: combo.id, end_time: h.toHHMM(h.toMin('14:00') + combo.duration_minutes), scope: 'group' });
     assert.equal(r.status, 200, JSON.stringify(r.data));
     const [rowA, rowB] = [await rowOf(a.id), await rowOf(b.id)];
     assert.equal(rowA.service_id, combo.id);
     assert.equal(rowB.service_id, combo.id);
-    assert.equal(hhmm(rowA.end_time), '15:40');
+    assert.equal(hhmm(rowA.end_time), h.toHHMM(h.toMin('14:00') + combo.duration_minutes));
     assert.equal(hhmm(rowB.start_time), '14:30');
-    assert.equal(hhmm(rowB.end_time), '16:10');
+    assert.equal(hhmm(rowB.end_time), h.toHHMM(h.toMin('14:30') + combo.duration_minutes));
     assert.equal(rowB.employee_id, h.employee(1).id, 'B giữ NV của mình');
     await assertNoOverlaps();
   });
