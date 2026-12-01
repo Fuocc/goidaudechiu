@@ -1997,3 +1997,17 @@ tr.is-group-highlight td {
     animation: none;
   }
 }
+
+/* "Lịch mới" trên điện thoại (#40): dòng Dịch vụ là nút mở màn Chọn dịch vụ (chọn nhiều) */
+.form-input-picker {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  background: transparent;
+  color: var(--_colours---heading, #1c1a17);
+  cursor: pointer;
+  white-space: normal;
+  line-height: 1.35;
+}
+.form-input-placeholder { color: #A8A29E; font-weight: 400; }

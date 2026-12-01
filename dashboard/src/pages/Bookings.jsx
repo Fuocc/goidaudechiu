@@ -35,6 +35,7 @@ import { contactSave, savedPayload } from './bookings/contactSave';
 import { placementToast, statusToast, undoPayload } from './bookings/autoSave';
 import { phoneToast, undoToast } from '../components/phoneToast';
 import { dayHours } from './bookings/timeOptions';
+import { pickNewServices } from './bookings/createServices';
 import CreateBookingModal from './bookings/CreateBookingModal';
 import { formWithViewBranch } from './bookings/bookingBranch';
 import DragConfirmDialog from './bookings/DragConfirmDialog';
@@ -778,7 +779,7 @@ function Bookings() {
     if (branchId && branchId !== filterBranch) setFilterBranch(branchId); // lịch luôn hiện chi nhánh của form
     const initialForm = {
       branch_id: branchId,
-      service_id: '', num_guests: 1,
+      service_id: '', service_ids: [], num_guests: 1,
       customer_id: '',
       customer_name: '', customer_phone: '', customer_email: '',
       service_search: '',
@@ -872,7 +873,7 @@ function Bookings() {
   const handleBookFormServiceChange = (service) => {
     if (!service) {
       setSelectedService(null);
-      setBookForm(f => ({ ...f, service_id: '', end_time: '' }));
+      setBookForm(f => ({ ...f, service_id: '', service_ids: [], end_time: '' }));
       return;
     }
     setSelectedService(service);
@@ -881,10 +882,18 @@ function Bookings() {
       return {
         ...f,
         service_id: service.id,
+        service_ids: [],
         service_search: service.name,
         end_time: newEndTime
       };
     });
+  };
+
+  // "Lịch mới" trên điện thoại chọn nhiều dịch vụ (#40): dịch vụ đầu = service_id, giờ kết thúc theo tổng thời lượng
+  const handleBookFormServiceIds = (ids) => {
+    const byId = id => services.find(s => s.id === id);
+    setSelectedService(byId(ids[0]) || null);
+    setBookForm(f => ({ ...f, ...pickNewServices(ids, byId, f.start_time) }));
   };
 
   const handleGenericSearch = (type, val, isDetail = false) => {
@@ -1096,8 +1105,11 @@ function Bookings() {
         }
       }
 
+      const { service_ids: pickedIds, ...formFields } = bookForm;
       const finalForm = {
-        ...bookForm,
+        ...formFields,
+        // Nhiều dịch vụ (#40): gửi service_ids theo thứ tự; chưa chọn → giữ cách cũ (service_id / Giữ chỗ)
+        ...(pickedIds?.length && pickedIds[0] === finalServiceId ? { service_ids: pickedIds } : {}),
         service_id: finalServiceId,
         end_time: finalEndTime,
         customer_id: finalCustomerId || null,
@@ -1898,6 +1910,9 @@ function Bookings() {
         requestCloseBookModal={requestCloseBookModal}
         searchSuggestions={searchSuggestions}
         selectedService={selectedService}
+        services={services}
+        isMobile={isMobile}
+        onServiceIds={handleBookFormServiceIds}
         setBookForm={setBookForm}
         onBranchChange={setFilterBranch}
         setCustomerView={setCustomerView}

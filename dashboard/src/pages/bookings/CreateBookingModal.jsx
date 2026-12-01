@@ -7,6 +7,9 @@ import { formatPrice, calculateEndTime } from './helpers';
 import TimePickerInput from '../../components/TimePickerInput';
 import BusyLabel from '../../components/BusyLabel';
 import { serviceColor } from '../../utils/serviceColor';
+import { useState } from 'react';
+import ServicePickerSheet from './ServicePickerSheet';
+import { newBookingMinutes } from './createServices';
 
 // Modal tạo lịch hẹn mới (Dịch vụ, Ngày & giờ, Khách, Chi nhánh, Nhân viên, Ghi chú)
 // Component trình bày: state + handler vẫn nằm ở Bookings.jsx, truyền vào qua props.
@@ -26,6 +29,9 @@ export default function CreateBookingModal({
   requestCloseBookModal,
   searchSuggestions,
   selectedService,
+  services = [],
+  isMobile = false,
+  onServiceIds,
   setBookForm,
   setCustomerView,
   setModalOpen,
@@ -33,6 +39,10 @@ export default function CreateBookingModal({
   setShowCalendar,
   showCalendar
 }) {
+  // Điện thoại (#40): dòng Dịch vụ mở màn "Chọn dịch vụ" (chọn nhiều) thay cho ô tìm
+  const [picker, setPicker] = useState(false);
+  const byId = id => services.find(s => s.id === id);
+  const multi = isMobile && !!onServiceIds;
   return (
     <>
       {
@@ -53,6 +63,12 @@ export default function CreateBookingModal({
                       <div className="service-icon-dot sm" style={{ background: serviceColor(selectedService) }}></div>
                     </div>
                     <div className="booking-row-content">
+                      {multi ? (
+                        <button type="button" className="form-input form-input-service form-input-picker tap"
+                          onClick={() => setPicker(true)}>
+                          {bookForm.service_search || <span className="form-input-placeholder">Chọn Dịch Vụ</span>}
+                        </button>
+                      ) : (
                       <div className="pos-relative">
                         <input
                           type="text"
@@ -93,6 +109,7 @@ export default function CreateBookingModal({
                           </div>
                         )}
                       </div>
+                      )}
                     </div>
                   </div>
 
@@ -178,7 +195,7 @@ export default function CreateBookingModal({
                         <TimePickerInput
                           value={bookForm.start_time}
                           onChange={val => {
-                            setBookForm(f => ({ ...f, start_time: val, end_time: calculateEndTime(val, selectedService?.duration_minutes || 0) }));
+                            setBookForm(f => ({ ...f, start_time: val, end_time: calculateEndTime(val, newBookingMinutes(bookForm, byId, selectedService)) }));
                           }}
                         />
                         <span className="time-separator-text">—</span>
@@ -330,6 +347,15 @@ export default function CreateBookingModal({
           </div >
         )
       }
+      {modalOpen && multi && (
+        <ServicePickerSheet
+          open={picker}
+          services={services}
+          initial={bookForm.service_ids?.length ? bookForm.service_ids : (bookForm.service_id ? [bookForm.service_id] : [])}
+          onClose={ids => { setPicker(false); if (ids) onServiceIds(ids.filter(id => byId(id))); }}
+          onPlaceholder={() => { setPicker(false); onServiceIds([]); }}
+        />
+      )}
     </>
   );
 }

@@ -11,6 +11,9 @@ import { useAppUI } from '../context/AppUIContext';
 import { toast } from 'react-toastify';
 import { useBusy } from '../hooks/useBusy';
 import BusyLabel from './BusyLabel';
+import { shownChoices, choiceSend } from './aiChat/choices';
+import { installTapRipple } from './motion/tapRipple';
+import '../styles/service-editor.css'; // .tap + vệt chạm dùng chung
 
 const BRANCH_STORAGE_KEY = 'yoi_ai_branch';
 const CHAT_STORAGE_KEY = 'yoi_ai_chat_messages';
@@ -79,6 +82,8 @@ function AIChatPanel({ onClose, currentBranchId }) {
   const textareaRef = useRef(null);
 
   // "Chat AI" từ thẻ lịch → gắn lịch đó làm ngữ cảnh trả lời
+  useEffect(() => { installTapRipple(); }, []);
+
   useEffect(() => {
     if (!aiReplyTarget) return;
     setReplyingTo(aiReplyTarget);
@@ -182,7 +187,14 @@ function AIChatPanel({ onClose, currentBranchId }) {
     return run('send', () => sendCommand(inputText));
   };
 
-  const sendCommand = async (commandText) => {
+  // Bấm 1 lựa chọn dưới câu hỏi của AI → gửi như người dùng gõ, kèm lịch của khách được chọn (#42)
+  const handleChoice = (choice) => {
+    const send = choiceSend(choice);
+    if (!send || loading) return;
+    return run('send', () => sendCommand(send.command, { replyIds: send.replyIds }));
+  };
+
+  const sendCommand = async (commandText, { replyIds } = {}) => {
   setInputText('');
 
   // 1. Append User Message
@@ -205,7 +217,7 @@ function AIChatPanel({ onClose, currentBranchId }) {
   setHistoryIndex(-1);
   setUnfinishedText('');
 
-  const replyContextIds = replyingTo ? replyingTo.bookingIds : undefined;
+  const replyContextIds = replyIds || (replyingTo ? replyingTo.bookingIds : undefined);
   setReplyingTo(null);
 
   try {
@@ -244,7 +256,8 @@ function AIChatPanel({ onClose, currentBranchId }) {
       isSuccess: actions.length > 0,
       title: actions.length > 0 ? getActionTitle(actions) : undefined,
       actions,
-      bookings: bookingIds
+      bookings: bookingIds,
+      choices: Array.isArray(data.choices) ? data.choices : []
     };
 
     // Auto-set replyingTo if checked-in a "Giữ chỗ" booking
@@ -440,6 +453,21 @@ function AIChatPanel({ onClose, currentBranchId }) {
                         </p>
                       )}
                       {msg.time && <span className="ai-chat-time">{msg.time}</span>}
+                      {shownChoices(messages, msg.id, { sending: loading }).length > 0 && (
+                        <div className="ai-choices" role="group" aria-label="Chọn nhanh">
+                          {shownChoices(messages, msg.id).map((c, i) => (
+                            <button
+                              key={`${c.label}-${i}`}
+                              type="button"
+                              className="ai-choice tap"
+                              style={{ '--i': i }}
+                              onClick={() => handleChoice(c)}
+                            >
+                              {c.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
