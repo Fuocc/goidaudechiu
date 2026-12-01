@@ -62,7 +62,9 @@ export function homeSections({ bookings = [], employees = [], schedules = [], no
 
   const unassigned = byCustomer(arrived.filter(needsWork)).map(members => ({
     customer: customerName(members[0]),
-    rows: members.map(b => ({ booking: b, label: onlyHold(b) ? 'Chọn dịch vụ' : 'Chọn nhân viên', guest: guestName.get(b.id) }))
+    rows: members.map(b => (onlyHold(b)
+      ? { booking: b, intent: 'service', label: 'Chọn dịch vụ', guest: guestName.get(b.id) }
+      : { booking: b, intent: 'staff', label: 'Chọn nhân viên', guest: guestName.get(b.id) }))
   }));
 
   // Đang làm = đã tới, có dịch vụ thật và nhân viên, tới giờ xong. Hết giờ (hoặc ngày khác) → Đã hoàn thành,

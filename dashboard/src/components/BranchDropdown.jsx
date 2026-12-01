@@ -49,7 +49,7 @@ export default function BranchDropdown({ branches, value, onChange, caret }) {
   return (
     <div className="branch-dropdown-container" ref={dropdownRef}>
       <button
-        className="branch-dropdown-trigger"
+        className="branch-dropdown-trigger tap"
         onClick={() => setIsOpen(!isOpen)}
       >
         {selectedBranch && (
@@ -80,7 +80,7 @@ export default function BranchDropdown({ branches, value, onChange, caret }) {
                   key={b.id}
                   onClick={selectBranch}
                   {...clickableProps(selectBranch)}
-                  className={`branch-dropdown-item ${isSelected ? 'selected' : ''}`}
+                  className={`branch-dropdown-item tap ${isSelected ? 'selected' : ''}`}
                 >
                   <img
                     src={getBranchImage(b)}

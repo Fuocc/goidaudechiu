@@ -9,6 +9,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState } fro
  *  - chatOpen / setChatOpen: trợ lý AI đang mở (Sidebar vẽ panel, Home trên điện thoại đổi thanh nổi H5).
  *  - phoneAction(name): Home trên điện thoại mở 'notifications' / 'menu' — Sidebar đăng ký bằng registerPhoneActions.
  *  - phoneOverlay: bảng thông báo / menu của Sidebar đang mở đè lên Home → Home ẩn thanh nổi.
+ *  - phoneUnread: số thông báo chưa đọc (Sidebar) → chấm trên chuông ở Home.
  */
 const AppUIContext = createContext(null);
 
@@ -18,6 +19,7 @@ export function AppUIProvider({ children }) {
   const [aiReplyTarget, setAiReplyTarget] = useState(null); // { bookingIds, label }
   const [chatOpen, setChatOpen] = useState(false);
   const [phoneOverlay, setPhoneOverlay] = useState(false);
+  const [phoneUnread, setPhoneUnread] = useState(0);
   const phoneActionsRef = useRef({});
   const registerPhoneActions = useCallback((actions) => { phoneActionsRef.current = actions; }, []);
   const phoneAction = useCallback((name) => phoneActionsRef.current[name]?.(), []);
@@ -29,8 +31,8 @@ export function AppUIProvider({ children }) {
   const clearAiReplyTarget = useCallback(() => setAiReplyTarget(null), []);
 
   const value = useMemo(
-    () => ({ bookingsRefreshKey, refreshBookings, gotoTarget, gotoBooking, clearGotoTarget, aiReplyTarget, askAI, clearAiReplyTarget, chatOpen, setChatOpen, registerPhoneActions, phoneAction, phoneOverlay, setPhoneOverlay }),
-    [bookingsRefreshKey, refreshBookings, gotoTarget, gotoBooking, clearGotoTarget, aiReplyTarget, askAI, clearAiReplyTarget, chatOpen, registerPhoneActions, phoneAction, phoneOverlay]
+    () => ({ bookingsRefreshKey, refreshBookings, gotoTarget, gotoBooking, clearGotoTarget, aiReplyTarget, askAI, clearAiReplyTarget, chatOpen, setChatOpen, registerPhoneActions, phoneAction, phoneOverlay, setPhoneOverlay, phoneUnread, setPhoneUnread }),
+    [bookingsRefreshKey, refreshBookings, gotoTarget, gotoBooking, clearGotoTarget, aiReplyTarget, askAI, clearAiReplyTarget, chatOpen, registerPhoneActions, phoneAction, phoneOverlay, phoneUnread]
   );
 
   return <AppUIContext.Provider value={value}>{children}</AppUIContext.Provider>;

@@ -14,5 +14,5 @@ export function weekDays(date) {
 
 export const shiftWeek = (date, weeks) => addDays(date, 7 * weeks);
 
-// Chấm vàng + toast "Bạn đang xem ngày khác, không phải hôm nay"
+// Ngày khác hôm nay → chấm ngày màu vàng (không có toast, chủ chốt 1/12)
 export const isOtherDay = (date, today) => date !== today;

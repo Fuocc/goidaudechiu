@@ -17,7 +17,9 @@
 .ph-branch .branch-dropdown-trigger img { width: 35px; height: 35px; border-radius: 8.75px; object-fit: cover; }
 .ph-caret-slot { width: 24px; height: 24px; display: grid; place-items: center; margin-left: -14px; }
 .ph-icons { display: flex; align-items: center; gap: 8px; }
-.ph-icon { width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--ph-s800); }
+.ph-icon { position: relative; width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--ph-s800); }
+/* Có thông báo chưa đọc: chấm vàng trên chuông (như thanh tab cũ) */
+.ph-unread { position: absolute; top: 12px; right: 13px; width: 8px; height: 8px; border-radius: 50%; background: #e6a02a; box-shadow: 0 0 0 2px var(--ph-s100); }
 /* Tài khoản: bo 8px (chủ chốt 1/12), cả ảnh bên trong */
 .ph-acct { width: 35px; height: 35px; border-radius: 8px; background: #fde7dc; font: 700 20px Georgia, 'Times New Roman', serif; overflow: hidden; }
 .ph-acct img { width: 100%; height: 100%; border-radius: 8px; object-fit: cover; }

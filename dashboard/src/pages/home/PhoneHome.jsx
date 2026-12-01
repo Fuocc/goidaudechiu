@@ -59,7 +59,7 @@ function Section({ title, count, startClosed = false, children }) {
   return (
     <section className={`ph-sec${open ? '' : ' closed'}`}>
       <div className="ph-sechead tap" {...tapProps(toggle)} aria-expanded={open}>
-        <span>{title}{count != null && <span className="ph-count">{count}</span>}</span>
+        <span>{title}{count != null && <Roll text={String(count)} className="ph-count" />}</span>
         <CaretUp size={16} color="#78716C" className="ph-caret" />
       </div>
       <div ref={body} className="ph-secbody" hidden={startClosed}>{children}</div>
@@ -153,7 +153,7 @@ export default function PhoneHome({
   onOpen, onOpenIntent, onCreate, covered = false
 }) {
   const { user } = useUser();
-  const { chatOpen, setChatOpen, phoneAction, phoneOverlay } = useAppUI();
+  const { chatOpen, setChatOpen, phoneAction, phoneOverlay, phoneUnread } = useAppUI();
   // Thanh nổi chỉ hiện trên Home và màn Chat; có màn / sheet nào mở đè lên (Lịch mới, Chỉnh lịch, thông báo, menu…) thì ẩn
   const showBar = !covered && !phoneOverlay;
   useEffect(() => { installTapRipple(); }, []);
@@ -180,8 +180,9 @@ export default function PhoneHome({
   }, [chatOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sections = useMemo(
-    () => homeSections({ bookings, employees, schedules, now: other ? null : hmNow(now) }),
-    [bookings, employees, schedules, now, other]
+    // Sau giờ chốt ngày (getLogicalDate), "hôm nay" của spa đã là ngày mai trong khi đồng hồ còn ở tối nay → coi như đầu ngày
+    () => homeSections({ bookings, employees, schedules, now: other ? null : toDateStr(now) === today ? hmNow(now) : '00:00' }),
+    [bookings, employees, schedules, now, other, today]
   );
   const empty = !sections.upcoming.length && !sections.unassigned.length && !sections.serving.length && !sections.finished.length;
 
@@ -226,7 +227,7 @@ export default function PhoneHome({
               <div className="ph-cust">{g.customer}</div>
               {g.rows.map(r => (
                 <div key={r.booking.id} className="ph-prow svc tap" data-booking-ids={r.booking.id}
-                  {...tapProps(() => onOpenIntent(r.booking, r.label === 'Chọn dịch vụ' ? 'service' : 'staff'), `${r.label} cho ${r.guest}`)}>
+                  {...tapProps(() => onOpenIntent(r.booking, r.intent), `${r.label} cho ${r.guest}`)}>
                   <span className="ph-star"><Star size={16} weight="fill" color="#fff" /></span>
                   <span className="ph-pname">{r.label}</span>
                   <span className="ph-pright">{r.guest}</span>
@@ -254,7 +255,9 @@ export default function PhoneHome({
           caret={<span className="ph-caret-slot"><CaretDown size={16} color="#44403C" /></span>} /></div>
         <div className="ph-icons">
           <button type="button" className="ph-icon tap" aria-label="Thông báo"
-            onClick={e => { e.stopPropagation(); phoneAction('notifications'); }}><Bell size={20} color="#292524" /></button>
+            onClick={e => { e.stopPropagation(); phoneAction('notifications'); }}>
+            <Bell size={20} color="#292524" />{phoneUnread > 0 && <span className="ph-unread" aria-label={`${phoneUnread} chưa đọc`} />}
+          </button>
           <button type="button" className="ph-icon ph-acct tap" aria-label="Tài khoản" onClick={() => phoneAction('menu')}>
             {user?.imageUrl ? <img src={user.imageUrl} alt="" /> : getInitial(user?.fullName || 'T', 'T', { upper: true })}
           </button>

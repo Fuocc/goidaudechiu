@@ -139,3 +139,11 @@ test('vòng đỏ: nhân viên có lịch khác chen vào giờ đang làm', () 
   assert.equal(conflict([serve(), at('10:45:00', '11:45:00'), bk({ employee_id: 'e2', start_time: '10:15:00' })], '10:30'), true);
   assert.equal(conflict([serve(), bk({ employee_id: 'e1', status: 'completed', start_time: '10:15:00', end_time: '10:45:00' })], '10:30'), false);
 });
+
+test('Lịch chưa sắp xếp: mỗi hàng cho biết mở màn chọn nào (service / staff)', () => {
+  const s = run([
+    bk({ id: 'a', status: 'arrived', service_list: HOLD, employee_id: 'e1', employees: { name: 'Trang' } }),
+    bk({ id: 'b', status: 'arrived', start_time: '12:00:00' })
+  ]);
+  assert.deepEqual(s.unassigned.flatMap(g => g.rows.map(r => r.intent)), ['service', 'staff']);
+});

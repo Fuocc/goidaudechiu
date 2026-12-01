@@ -26,7 +26,7 @@ function Sidebar({ user, onLogout }) {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const { gotoBooking, aiReplyTarget, chatOpen: aiChatOpen, setChatOpen: setAiChatOpen, registerPhoneActions, setPhoneOverlay } = useAppUI();
+  const { gotoBooking, aiReplyTarget, chatOpen: aiChatOpen, setChatOpen: setAiChatOpen, registerPhoneActions, setPhoneOverlay, setPhoneUnread } = useAppUI();
   const toggleAiChat = () => setAiChatOpen(prev => !prev);
   // Home trên điện thoại (H1) có thanh nổi + / chat riêng → ẩn nút Gemini nổi, chừa chỗ cho thanh nổi dưới chat
   const onPhoneHome = location.pathname === '/';
@@ -223,6 +223,7 @@ function Sidebar({ user, onLogout }) {
   }, [fetchNotifications]);
 
   const unreadCount = notifications.filter(n => !n.read).length;
+  useEffect(() => { setPhoneUnread(unreadCount); }, [setPhoneUnread, unreadCount]);
 
   // Nút lọc theo chi nhánh: sinh từ các chi nhánh đang có thông báo ("CN 1", "CN 2", ...)
   const branchFilterLabels = useMemo(() => {
@@ -650,7 +651,6 @@ function Sidebar({ user, onLogout }) {
 
         </div>
       </aside>
-
 
       {/* Notifications Slide-over Sheet */}
       <NotificationPanel
