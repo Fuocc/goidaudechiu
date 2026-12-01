@@ -53,7 +53,7 @@ async function setup() {
   if (!branch) throw new Error(`Không tìm thấy chi nhánh "${BRANCH_NAME}"`);
   const { data: employees } = await supabase.from('employees').select('id, name').eq('branch_id', branch.id).eq('is_active', true);
   const { data: beds } = await supabase.from('beds').select('id, name').eq('branch_id', branch.id).eq('is_active', true);
-  const { data: services } = await supabase.from('services').select('id, name, duration_minutes').eq('is_active', true);
+  const { data: services } = await supabase.from('services').select('id, name, duration_minutes, price').eq('is_active', true);
   const { data: allBranches } = await supabase.from('branches').select('*');
   Object.assign(ctx, { branch, employees, beds, services, allBranches });
 
