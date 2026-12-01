@@ -197,3 +197,113 @@ test('Contact: 1 bên không có danh xưng → chỉ khớp khi chỉ có đún
   assert.deepEqual(matchContact({ name: 'Cô Mai', customers: plain }), { customerId: 'p1' }, 'chỉ 1 Mai (hồ sơ không danh xưng)');
   assert.deepEqual(matchContact({ name: 'Cô Mai', customers: [...plain, mais[1]] }), { temporaryName: 'Cô Mai' }, '2 Mai → không đoán');
 });
+
+// #42 — AI và nhiều dịch vụ: "thêm" nối thêm, "đổi sang" thay cả danh sách, tạo lịch lưu danh sách
+const { toCreateServices } = require('./aiBookingChange');
+const listed = (ids) => booking({ booking_services: ids.map((id, position) => ({ position, service_id: id, price: 1, duration_minutes: 30 })) });
+
+test('thêm (add_service_ids) → nối vào cuối danh sách đang có của lịch', () => {
+  const { change } = toBookingChange({ booking_id: 'bk1', add_service_ids: ['s3'] }, listed(['s1', 's2']));
+  assert.deepEqual(change.service_ids, ['s1', 's2', 's3']);
+});
+
+test('thêm vào lịch cũ chưa có danh sách → dịch vụ đang có + dịch vụ mới', () => {
+  const { change } = toBookingChange({ booking_id: 'bk1', add_service_ids: ['s3'] }, booking({ services: { id: 's1', name: 'A' } }));
+  assert.deepEqual(change.service_ids, ['s1', 's3']);
+});
+
+test('đổi sang (service_ids) → thay hẳn danh sách, giữ đúng thứ tự', () => {
+  const { change } = toBookingChange({ booking_id: 'bk1', service_ids: ['s4', 's5'] }, listed(['s1', 's2']));
+  assert.deepEqual(change.service_ids, ['s4', 's5']);
+});
+
+test('đổi sang + thêm cùng lúc → danh sách mới rồi nối thêm', () => {
+  const { change } = toBookingChange({ booking_id: 'bk1', service_ids: ['s4'], add_service_ids: ['s6'] }, listed(['s1']));
+  assert.deepEqual(change.service_ids, ['s4', 's6']);
+});
+
+const aiMenu = [
+  { id: 'a', name: 'Ý dễ chịu', duration_minutes: 60, price: 199000 },
+  { id: 'b', name: 'Massage cổ vai gáy', duration_minutes: 45, price: 150000 }
+];
+
+test('AI tạo lịch service_id + extra_service_ids → lưu danh sách theo thứ tự, thời lượng + giá là tổng', () => {
+  const r = toCreateServices({ service_id: 'a', extra_service_ids: ['b'] }, aiMenu);
+  assert.deepEqual(r.rows.map(x => x.service_id), ['a', 'b']);
+  assert.equal(r.duration, 105);
+  assert.equal(r.price, 349000);
+});
+
+test('AI tạo lịch nhiều dịch vụ → không ghi tên dịch vụ vào ghi chú', () => {
+  assert.equal(toCreateServices({ service_id: 'a', extra_service_ids: ['b'] }, aiMenu).notes, null);
+  assert.equal(toCreateServices({ service_id: 'a', extra_service_ids: ['b'], notes: 'Khách quen' }, aiMenu).notes, 'Khách quen');
+});
+
+test('AI tạo lịch với thời lượng tùy chỉnh → giờ theo thời lượng đó, 1 dịch vụ mang đúng thời lượng đó', () => {
+  const r = toCreateServices({ service_id: 'a', duration_minutes: 90 }, aiMenu);
+  assert.equal(r.duration, 90);
+  assert.deepEqual(r.rows.map(x => x.duration_minutes), [90]);
+});
+
+test('AI tạo lịch với dịch vụ không có → lỗi, không tạo', () => {
+  assert.ok(toCreateServices({ service_id: 'zzz' }, aiMenu).error);
+});
+
+// #42 (owner 1/12): đổi dịch vụ trên lịch nhóm → luôn hỏi khách nào, có lựa chọn "Cả nhóm"
+const { serviceGuestChoice, aiChoices, closestServices } = require('./aiBookingChange');
+const member = (id, name, o = {}) => ({ id, group_booking_id: 'g1', temporary_name: name, status: 'confirmed', start_time: '14:00:00', employees: { name: 'Hân' }, services: { name: 'Ý dễ chịu' }, ...o });
+
+test('nhóm + thêm dịch vụ, chưa chọn khách → hỏi, liệt kê mọi khách chưa hủy', () => {
+  const vy = member('b1', 'Chị Vy');
+  const group = [member('b2', 'Chị Lan', { employees: { name: 'Trang' } }), member('b3', 'Anh Ba', { status: 'cancelled' })];
+  const guests = serviceGuestChoice({ booking: vy, group, params: { add_service_ids: ['s3'] } });
+  assert.deepEqual(guests.map(g => g.booking_id), ['b1', 'b2']);
+  assert.equal(guests[1].therapist, 'Trang');
+});
+
+test('nhóm + đổi sang / đổi dịch vụ cũng hỏi; đã chọn (guest_confirmed) → không hỏi nữa', () => {
+  const group = [member('b2', 'Chị Lan')];
+  assert.ok(serviceGuestChoice({ booking: member('b1', 'Chị Vy'), group, params: { service_ids: ['s3'] } }));
+  assert.ok(serviceGuestChoice({ booking: member('b1', 'Chị Vy'), group, params: { service_id: 's3' } }));
+  assert.equal(serviceGuestChoice({ booking: member('b1', 'Chị Vy'), group, params: { add_service_ids: ['s3'], guest_confirmed: true, scope: 'group' } }), null);
+});
+
+test('không đổi dịch vụ, hoặc lịch không thuộc nhóm → không hỏi', () => {
+  const group = [member('b2', 'Chị Lan')];
+  assert.equal(serviceGuestChoice({ booking: member('b1', 'Chị Vy'), group, params: { start_time: '15:00' } }), null);
+  assert.equal(serviceGuestChoice({ booking: member('b1', 'Chị Vy', { group_booking_id: null }), group: [], params: { add_service_ids: ['s3'] } }), null);
+});
+
+test('lựa chọn bấm được: mỗi khách (gắn đúng lịch) + "Cả nhóm" khi có group_option', () => {
+  const choices = aiChoices({
+    needs_guest_choice: true, group_option: true,
+    guests: [{ booking_id: 'b1', name: 'Chị Vy', therapist: 'Hân', start_time: '14:00' }, { booking_id: 'b2', name: 'Chị Lan', therapist: 'Trang', start_time: '14:00' }]
+  });
+  assert.deepEqual(choices.map(c => c.label), ['Chị Vy · Hân · 14:00', 'Chị Lan · Trang · 14:00', 'Cả nhóm']);
+  assert.deepEqual(choices[0].reply_to_booking_ids, ['b1']);
+  assert.deepEqual(choices[2].reply_to_booking_ids, ['b1']);
+  assert.match(choices[0].command, /Chị Vy/);
+});
+
+test('lựa chọn dịch vụ: mỗi gợi ý là 1 nút; kết quả khác → không có lựa chọn', () => {
+  assert.deepEqual(aiChoices({ needs_service_choice: true, suggestions: [{ id: 'y1', name: 'Ý vội vàng' }] }).map(c => c.label), ['Ý vội vàng']);
+  assert.deepEqual(aiChoices({ success: true }), []);
+  assert.deepEqual(aiChoices(null), []);
+});
+
+const spaMenu = [
+  { id: 'y1', name: 'Ý vội vàng', category: 'Gội Đầu', shortcodes: ['yvv'] },
+  { id: 'y2', name: 'Ý dễ chịu', category: 'Gội Đầu', shortcodes: ['ydc'] },
+  { id: 'm1', name: 'Massage cổ vai gáy', category: 'Massage', shortcodes: ['mcv'] },
+  { id: 'gc', name: 'Giữ chỗ', category: null, shortcodes: [] }
+];
+
+test('gợi ý dịch vụ: "gội" → các dịch vụ nhóm Gội Đầu, không có Giữ chỗ', () => {
+  assert.deepEqual(closestServices('gội', spaMenu).map(s => s.id), ['y1', 'y2']);
+});
+
+test('gợi ý dịch vụ: khớp mã hoặc một phần tên; không dấu vẫn khớp', () => {
+  assert.deepEqual(closestServices('yvv', spaMenu).map(s => s.id), ['y1']);
+  assert.deepEqual(closestServices('massage', spaMenu).map(s => s.id), ['m1']);
+  assert.deepEqual(closestServices('goi', spaMenu).map(s => s.id), ['y1', 'y2']);
+});

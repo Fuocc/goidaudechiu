@@ -634,10 +634,33 @@ test('#38 lịch thuộc nhóm + "Chỉ khách này" → chỉ đổi khách nà
   assert.equal(t.set.end_time, '16:30');
 });
 
-test('#38 "Cả nhóm" với nhiều dịch vụ → chưa hỗ trợ (#39), từ chối và gợi ý "Chỉ khách này"', () => {
-  const group = [booking({ id: 'bk2', group_booking_id: 'g1' })];
-  const plan = listPlan(oneService(), { service_ids: ['s1', 's3'] }, { group, scope: 'group' });
-  assert.match(plan.refused, /Chỉ khách này/);
+// Luật đổi (owner 1/12, docs/booking-rules.md › Groups): "Cả nhóm" với danh sách mới → mọi khách cùng danh sách
+test('#42 "Cả nhóm" đổi sang nhiều dịch vụ → mọi khách cùng danh sách, mỗi người tính từ giờ bắt đầu của mình', () => {
+  const guest = booking({ id: 'bk2', group_booking_id: 'g1', start_time: '15:30:00', end_time: '16:30:00',
+    booking_services: [{ position: 0, service_id: 's1', price: 280000, duration_minutes: 60 }] });
+  const plan = listPlan(oneService(), { service_ids: ['s1', 's3'] }, { group: [guest], scope: 'group' });
+  assert.equal(plan.targets.length, 2);
+  const other = plan.targets[1];
+  assert.deepEqual(other.set.services, [
+    { service_id: 's1', price: 280000, duration_minutes: 60 },
+    { service_id: 's3', price: 200000, duration_minutes: 30 }
+  ]);
+  assert.equal(other.set.service_id, 's1');
+  assert.equal(other.set.end_time, '17:00');
+  assert.equal(other.set.total_price, 480000);
+  assert.equal(other.placementChanged, true);
+});
+
+test('#42 "Cả nhóm" thêm dịch vụ → nối vào danh sách riêng của từng khách', () => {
+  const guest = booking({ id: 'bk2', group_booking_id: 'g1', service_id: 's2', start_time: '15:00:00', end_time: '15:15:00',
+    booking_services: [{ position: 0, service_id: 's2', price: 150000, duration_minutes: 15 }] });
+  const plan = listPlan(oneService(), { service_ids: ['s1', 's3'], add_service_ids: ['s3'] }, { group: [guest], scope: 'group' });
+  assert.deepEqual(plan.targets[0].set.services.map(r => r.service_id), ['s1', 's3']);
+  const other = plan.targets[1];
+  assert.deepEqual(other.set.services.map(r => r.service_id), ['s2', 's3']);
+  assert.equal(other.set.service_id, 's2');
+  assert.equal(other.set.end_time, '15:45');
+  assert.equal(other.set.total_price, 350000);
 });
 
 test('#38 dịch vụ không có trong thực đơn → từ chối', () => {

@@ -80,8 +80,18 @@ function planChange({ booking, service, catalog = [], change, scope, group = [],
 
   // Thời lượng + giá: giữ dịch vụ → theo danh sách dịch vụ đang có của lịch (tổng, spec #36);
   // đổi sang 1 dịch vụ khác (kiểu cũ) hoặc lịch chưa có danh sách → theo dịch vụ đó
-  if (list?.changed && scope === 'group' && others.length && list.rows.length > 1) {
-    return { refused: 'Chưa đổi được nhiều dịch vụ cho cả nhóm. Hãy chọn "Chỉ khách này".' };
+  // "Cả nhóm" + danh sách dịch vụ (owner 1/12): đổi sang → mọi khách cùng danh sách; thêm (add_service_ids) →
+  // nối vào danh sách riêng của từng khách. Dịch vụ khách đã có giữ giá + thời lượng lúc chọn.
+  const guestLists = new Map();
+  if (list && scope === 'group' && others.length) {
+    const add = Array.isArray(change.add_service_ids) ? change.add_service_ids : null;
+    for (const g of others) {
+      const own = guardRows(g).map(r => r.service_id);
+      const ids = add ? [...(own.length ? own : [g.service_id].filter(Boolean)), ...add] : change.service_ids;
+      const gl = planServiceList(g, ids, catalog);
+      if (gl.refused) return { refused: gl.refused };
+      if (gl.changed) guestLists.set(g.id, gl.rows);
+    }
   }
   const keepList = !serviceChanged && Array.isArray(booking.booking_services) && booking.booking_services.length > 0;
   const length = list?.changed ? list.rows.reduce((sum, r) => sum + r.duration_minutes, 0)
@@ -131,13 +141,16 @@ function planChange({ booking, service, catalog = [], change, scope, group = [],
 
   // Cả nhóm: field áp cho cả nhóm đã đổi → chép sang mọi khách chưa hủy; NV mỗi người giữ nguyên.
   // Giờ (ADR 0001): cùng giờ bắt đầu mới, mỗi người giữ thời lượng đang đặt; chỉ đổi ngày → giữ giờ bắt đầu của mình.
-  if (scope === 'group' && groupWideChanged) {
+  if (scope === 'group' && (groupWideChanged || guestLists.size)) {
     for (const g of others) {
       const s = {};
       let moved = false;
-      if (timingChanged || serviceChanged) {
-        // Đổi dịch vụ → thời lượng của dịch vụ mới; không thì giữ thời lượng đang đặt của khách đó
-        const length = serviceChanged ? (list ? list.rows[0].duration_minutes : (service.duration_minutes || 60)) : toMinutes(g.end_time) - toMinutes(g.start_time);
+      const gRows = guestLists.get(g.id);
+      const gServiceChanged = list ? !!gRows : serviceChanged;
+      if (timingChanged || gServiceChanged) {
+        // Đổi dịch vụ → thời lượng của danh sách / dịch vụ mới; không thì giữ thời lượng đang đặt của khách đó
+        const length = gRows ? gRows.reduce((sum, r) => sum + r.duration_minutes, 0)
+          : (gServiceChanged ? (service.duration_minutes || 60) : toMinutes(g.end_time) - toMinutes(g.start_time));
         const start = startChanged ? start_time : toHHMM(toMinutes(g.start_time));
         if (toMinutes(start) + length > 24 * 60) {
           return { refused: 'Áp cho cả nhóm làm lịch của khách khác trong nhóm vượt qua nửa đêm. Hãy chọn giờ khác hoặc "Chỉ khách này".' };
@@ -148,7 +161,8 @@ function planChange({ booking, service, catalog = [], change, scope, group = [],
         moved = timingChanged || toMinutes(end) !== toMinutes(g.end_time);
       }
       if (branchChanged) { s.branch_id = set.branch_id; moved = true; }
-      if (serviceChanged) Object.assign(s, { service_id: set.service_id, total_price: set.total_price });
+      if (gRows) Object.assign(s, { service_id: gRows[0].service_id, total_price: totalPrice(gRows), services: gRows });
+      else if (gServiceChanged) Object.assign(s, { service_id: set.service_id, total_price: set.total_price });
       // Mỗi field chỉ chép khi chính nó đổi (dashboard không gửi ghi chú nội bộ khi sửa ghi chú)
       if (notesChanged) s.notes = set.notes;
       if (internalNoteChanged) s.internal_note = set.internal_note;

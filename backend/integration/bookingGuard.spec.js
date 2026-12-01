@@ -1682,3 +1682,74 @@ describe('Nhân viên tạo lịch nhiều dịch vụ (#40)', () => {
     assert.deepEqual((await listOf(r.data.id)).map(s => s.service_id), [a.id]);
   });
 });
+
+describe('AI nhiều dịch vụ (#42)', () => {
+  const hhmm = (t) => String(t).slice(0, 5);
+  async function listOf(id) {
+    const { data, error } = await h.supabase.from('booking_services')
+      .select('service_id, price, duration_minutes').eq('booking_id', id).order('position');
+    if (error) throw error;
+    return data.map(r => r.service_id);
+  }
+  function extraService() {
+    const first = h.service('Ý dễ chịu');
+    const second = h.ctx.services.find(s => s.id !== first.id && s.duration_minutes > 0 && Number(s.price) > 0);
+    assert.ok(second, 'cần 1 dịch vụ khác có thời lượng và giá');
+    return [first, second];
+  }
+  // A 14:00 (NV 0), B 14:00 (NV 1), cùng nhóm, mỗi người 1 dịch vụ "Ý dễ chịu" 60 phút
+  async function groupOfTwo() {
+    const groupId = crypto.randomUUID();
+    const a = await h.insertFixture({ employeeId: h.employee(0).id, bedId: h.ctx.beds[0].id, start: '14:00', end: '15:00', name: 'AI Svc A', groupId });
+    const b = await h.insertFixture({ employeeId: h.employee(1).id, bedId: h.ctx.beds[1].id, start: '14:00', end: '15:00', name: 'AI Svc B', groupId });
+    return { a, b };
+  }
+
+  test('tạo lịch 2 dịch vụ → lưu cả danh sách, giờ kết thúc + giá là tổng, ghi chú không chứa tên dịch vụ', T, async () => {
+    const [a, b] = extraService();
+    const r = await h.aiTool('create_booking', {
+      temporary_name: h.TEST_PREFIX + 'AI multi', booking_date: h.TEST_DATE, start_time: '10:00',
+      num_guests: 1, service_id: a.id, extra_service_ids: [b.id]
+    });
+    assert.equal(aiOk(r), true, JSON.stringify(r));
+    const row = await h.bookingRow(r.bookings[0].id);
+    assert.equal(hhmm(row.end_time), h.toHHMM(10 * 60 + a.duration_minutes + b.duration_minutes));
+    assert.equal(Number(row.total_price), Number(a.price) + Number(b.price));
+    assert.deepEqual(await listOf(row.id), [a.id, b.id]);
+    assert.ok(!String(row.notes || '').includes(b.name), 'không ghi tên dịch vụ vào ghi chú');
+    assert.deepEqual(r.bookings[0].service_list.map(s => s.service_id), [a.id, b.id]);
+  });
+
+  test('thêm dịch vụ trên lịch nhóm, chưa chọn khách → hỏi khách nào kèm "Cả nhóm", chưa lưu gì', T, async () => {
+    const [, extra] = extraService();
+    const { a, b } = await groupOfTwo();
+    const r = await h.aiTool('update_booking', { booking_id: a.id, add_service_ids: [extra.id] });
+    assert.equal(r.needs_guest_choice, true, JSON.stringify(r));
+    assert.equal(r.group_option, true);
+    assert.deepEqual(r.guests.map(g => g.booking_id).sort(), [a.id, b.id].sort());
+    assert.equal(hhmm((await h.bookingRow(a.id)).end_time), '15:00', 'chưa lưu');
+  });
+
+  test('chọn 1 khách → chỉ khách đó thêm dịch vụ (nối sau), khách kia giữ nguyên', T, async () => {
+    const [first, extra] = extraService();
+    const { a, b } = await groupOfTwo();
+    const r = await h.aiTool('update_booking', { booking_id: b.id, add_service_ids: [extra.id], scope: 'booking', guest_confirmed: true });
+    assert.equal(aiOk(r), true, JSON.stringify(r));
+    assert.deepEqual(await listOf(b.id), [first.id, extra.id]);
+    assert.equal(hhmm((await h.bookingRow(b.id)).end_time), h.toHHMM(14 * 60 + 60 + extra.duration_minutes));
+    assert.equal(hhmm((await h.bookingRow(a.id)).end_time), '15:00', 'A giữ nguyên');
+    await assertNoOverlaps();
+  });
+
+  test('chọn "Cả nhóm" → mỗi khách thêm dịch vụ vào danh sách của mình', T, async () => {
+    const [first, extra] = extraService();
+    const { a, b } = await groupOfTwo();
+    const r = await h.aiTool('update_booking', { booking_id: a.id, add_service_ids: [extra.id], scope: 'group', guest_confirmed: true });
+    assert.equal(aiOk(r), true, JSON.stringify(r));
+    for (const id of [a.id, b.id]) {
+      assert.deepEqual(await listOf(id), [first.id, extra.id]);
+      assert.equal(hhmm((await h.bookingRow(id)).end_time), h.toHHMM(14 * 60 + 60 + extra.duration_minutes));
+    }
+    await assertNoOverlaps();
+  });
+});
