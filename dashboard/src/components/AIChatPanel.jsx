@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { FiCheckCircle, FiChevronDown, FiChevronUp, FiCornerUpLeft, FiRotateCcw, FiX } from 'react-icons/fi';
+import { CheckCircle, CaretDown, CaretUp, ArrowBendUpLeft, ArrowCounterClockwise, X, CaretLeft, ArrowUp, ArrowElbowDownRight } from '@phosphor-icons/react';
 import { request } from '../api';
 import '../styles/ai-chat.css';
 import geminiLogo from '../assets/gemini-logo.svg';
@@ -11,6 +11,9 @@ import { useAppUI } from '../context/AppUIContext';
 import { toast } from 'react-toastify';
 import { useBusy } from '../hooks/useBusy';
 import BusyLabel from './BusyLabel';
+import { shownChoices, choiceSend } from './aiChat/choices';
+import { installTapRipple } from './motion/tapRipple';
+import '../styles/service-editor.css'; // .tap + vệt chạm dùng chung
 
 const BRANCH_STORAGE_KEY = 'yoi_ai_branch';
 const CHAT_STORAGE_KEY = 'yoi_ai_chat_messages';
@@ -79,6 +82,8 @@ function AIChatPanel({ onClose, currentBranchId }) {
   const textareaRef = useRef(null);
 
   // "Chat AI" từ thẻ lịch → gắn lịch đó làm ngữ cảnh trả lời
+  useEffect(() => { installTapRipple(); }, []);
+
   useEffect(() => {
     if (!aiReplyTarget) return;
     setReplyingTo(aiReplyTarget);
@@ -182,7 +187,14 @@ function AIChatPanel({ onClose, currentBranchId }) {
     return run('send', () => sendCommand(inputText));
   };
 
-  const sendCommand = async (commandText) => {
+  // Bấm 1 lựa chọn dưới câu hỏi của AI → gửi như người dùng gõ, kèm lịch của khách được chọn (#42)
+  const handleChoice = (choice) => {
+    const send = choiceSend(choice);
+    if (!send || loading) return;
+    return run('send', () => sendCommand(send.command, { replyIds: send.replyIds }));
+  };
+
+  const sendCommand = async (commandText, { replyIds } = {}) => {
   setInputText('');
 
   // 1. Append User Message
@@ -205,7 +217,7 @@ function AIChatPanel({ onClose, currentBranchId }) {
   setHistoryIndex(-1);
   setUnfinishedText('');
 
-  const replyContextIds = replyingTo ? replyingTo.bookingIds : undefined;
+  const replyContextIds = replyIds || (replyingTo ? replyingTo.bookingIds : undefined);
   setReplyingTo(null);
 
   try {
@@ -244,7 +256,8 @@ function AIChatPanel({ onClose, currentBranchId }) {
       isSuccess: actions.length > 0,
       title: actions.length > 0 ? getActionTitle(actions) : undefined,
       actions,
-      bookings: bookingIds
+      bookings: bookingIds,
+      choices: Array.isArray(data.choices) ? data.choices : []
     };
 
     // Auto-set replyingTo if checked-in a "Giữ chỗ" booking
@@ -333,9 +346,7 @@ function AIChatPanel({ onClose, currentBranchId }) {
       {/* Header */}
       <div className="ai-chat-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <button className="ai-chat-close-btn" onClick={onClose}>
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24">
-            <path stroke="#44403C" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="m15 18-6-6 6-6" />
-          </svg> Trở về
+          <CaretLeft size={20} color="#44403C" /> Trở về
         </button>
         <Tooltip content="Tắt trợ lí AI">
           <img src={geminiLogo} alt="Gemini logo" onClick={onClose} style={{ cursor: 'pointer' }} />
@@ -376,7 +387,7 @@ function AIChatPanel({ onClose, currentBranchId }) {
                       {msg.isSuccess ? (
                         <div className="ai-success-card">
                           <div className="ai-success-header">
-                            <FiCheckCircle className="ai-success-icon" />
+                            <CheckCircle className="ai-success-icon" />
                             <strong>{msg.title}</strong>
                           </div>
                           <p className="ai-success-summary">{msg.text}</p>
@@ -406,7 +417,7 @@ function AIChatPanel({ onClose, currentBranchId }) {
                                 }}
                                 disabled={isBusy()}
                               >
-                                <FiCornerUpLeft size={13} /> Trả lời
+                                <ArrowBendUpLeft size={13} /> Trả lời
                               </button>
                               <button
                                 type="button"
@@ -416,7 +427,7 @@ function AIChatPanel({ onClose, currentBranchId }) {
                                 aria-busy={isBusy(`undo:${msg.id}`)}
                               >
                                 <BusyLabel busy={isBusy(`undo:${msg.id}`)} text="Đang hoàn tác...">
-                                  <FiRotateCcw size={12} />
+                                  <ArrowCounterClockwise size={12} />
                                   Hoàn tác
                                 </BusyLabel>
                               </button>
@@ -425,7 +436,7 @@ function AIChatPanel({ onClose, currentBranchId }) {
 
                           {isUndone && (
                             <div className="ai-undone-badge">
-                              <FiRotateCcw size={12} /> Đã hoàn tác lịch hẹn
+                              <ArrowCounterClockwise size={12} /> Đã hoàn tác lịch hẹn
                             </div>
                           )}
                         </div>
@@ -433,9 +444,7 @@ function AIChatPanel({ onClose, currentBranchId }) {
                         <p className="ai-chat-text" style={msg.isUndoSuccess || msg.text?.includes('Hoàn tác đặt lịch thành công!') ? { display: 'flex', alignItems: 'center', gap: '6px' } : undefined}>
                           {(msg.isUndoSuccess || msg.text?.includes('Hoàn tác đặt lịch thành công!')) ? (
                             <>
-                              <svg width="11" height="9" viewBox="0 0 11 9" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ flexShrink: 0 }}>
-                                <path d="M1.16667 8.10623e-05V2.33341C1.16667 2.81953 1.33681 3.23272 1.67708 3.573C2.01736 3.91328 2.43056 4.08341 2.91667 4.08341H8.26875L6.16875 1.98341L7 1.16675L10.5 4.66675L7 8.16675L6.16875 7.35008L8.26875 5.25008H2.91667C2.10972 5.25008 1.42187 4.96571 0.853124 4.39696C0.284374 3.82821 -9.53674e-07 3.14036 -9.53674e-07 2.33341V8.10623e-05H1.16667Z" fill="#A8A29E" />
-                              </svg>
+                              <ArrowElbowDownRight size={11} color="#A8A29E" style={{ flexShrink: 0 }} />
                               <span>Hoàn tác đặt lịch thành công!</span>
                             </>
                           ) : (
@@ -444,6 +453,21 @@ function AIChatPanel({ onClose, currentBranchId }) {
                         </p>
                       )}
                       {msg.time && <span className="ai-chat-time">{msg.time}</span>}
+                      {shownChoices(messages, msg.id, { sending: loading }).length > 0 && (
+                        <div className="ai-choices" role="group" aria-label="Chọn nhanh">
+                          {shownChoices(messages, msg.id).map((c, i) => (
+                            <button
+                              key={`${c.label}-${i}`}
+                              type="button"
+                              className="ai-choice tap"
+                              style={{ '--i': i }}
+                              onClick={() => handleChoice(c)}
+                            >
+                              {c.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -471,9 +495,7 @@ function AIChatPanel({ onClose, currentBranchId }) {
         {replyingTo && (
           <div className="ai-reply-context-bar">
             <div className="ai-reply-context-content">
-              <span className="ai-reply-context-arrow"><svg width="11" height="9" viewBox="0 0 11 9" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M1.16667 8.10623e-05V2.33341C1.16667 2.81953 1.33681 3.23272 1.67708 3.573C2.01736 3.91328 2.43056 4.08341 2.91667 4.08341H8.26875L6.16875 1.98341L7 1.16675L10.5 4.66675L7 8.16675L6.16875 7.35008L8.26875 5.25008H2.91667C2.10972 5.25008 1.42187 4.96571 0.853124 4.39696C0.284374 3.82821 -9.53674e-07 3.14036 -9.53674e-07 2.33341V8.10623e-05H1.16667Z" fill="#A8A29E" />
-              </svg>
+              <span className="ai-reply-context-arrow"><ArrowElbowDownRight size={11} color="#A8A29E" />
               </span>
               <span>{replyingTo.label}</span>
             </div>
@@ -483,7 +505,7 @@ function AIChatPanel({ onClose, currentBranchId }) {
               onClick={() => setReplyingTo(null)}
               title="Hủy phản hồi"
             >
-              <FiX size={14} />
+              <X size={14} />
             </button>
           </div>
         )}
@@ -535,7 +557,7 @@ function AIChatPanel({ onClose, currentBranchId }) {
                 disabled={loading}
               >
                 <span>{activeBranchShortName}</span>
-                {isBranchSelectOpen ? <FiChevronUp size={15} /> : <FiChevronDown size={15} />}
+                {isBranchSelectOpen ? <CaretUp size={15} /> : <CaretDown size={15} />}
               </button>
               {isBranchSelectOpen && (
                 <div className="custom-branch-dropdown">
@@ -606,10 +628,7 @@ function AIChatPanel({ onClose, currentBranchId }) {
             </div>
 
             <button type="submit" className="ai-chat-arrow-btn" aria-label="Gửi" disabled={!inputText.trim() || loading} aria-busy={loading}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="12" y1="19" x2="12" y2="5"></line>
-                <polyline points="5 12 12 5 19 12"></polyline>
-              </svg>
+              <ArrowUp size={14} />
             </button>
           </div>
         </form>

@@ -2,9 +2,9 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { toast } from 'react-toastify';
 
 import {
-  getBookingsRange, createBooking, updateBooking, cancelBooking, checkInBooking,
+  getBookingsRange, createBooking, updateBooking, updateBookingStatus, cancelBooking, checkInBooking,
   getBranches, getServices, getEmployees, getCustomers, getEmployeeSchedules,
-  getSettings
+  getSettings, getBeds, leaveGroup, undoBookingActions
 } from '../api';
 
 import { subscribeRealtime, REALTIME_RECONNECTED } from '../realtime';
@@ -22,11 +22,22 @@ import {
   WALK_IN_NORMALIZED, PLACEHOLDER_NORMALIZED, formatTime,
   getLogicalDate, convertYToTime, calculateEndTime
 } from './bookings/helpers';
+import { initialServiceIds, sameList, serviceLookup, summarize, serviceNames as serviceNamesOf } from './bookings/serviceList';
+import { leaveToast } from './bookings/groupView';
 import BookingToolbar from './bookings/BookingToolbar';
 import CalendarView from './bookings/CalendarView';
+import { serviceColor } from '../utils/serviceColor';
 import BookingListView from './bookings/BookingListView';
 import BookingDetailModal from './bookings/BookingDetailModal';
+import EditBookingScreen from './bookings/EditBookingScreen';
+import { runWithPrompts, screenStatus, statusChange } from './bookings/editBooking';
+import { contactSave, savedPayload } from './bookings/contactSave';
+import { placementToast, statusToast, undoPayload } from './bookings/autoSave';
+import { phoneToast, undoToast } from '../components/phoneToast';
+import { dayHours } from './bookings/timeOptions';
+import { pickNewServices } from './bookings/createServices';
 import CreateBookingModal from './bookings/CreateBookingModal';
+import { formWithViewBranch } from './bookings/bookingBranch';
 import DragConfirmDialog from './bookings/DragConfirmDialog';
 import '../styles/bookings.css';
 
@@ -65,6 +76,13 @@ function Bookings() {
   const [detailEdit, setDetailEdit] = useState(null);
   // Mở từ thẻ nhóm (mobile): đổi ngày/giờ và hủy lịch áp dụng cho cả nhóm, không hỏi từng khách
   const [detailGroupMode, setDetailGroupMode] = useState(false);
+  // Điện thoại: mở lịch một khách từ "Lịch nhóm" (G1) → đóng lịch đó thì quay về Lịch nhóm
+  const [detailIntent, setDetailIntent] = useState(null);
+  const groupReturnRef = useRef(null);
+  const latestDetailRef = useRef(null); // lịch đang mở mới nhất (cho nút Hoàn tác bấm sau vài giây)
+  latestDetailRef.current = detailModal;
+  const detailGroupModeRef = useRef(false);
+  detailGroupModeRef.current = detailGroupMode;
   const [detailCustomerView, setDetailCustomerView] = useState('selected'); // 'selected', 'searching', 'creating'
   const [bookForm, setBookForm] = useState({
     branch_id: '', service_id: '', num_guests: 1,
@@ -116,6 +134,15 @@ function Bookings() {
 
   useEffect(() => {
     filterBranchRef.current = filterBranch;
+  }, [filterBranch]);
+
+  // Form tạo lịch luôn theo chi nhánh đang xem (kể cả khi mở form trước lúc tải xong chi nhánh).
+  // Cập nhật cả bản gốc để việc đổi chi nhánh không bị coi là "đã sửa form".
+  useEffect(() => {
+    setBookForm(f => formWithViewBranch(f, filterBranch));
+    if (bookFormInitialRef.current) {
+      bookFormInitialRef.current = JSON.stringify(formWithViewBranch(JSON.parse(bookFormInitialRef.current), filterBranch));
+    }
   }, [filterBranch]);
 
   // Chống race condition: chỉ nhận kết quả của lần gọi mới nhất (bấm đổi ngày liên tục → response về lệch thứ tự)
@@ -748,9 +775,11 @@ function Bookings() {
 
   // ---- Booking Modal Logic ----
   const openBookingModal = (preDate, preEmployee, preStartTime, preEndTime) => {
+    const branchId = filterBranch || branches[0]?.id || '';
+    if (branchId && branchId !== filterBranch) setFilterBranch(branchId); // lịch luôn hiện chi nhánh của form
     const initialForm = {
-      branch_id: filterBranch || (branches[0]?.id || ''),
-      service_id: '', num_guests: 1,
+      branch_id: branchId,
+      service_id: '', service_ids: [], num_guests: 1,
       customer_id: '',
       customer_name: '', customer_phone: '', customer_email: '',
       service_search: '',
@@ -794,6 +823,8 @@ function Bookings() {
     };
     setBookForm(initialForm);
     bookFormInitialRef.current = JSON.stringify(initialForm);
+    // Lịch chuyển sang chi nhánh của lịch được nhân bản
+    if (detailEdit.branch_id && detailEdit.branch_id !== filterBranch) setFilterBranch(detailEdit.branch_id);
 
     setCustomerView('selected');
 
@@ -842,7 +873,7 @@ function Bookings() {
   const handleBookFormServiceChange = (service) => {
     if (!service) {
       setSelectedService(null);
-      setBookForm(f => ({ ...f, service_id: '', end_time: '' }));
+      setBookForm(f => ({ ...f, service_id: '', service_ids: [], end_time: '' }));
       return;
     }
     setSelectedService(service);
@@ -851,10 +882,18 @@ function Bookings() {
       return {
         ...f,
         service_id: service.id,
+        service_ids: [],
         service_search: service.name,
         end_time: newEndTime
       };
     });
+  };
+
+  // "Lịch mới" trên điện thoại chọn nhiều dịch vụ (#40): dịch vụ đầu = service_id, giờ kết thúc theo tổng thời lượng
+  const handleBookFormServiceIds = (ids) => {
+    const byId = id => services.find(s => s.id === id);
+    setSelectedService(byId(ids[0]) || null);
+    setBookForm(f => ({ ...f, ...pickNewServices(ids, byId, f.start_time) }));
   };
 
   const handleGenericSearch = (type, val, isDetail = false) => {
@@ -1066,8 +1105,11 @@ function Bookings() {
         }
       }
 
+      const { service_ids: pickedIds, ...formFields } = bookForm;
       const finalForm = {
-        ...bookForm,
+        ...formFields,
+        // Nhiều dịch vụ (#40): gửi service_ids theo thứ tự; chưa chọn → giữ cách cũ (service_id / Giữ chỗ)
+        ...(pickedIds?.length && pickedIds[0] === finalServiceId ? { service_ids: pickedIds } : {}),
         service_id: finalServiceId,
         end_time: finalEndTime,
         customer_id: finalCustomerId || null,
@@ -1105,45 +1147,7 @@ function Bookings() {
 
     await run('saveDetail', async () => {
       try {
-        // 1. Update Booking
-        const bookingUpdate = {
-          service_id: detailEdit.service_id,
-          branch_id: detailEdit.branch_id,
-          start_time: detailEdit.start_time,
-          booking_date: detailEdit.booking_date,
-          end_time: detailEdit.end_time,
-          employee_id: detailEdit.employee_id || null,
-          notes: detailEdit.notes,
-          customer_id: detailEdit.customer_id || null
-        };
-        // Mở chi tiết từ thẻ nhóm (đã chọn cả nhóm) → gửi luôn scope 'group', không hỏi lại.
-        // Còn lại: lịch thuộc nhóm đổi ngày / giờ thì backend báo SCOPE_REQUIRED → hỏi (updateBookingConfirmingConflict)
-        if (detailGroupMode && getGroupMembers(detailModal).length > 1) bookingUpdate.scope = 'group';
-
-        if (!bookingUpdate.customer_id && detailEdit.customer_name) {
-          bookingUpdate.temporary_name = detailEdit.customer_name;
-        } else {
-          bookingUpdate.temporary_name = null;
-        }
-
-        // 2. Cùng khách nhưng thông tin khách đổi → gửi kèm customer_update trong CÙNG request
-        // (backend cập nhật khách + lịch, lỗi thì hoàn lại thông tin khách — không còn cập nhật nửa vời)
-        const cust = detailModal.customers;
-        if (bookingUpdate.customer_id && cust && (
-          detailEdit.customer_name !== cust.name ||
-          detailEdit.customer_phone !== (cust.phone || '') ||
-          detailEdit.customer_habits !== (cust.habits || '') ||
-          detailEdit.customer_email !== (cust.email || '')
-        )) {
-          bookingUpdate.customer_update = {
-            name: detailEdit.customer_name,
-            phone: detailEdit.customer_phone,
-            email: detailEdit.customer_email,
-            habits: detailEdit.customer_habits
-          };
-        }
-
-        const updated = await updateBookingConfirmingConflict(detailModal.id, bookingUpdate);
+        const updated = await updateBookingConfirmingConflict(detailModal.id, buildDetailUpdate());
         if (!updated) return; // chọn không lưu khi trùng lịch → giữ modal để chỉnh tiếp
 
         // update list in UI immediately
@@ -1158,6 +1162,258 @@ function Bookings() {
     });
   });
 
+  // Dữ liệu gửi khi lưu Chi tiết / Chỉnh lịch (dùng chung cho desktop và điện thoại)
+  const buildDetailUpdate = () => {
+    // 1. Update Booking
+    const bookingUpdate = {
+      service_id: detailEdit.service_id,
+      // Danh sách dịch vụ sửa ở điện thoại (#38): gửi service_ids theo thứ tự khi đã đổi
+      ...(detailEdit.service_ids?.length && detailEdit.service_ids[0] === detailEdit.service_id &&
+        !sameList(detailEdit.service_ids, initialServiceIds(detailModal))
+        ? { service_ids: detailEdit.service_ids } : {}),
+      branch_id: detailEdit.branch_id,
+      start_time: detailEdit.start_time,
+      booking_date: detailEdit.booking_date,
+      end_time: detailEdit.end_time,
+      employee_id: detailEdit.employee_id || null,
+      notes: detailEdit.notes,
+      customer_id: detailEdit.customer_id || null
+    };
+    // Mở chi tiết từ thẻ nhóm (đã chọn cả nhóm) → gửi luôn scope 'group', không hỏi lại.
+    // Còn lại: lịch thuộc nhóm đổi ngày / giờ thì backend báo SCOPE_REQUIRED → hỏi (updateBookingConfirmingConflict)
+    if (detailGroupMode && getGroupMembers(detailModal).length > 1) bookingUpdate.scope = 'group';
+
+    if (!bookingUpdate.customer_id && detailEdit.customer_name) {
+      bookingUpdate.temporary_name = detailEdit.customer_name;
+    } else {
+      bookingUpdate.temporary_name = null;
+    }
+
+    // 2. Cùng khách nhưng thông tin khách đổi → gửi kèm customer_update trong CÙNG request
+    // (backend cập nhật khách + lịch, lỗi thì hoàn lại thông tin khách — không còn cập nhật nửa vời)
+    const cust = detailModal.customers;
+    if (bookingUpdate.customer_id && cust && (
+      detailEdit.customer_name !== cust.name ||
+      detailEdit.customer_phone !== (cust.phone || '') ||
+      detailEdit.customer_habits !== (cust.habits || '') ||
+      detailEdit.customer_email !== (cust.email || '')
+    )) {
+      bookingUpdate.customer_update = {
+        name: detailEdit.customer_name,
+        phone: detailEdit.customer_phone,
+        email: detailEdit.customer_email,
+        habits: detailEdit.customer_habits
+      };
+    }
+    return bookingUpdate;
+  };
+
+  // --- Chỉnh lịch trên điện thoại (EditBookingScreen): hỏi bằng khay của màn hình (ask.scope / ask.conflict) ---
+  // Tự lưu sau mỗi lần chọn (giờ, nhân viên, dịch vụ). Trả true khi đã lưu. Không lưu (chọn không lưu khi vướng,
+  // hoặc lỗi) → màn trở về lịch đã lưu. Lưu xong: thông báo kèm "Hoàn tác".
+  const handlePhoneSave = (ask) => run('saveDetailFlow', async () => {
+    if (!detailModal || !detailEdit) return false;
+    const before = detailModal;
+    const edited = detailEdit;
+    const revert = () => handleOpenDetail(before, { groupMode: detailGroupMode });
+    if (!edited.service_id || !edited.branch_id || !edited.start_time) {
+      phoneToast('Vui lòng chọn đầy đủ: dịch vụ, chi nhánh, giờ');
+      revert();
+      return false;
+    }
+    try {
+      let usedScope;
+      const saved = await runWithPrompts(p => { usedScope = p.scope; return updateBooking(before.id, p); }, buildDetailUpdate(), ask);
+      if (!saved) { revert(); return false; }
+      loadBookings();
+      const fresh = await refreshDetail({ ...before, booking_date: edited.booking_date, branch_id: edited.branch_id });
+      const after = fresh || {
+        ...before, booking_date: edited.booking_date, start_time: edited.start_time, end_time: edited.end_time,
+        employee_id: edited.employee_id || null, service_id: edited.service_id,
+        service_list: (edited.service_ids || []).map(id => ({ service_id: id }))
+      };
+      const moved = saved?.group_updated_ids?.length || 0;
+      const text = moved > 0 ? `Đã cập nhật cả nhóm ${moved + 1} khách!`
+        : placementToast(before, after, { lookup: detailLookup, employeeName: id => employees.find(e => e.id === id)?.name || '' });
+      undoToast(text, () => undoAutoSave(before, after, usedScope));
+      if (saved?.group_failed_count > 0) {
+        phoneToast(`Có ${saved.group_failed_count} lịch trong nhóm chưa cập nhật được, vui lòng kiểm tra lại.`);
+      }
+      return true;
+    } catch (err) {
+      phoneToast(err.message);
+      revert();
+      return false;
+    }
+  });
+
+  // Nút "Hoàn tác" trên thông báo tự lưu: chỉ trả lại phần lần lưu đó đã đổi, giữ phạm vi đã dùng khi lưu.
+  // Không hỏi lại: giờ cũ đã có lịch khác thì báo lỗi, không đè lên.
+  const undoAutoSave = (before, after, scope) => run(`undo:${before.id}`, async () => {
+    const open = latestDetailRef.current;
+    const current = open?.id === before.id ? open : after;
+    const payload = undoPayload(before, after, current, { scope });
+    if (!payload) return;
+    try {
+      await updateBooking(before.id, payload);
+      loadBookingsRef.current?.();
+      // Màn Chỉnh lịch còn mở thì nạp lại (đã đóng thì thôi, không mở lại)
+      if (latestDetailRef.current?.id === before.id) await refreshDetail(before);
+      else if (latestDetailRef.current) await refreshDetail(latestDetailRef.current);
+      phoneToast('Đã hoàn tác');
+    } catch (err) {
+      phoneToast(err?.status === 409 && err.data?.code === 'BOOKING_CONFLICT'
+        ? 'Không hoàn tác được: giờ cũ đã có lịch khác' : `Không hoàn tác được: ${err.message}`);
+    }
+  });
+
+  // Lịch nhóm (G1): chọn dịch vụ cho một khách → lưu ngay cho riêng khách đó (dịch vụ là của từng khách,
+  // nhóm nhiều dịch vụ chưa lưu "cả nhóm" được), kèm thông báo có "Hoàn tác".
+  const handleGuestServices = (member, ids, ask) => run('saveDetailFlow', async () => {
+    if (!member || !ids?.length || sameList(ids, initialServiceIds(member))) return true;
+    const lookup = serviceLookup(services, member);
+    const start = (member.start_time || '').substring(0, 5);
+    const end = calculateEndTime(start, summarize(ids, lookup).minutes);
+    const payload = { ...savedPayload(member), service_id: ids[0], service_ids: ids, end_time: end, scope: 'booking' };
+    try {
+      const saved = await runWithPrompts(p => updateBooking(member.id, p), payload, { ...ask, scope: () => Promise.resolve('booking') });
+      if (!saved) return false;
+      await loadBookings();
+      const after = { ...member, service_id: ids[0], service_list: ids.map(id => ({ service_id: id })), end_time: `${end}:00` };
+      undoToast(placementToast(member, after, { lookup }), () => undoAutoSave(member, after, 'booking'));
+      return true;
+    } catch (err) {
+      phoneToast(err.message);
+      return false;
+    }
+  });
+
+  // Lịch nhóm (B4): "Tách khỏi nhóm" → khách rời nhóm, giữ mọi thứ khác; nhóm chỉ còn 1 khách thì kết thúc
+  // (owner 30/11). Kèm "Hoàn tác" đưa mọi lịch về nhóm cũ.
+  const handleLeaveGroup = (member, name) => run('saveDetailFlow', async () => {
+    const rest = getGroupMembers(member).filter(b => b.id !== member.id && !isHoldBooking(b));
+    try {
+      const res = await leaveGroup(member.id);
+      await loadBookings();
+      if (res.dissolved) setDetailModal(null);
+      else if (detailModal?.id === member.id && rest[0]) handleOpenDetail(rest[0], { groupMode: true });
+      undoToast(leaveToast(name, res.dissolved), () => run(`undo:${member.id}`, async () => {
+        try {
+          await undoBookingActions([res.undo]);
+          await loadBookings();
+          phoneToast('Đã hoàn tác');
+        } catch (err) {
+          phoneToast(`Không hoàn tác được: ${err.message}`);
+        }
+      }));
+      return true;
+    } catch (err) {
+      phoneToast(err.message);
+      return false;
+    }
+  });
+
+  // Lịch nhóm (G1): đổi nhân viên của một khách, lưu ngay cho khách đó (không hỏi cả nhóm), kèm "Hoàn tác"
+  const handleGuestStaff = (member, employeeId, ask) => run('saveDetailFlow', async () => {
+    if (!member || (employeeId || '') === (member.employee_id || '')) return true;
+    const payload = { ...savedPayload(member), employee_id: employeeId || null, scope: 'booking' };
+    try {
+      const saved = await runWithPrompts(p => updateBooking(member.id, p), payload, { ...ask, scope: () => Promise.resolve('booking') });
+      if (!saved) return false;
+      await loadBookings();
+      const after = { ...member, employee_id: employeeId || null };
+      const text = placementToast(member, after, { lookup: serviceLookup(services, member), employeeName: id => employees.find(e => e.id === id)?.name || '' });
+      undoToast(text, () => undoAutoSave(member, after, 'booking'));
+      return true;
+    } catch (err) {
+      phoneToast(err.message);
+      return false;
+    }
+  });
+
+  // Chỉnh lịch trên điện thoại: tên khách, khách đặt (S1) và ghi chú tự lưu ngay, kèm thông báo có "Hoàn tác".
+  // Chỉ gửi phần đó; các ô đặt lịch lấy từ lịch đã lưu.
+  const handlePhoneAutoSave = (change, target) => run(`autoSave:${Object.keys(change)[0]}`, async () => {
+    const bk = target || detailModal;
+    if (!bk) return false;
+    const r = contactSave(bk, change, { group: detailGroupMode, inGroup: getGroupMembers(bk).length > 1 });
+    if (!r) return true;
+    try {
+      await updateBooking(bk.id, r.payload);
+      const p = r.payload;
+      const customers = change.customer ? change.customer
+        : change.walkIn ? null
+          : p.customer_update ? { ...(bk.customers || {}), name: p.customer_update.name }
+            : bk.customers;
+      const fields = { notes: p.notes, customer_id: p.customer_id, temporary_name: p.temporary_name, customers };
+      // Lịch đang mở: cùng lịch, hoặc cả nhóm (G1) thì ghi chú / khách đặt áp cho mọi khách
+      const applies = bk.id === detailModal?.id || p.scope === 'group';
+      if (applies) {
+        const shown = p.temporary_name || customers?.name || '';
+        setDetailModal(prev => (prev ? { ...prev, ...fields } : prev));
+        setDetailEdit(prev => (prev ? {
+          ...prev,
+          notes: p.notes,
+          customer_search: shown,
+          customer_name: shown,
+          customer_id: customers?.id || '',
+          customer_phone: customers?.phone || '',
+          customer_email: customers?.email || '',
+          customer_habits: customers?.habits || ''
+        } : prev));
+      }
+      undoToast(r.toast, () => undoAutoSave(bk, { ...bk, ...fields }, p.scope));
+      loadBookings();
+      return true;
+    } catch (err) {
+      phoneToast(err.message);
+      return false;
+    }
+  });
+
+  // Tải lại lịch đang mở (kể cả khi vừa hủy: danh sách trên lịch bỏ lịch đã hủy) và nạp lại các ô sửa
+  const refreshDetail = async (booking) => {
+    try {
+      const rows = await getBookingsRange(booking.booking_date, booking.booking_date, booking.branch_id || booking.branches?.id || undefined);
+      const fresh = rows.find(b => b.id === booking.id);
+      if (fresh) handleOpenDetail(fresh, { groupMode: detailGroupModeRef.current });
+      return fresh || null;
+    } catch { return null; /* giữ màn như cũ, lịch vẫn tải lại bên dưới */ }
+  };
+
+  // Đổi trạng thái từ khay "Chọn trạng thái" hoặc nút dưới cùng (Khách đã tới / Khôi phục / Thanh toán)
+  const handlePhoneStatus = (to, ask) => run('statusFlow', async () => {
+    const booking = detailModal;
+    if (!booking) return false;
+    const change = statusChange(screenStatus(booking.status), to);
+    // Đổi trạng thái không chọn lại nhân viên → khay vướng mắc chỉ hỏi "Vẫn lưu?"
+    const prompts = { ...ask, conflict: (c, p) => ask.conflict(c, p, { canPickStaff: false }) };
+    try {
+      let result = null;
+      let count = 1;
+      if (change.kind === 'check_in') {
+        result = await runWithPrompts(p => checkInBooking(booking.id, p), {}, prompts);
+        count = result?.checked_in || 1;
+      } else if (change.kind === 'status') {
+        result = await runWithPrompts(p => updateBookingStatus(booking.id, change.status, p), {}, prompts);
+        count = result?.updated_ids?.length || 1;
+      } else if (change.kind === 'cancel') {
+        result = await runWithPrompts(p => cancelBooking(booking.id, p), {}, { ...prompts, scope: n => ask.scope(n, 'cancel') });
+        count = result?.cancelled_ids?.length || 1;
+      } else {
+        return false;
+      }
+      if (!result) return false;
+      phoneToast(statusToast(change, booking.status, count));
+      loadBookings();
+      await refreshDetail(booking);
+      return true;
+    } catch (err) {
+      phoneToast(err.message);
+      return false;
+    }
+  });
+
   const handleOpenDetail = async (booking, { groupMode = false } = {}) => {
     // Prevent opening detail view for temporary slot holds
     if (isHoldBooking(booking)) return;
@@ -1168,6 +1424,7 @@ function Bookings() {
 
     setDetailEdit({
       service_id: booking.service_id || booking.services?.id || '',
+      service_ids: initialServiceIds(booking),
       service_search: booking.services?.name || '',
       branch_id: booking.branch_id || booking.branches?.id || '',
       booking_date: booking.booking_date || '',
@@ -1261,10 +1518,75 @@ function Bookings() {
     scheduleDetailAvailabilityCheck(updated, 'Nhân viên không làm việc hoặc không có ca trực vào ngày đã chọn.');
   };
 
+  // Tổng thời lượng: theo danh sách dịch vụ nếu danh sách đang khớp dịch vụ đầu, không thì một dịch vụ như cũ
+  const detailLookup = useMemo(() => serviceLookup(services, detailModal), [services, detailModal]);
+  const detailDuration = (edit) => (edit.service_ids?.length && edit.service_ids[0] === edit.service_id
+    ? summarize(edit.service_ids, detailLookup).minutes
+    : services.find(s => s.id === edit.service_id)?.duration_minutes || 0);
+
+  // Đổi danh sách dịch vụ (Chỉnh lịch trên điện thoại): dịch vụ đầu = service_id, giờ kết thúc theo tổng thời lượng
+  const handleServiceIdsChange = (ids) => {
+    if (!ids?.length) return;
+    const first = detailLookup(ids[0]);
+    const updated = {
+      ...detailEdit,
+      service_ids: ids,
+      service_id: ids[0],
+      service_search: first?.name || '',
+      end_time: calculateEndTime(detailEdit.start_time, summarize(ids, detailLookup).minutes)
+    };
+    setDetailEdit(updated);
+    scheduleDetailAvailabilityCheck(updated, 'Nhân viên không làm việc hoặc không có ca trực vào khung giờ mới.');
+  };
+
+  // Khay "Đổi ngày giờ" trên điện thoại: đổi cả ngày và giờ bắt đầu một lần, giữ thời lượng
+  // Lịch nhóm (G1) → bấm tên một khách hoặc một việc trong khay B4 → mở lịch của khách đó (E3)
+  const openGroupGuest = (member, intent) => {
+    groupReturnRef.current = member.group_booking_id || null;
+    setDetailIntent(intent && intent !== 'details' ? intent : null);
+    handleOpenDetail(member);
+  };
+  const closePhoneDetail = () => {
+    const groupId = groupReturnRef.current;
+    groupReturnRef.current = null;
+    setDetailIntent(null);
+    const members = groupId ? bookings.filter(b => b.group_booking_id === groupId) : [];
+    const target = members.find(m => !isHoldBooking(m));
+    if (members.length > 1 && target) handleOpenDetail(target, { groupMode: true });
+    else setDetailModal(null);
+  };
+
+  // Dữ liệu một ngày cho màn Chọn ngày và giờ (Figma S5): lịch hẹn, ca làm, giường và giờ mở cửa
+  // của chi nhánh lịch đang sửa. Ngày đang xem trên lịch thì dùng luôn dữ liệu đã tải.
+  const bedsCacheRef = useRef({});
+  const loadEditDay = async (date) => {
+    const branchId = detailModal?.branch_id || detailModal?.branches?.id || '';
+    const loaded = date === toDateStr(currentDate);
+    if (!bedsCacheRef.current[branchId]) bedsCacheRef.current[branchId] = getBeds(branchId || undefined).catch(() => []);
+    const [rows, scheds, beds] = await Promise.all([
+      loaded ? bookings : getBookingsRange(date, date, branchId || undefined),
+      loaded ? employeeSchedules : getEmployeeSchedules({ date_from: date, date_to: date }),
+      bedsCacheRef.current[branchId]
+    ]);
+    return {
+      bookingId: detailModal?.id,
+      bookings: (rows || []).filter(b => b.status !== 'cancelled'),
+      schedules: scheds || [],
+      beds: (beds || []).filter(b => !branchId || b.branch_id === branchId),
+      hours: dayHours(branches.find(b => b.id === branchId)?.opening_hours, date)
+    };
+  };
+
+  const handleDateTimeChange = (date, start) => {
+    const updated = { ...detailEdit, booking_date: date, start_time: start, end_time: calculateEndTime(start, detailDuration(detailEdit)) };
+    setDetailEdit(updated);
+    scheduleDetailAvailabilityCheck(updated, 'Nhân viên không làm việc hoặc không có ca trực vào khung giờ mới.');
+  };
+
   const handleTimeChange = (type, newVal) => {
     const updated = { ...detailEdit, [type]: newVal };
     if (type === 'start_time') {
-      const duration = services.find(s => s.id === detailEdit.service_id)?.duration_minutes || 0;
+      const duration = detailDuration(detailEdit);
       updated.end_time = calculateEndTime(newVal, duration);
     }
     setDetailEdit(updated);
@@ -1275,6 +1597,7 @@ function Bookings() {
     if (!detailModal || !detailEdit) return false;
     return (
       detailEdit.service_id !== (detailModal.service_id || detailModal.services?.id) ||
+      !sameList(detailEdit.service_ids || [], initialServiceIds(detailModal)) ||
       detailEdit.branch_id !== (detailModal.branch_id || detailModal.branches?.id) ||
       detailEdit.booking_date !== detailModal.booking_date ||
       detailEdit.start_time !== (detailModal.start_time || '').substring(0, 5) ||
@@ -1286,6 +1609,20 @@ function Bookings() {
       detailEdit.customer_habits !== (detailModal.customers?.habits || '') ||
       detailEdit.customer_email !== (detailModal.customers?.email || '') ||
       detailEdit.customer_id !== (detailModal.customer_id || detailModal.customers?.id || '')
+    );
+  }, [detailModal, detailEdit]);
+
+  // Điện thoại: ghi chú, tên và khách đặt tự lưu nên không tính là "chưa lưu"
+  const isPhoneModified = useMemo(() => {
+    if (!detailModal || !detailEdit) return false;
+    return (
+      detailEdit.service_id !== (detailModal.service_id || detailModal.services?.id) ||
+      !sameList(detailEdit.service_ids || [], initialServiceIds(detailModal)) ||
+      detailEdit.branch_id !== (detailModal.branch_id || detailModal.branches?.id) ||
+      detailEdit.booking_date !== detailModal.booking_date ||
+      detailEdit.start_time !== (detailModal.start_time || '').substring(0, 5) ||
+      detailEdit.end_time !== (detailModal.end_time || '').substring(0, 5) ||
+      detailEdit.employee_id !== (detailModal.employee_id || detailModal.employees?.id)
     );
   }, [detailModal, detailEdit]);
 
@@ -1410,12 +1747,15 @@ function Bookings() {
         hasSpamWarning: sorted.some(isSpamWarningBooking),
         isHold: sorted.every(isHoldBooking),
         endTime,
-        serviceNames: unique(sorted.map(m => m.services?.name)).join(' + '),
+        // Mỗi khách: mọi dịch vụ của mình (#41); khách khác nhau cách bằng " + "
+        serviceNames: unique(sorted.map(serviceNamesOf)).join(' + '),
+        // Màu chấm theo nhóm dịch vụ (tra thực đơn để có category)
+        dotColor: serviceColor(services.find(s => s.id === lead.service_id) || lead.services),
         notes: unique(sorted.map(m => m.notes)),
         internalNotes: unique(sorted.map(m => m.internal_note))
       };
     }).sort((a, b) => byStart(a.lead, b.lead));
-  }, [listBookings]);
+  }, [listBookings, services]);
 
   return (
     <div className='full-view full-view-bookings' style={{ '--staff-count': loading ? 3 : (calendarEmployees.length || 1) }}>
@@ -1480,8 +1820,42 @@ function Bookings() {
       )}
 
 
+      {/* Chỉnh lịch trên điện thoại (Figma Edit Booking) */}
+      {isMobile && detailModal && detailEdit && (
+        <EditBookingScreen
+          key={`${detailModal.id}:${detailGroupMode ? 'g' : ''}`}
+          group={detailGroupMode}
+          intent={detailIntent}
+          onOpenGuest={openGroupGuest}
+          onAddGuest={() => phoneToast('Thêm khách vào nhóm sẽ có ở bản sau')}
+          booking={detailModal}
+          edit={detailEdit}
+          members={getGroupMembers(detailModal)}
+          services={services}
+          lookup={detailLookup}
+          employees={employees}
+          schedules={employeeSchedules}
+          dayBookings={bookings}
+          loadedDate={toDateStr(currentDate)}
+          isModified={isPhoneModified}
+          onAutoSave={handlePhoneAutoSave}
+          onGuestServices={handleGuestServices}
+          onGuestStaff={handleGuestStaff}
+          onLeaveGroup={handleLeaveGroup}
+          onNewCustomer={() => phoneToast('Thêm khách hàng mới sẽ có ở bản sau')}
+          busy={isBusy('saveDetailFlow') || isBusy('statusFlow')}
+          onEditChange={patch => setDetailEdit(prev => ({ ...prev, ...patch }))}
+          onDateTime={handleDateTimeChange}
+          loadDay={loadEditDay}
+          onServiceIds={handleServiceIdsChange}
+          onSave={handlePhoneSave}
+          onStatus={handlePhoneStatus}
+          onClose={closePhoneDetail}
+        />
+      )}
+
       {/* Booking Detail Modal */}
-      <BookingDetailModal
+      {!isMobile && <BookingDetailModal
         branches={branches}
         calendarRef={calendarRef}
         detailCustomerView={detailCustomerView}
@@ -1502,6 +1876,9 @@ function Bookings() {
         handleSaveDetail={handleSaveDetail}
         handleSelectSuggestion={handleSelectSuggestion}
         handleTimeChange={handleTimeChange}
+        serviceListEditable={false}
+        detailLookup={detailLookup}
+        handleServiceIdsChange={handleServiceIdsChange}
         isDetailModified={isDetailModified}
         moreMenuRef={moreMenuRef}
         searchSuggestions={searchSuggestions}
@@ -1515,7 +1892,7 @@ function Bookings() {
         setShowDetailMore={setShowDetailMore}
         showCalendar={showCalendar}
         showDetailMore={showDetailMore}
-      />
+      />}
 
       {/* Create Booking Modal */}
       <CreateBookingModal
@@ -1533,7 +1910,11 @@ function Bookings() {
         requestCloseBookModal={requestCloseBookModal}
         searchSuggestions={searchSuggestions}
         selectedService={selectedService}
+        services={services}
+        isMobile={isMobile}
+        onServiceIds={handleBookFormServiceIds}
         setBookForm={setBookForm}
+        onBranchChange={setFilterBranch}
         setCustomerView={setCustomerView}
         setModalOpen={setModalOpen}
         setSearchSuggestions={setSearchSuggestions}

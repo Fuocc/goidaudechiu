@@ -1,15 +1,15 @@
 import { getInitial } from '../../utils/format';
 import { clickableProps } from '../../utils/a11y';
 import { DatePicker, parseDate } from '@chakra-ui/react';
-import { FiPlus } from 'react-icons/fi';
+import { Plus, X, Clock, User, Storefront, Note } from '@phosphor-icons/react';
 import { toast } from 'react-toastify';
 import { formatPrice, calculateEndTime } from './helpers';
 import TimePickerInput from '../../components/TimePickerInput';
 import BusyLabel from '../../components/BusyLabel';
-import userIcon from '../../assets/user-icon.svg';
-import shopIcon from '../../assets/shop-icon.svg';
-import clockIcon from '../../assets/clock-icon.svg';
-import noteIcon from '../../assets/note-icon.svg';
+import { serviceColor } from '../../utils/serviceColor';
+import { useState } from 'react';
+import ServicePickerSheet from './ServicePickerSheet';
+import { newBookingMinutes } from './createServices';
 
 // Modal tạo lịch hẹn mới (Dịch vụ, Ngày & giờ, Khách, Chi nhánh, Nhân viên, Ghi chú)
 // Component trình bày: state + handler vẫn nằm ở Bookings.jsx, truyền vào qua props.
@@ -25,9 +25,13 @@ export default function CreateBookingModal({
   handleSelectSuggestion,
   isCreating,
   modalOpen,
+  onBranchChange, // đổi chi nhánh trong form = đổi chi nhánh đang xem trên lịch
   requestCloseBookModal,
   searchSuggestions,
   selectedService,
+  services = [],
+  isMobile = false,
+  onServiceIds,
   setBookForm,
   setCustomerView,
   setModalOpen,
@@ -35,6 +39,10 @@ export default function CreateBookingModal({
   setShowCalendar,
   showCalendar
 }) {
+  // Điện thoại (#40): dòng Dịch vụ mở màn "Chọn dịch vụ" (chọn nhiều) thay cho ô tìm
+  const [picker, setPicker] = useState(false);
+  const byId = id => services.find(s => s.id === id);
+  const multi = isMobile && !!onServiceIds;
   return (
     <>
       {
@@ -44,10 +52,7 @@ export default function CreateBookingModal({
               <div className="modal-header">
                 <h3>Lịch mới</h3>
                 <button className="modal-close" aria-label="Đóng" onClick={() => setModalOpen(false)}>
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M19 5L5 19" stroke="black" stroke-miterlimit="10"></path>
-                    <path d="M5 5L19 19" stroke="black" stroke-miterlimit="10"></path>
-                  </svg>
+                  <X size={24} />
                 </button>
               </div>
               <form onSubmit={handleBookSubmit}>
@@ -55,9 +60,15 @@ export default function CreateBookingModal({
                   {/* 1 Row: Dịch vụ */}
                   <div className="booking-row no-hover">
                     <div className="booking-row-icon">
-                      <div className="service-icon-dot sm" style={{ background: selectedService?.color || '#F8F3EC' }}></div>
+                      <div className="service-icon-dot sm" style={{ background: serviceColor(selectedService) }}></div>
                     </div>
                     <div className="booking-row-content">
+                      {multi ? (
+                        <button type="button" className="form-input form-input-service form-input-picker tap"
+                          onClick={() => setPicker(true)}>
+                          {bookForm.service_search || <span className="form-input-placeholder">Chọn Dịch Vụ</span>}
+                        </button>
+                      ) : (
                       <div className="pos-relative">
                         <input
                           type="text"
@@ -87,7 +98,7 @@ export default function CreateBookingModal({
                               }
                               return (
                                 <div key={s.id} className="autocomplete-item" onMouseDown={() => handleSelectSuggestion('service', s)}>
-                                  <div className="service-icon-dot sm" style={{ background: s.color || '#F8F3EC' }}></div>
+                                  <div className="service-icon-dot sm" style={{ background: serviceColor(s) }}></div>
                                   <div className="customer-info">
                                     <div className="autocomplete-name">{s.name}</div>
                                     <div className="customer-phone">{formatPrice(s.price)}</div>
@@ -98,13 +109,14 @@ export default function CreateBookingModal({
                           </div>
                         )}
                       </div>
+                      )}
                     </div>
                   </div>
 
                   {/* 1 Row: Ngày & Giờ */}
                   <div className="booking-row no-hover">
                     <div className="booking-row-icon">
-                      <img src={clockIcon} alt="date" />
+                      <Clock size={24} color="#A8A29E" />
                     </div>
                     <div className="booking-row-content new-customer-fields">
                       <div className="booking-date-container">
@@ -183,7 +195,7 @@ export default function CreateBookingModal({
                         <TimePickerInput
                           value={bookForm.start_time}
                           onChange={val => {
-                            setBookForm(f => ({ ...f, start_time: val, end_time: calculateEndTime(val, selectedService?.duration_minutes || 0) }));
+                            setBookForm(f => ({ ...f, start_time: val, end_time: calculateEndTime(val, newBookingMinutes(bookForm, byId, selectedService)) }));
                           }}
                         />
                         <span className="time-separator-text">—</span>
@@ -201,7 +213,7 @@ export default function CreateBookingModal({
                       {customerView === 'selected' || customerView === 'creating' ? (
                         <div className="customer-avatar customer-avatar-selected">{getInitial(bookForm.customer_name, 'A', { upper: true })}</div>
                       ) : (
-                        <img src={userIcon} alt="user" />
+                        <User size={24} color="#A8A29E" />
                       )}
                     </div>
                     <div className="booking-row-content">
@@ -239,7 +251,7 @@ export default function CreateBookingModal({
                                 </div>
                               ))}
                               <div className="autocomplete-footer" onMouseDown={() => handleSelectSuggestion('customer', 'new')}>
-                                <FiPlus /> Tạo Khách Mới
+                                <Plus /> Tạo Khách Mới
                               </div>
                             </div>
                           )}
@@ -267,11 +279,11 @@ export default function CreateBookingModal({
                   {/* 1 Row: Chi nhánh */}
                   <div className="booking-row no-hover">
                     <div className="booking-row-icon">
-                      <img src={shopIcon} alt="branch" />
+                      <Storefront size={24} color="#A8A29E" />
                     </div>
                     <div className="booking-row-content">
                       <select className="form-select form-select-clean"
-                        value={bookForm.branch_id} onChange={e => setBookForm(prev => ({ ...prev, branch_id: e.target.value }))}>
+                        value={bookForm.branch_id} onChange={e => onBranchChange(e.target.value)}>
                         {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                       </select>
                     </div>
@@ -316,7 +328,7 @@ export default function CreateBookingModal({
                   {/* 1 Row: Ghi chú */}
                   <div className="booking-row no-hover">
                     <div className="booking-row-icon">
-                      <img src={noteIcon} alt="notes" />
+                      <Note size={24} color="#A8A29E" />
                     </div>
                     <div className="booking-row-content">
                       <input className="form-input form-input-clean"
@@ -335,6 +347,15 @@ export default function CreateBookingModal({
           </div >
         )
       }
+      {modalOpen && multi && (
+        <ServicePickerSheet
+          open={picker}
+          services={services}
+          initial={bookForm.service_ids?.length ? bookForm.service_ids : (bookForm.service_id ? [bookForm.service_id] : [])}
+          onClose={ids => { setPicker(false); if (ids) onServiceIds(ids.filter(id => byId(id))); }}
+          onPlaceholder={() => { setPicker(false); onServiceIds([]); }}
+        />
+      )}
     </>
   );
 }

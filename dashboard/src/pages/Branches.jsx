@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FiPlus, FiEdit2, FiTrash2, FiMapPin } from 'react-icons/fi';
+import { Plus, MapPin, X } from '@phosphor-icons/react';
 import { getBranches, createBranch, updateBranch, deleteBranch } from '../api';
 import { CardSkeleton } from '../components/ui/Skeleton';
 import { notifyError } from '../utils/notify';
@@ -161,7 +161,7 @@ function Branches() {
           <p className="page-subtitle">Quản lý các chi nhánh spa</p>
         </div>
         <button className="btn btn-primary" onClick={openCreate}>
-          <FiPlus /> Thêm chi nhánh
+          <Plus /> Thêm chi nhánh
         </button>
       </div>
 
@@ -180,7 +180,7 @@ function Branches() {
                       {branch.image_url ? (
                         <img src={branch.image_url} alt={branch.name} />
                       ) : (
-                        <FiMapPin size={24} color="#888" />
+                        <MapPin size={24} color="#888" />
                       )}
                     </div>
                     <div className="branch-details">
@@ -232,10 +232,7 @@ function Branches() {
               <div className="modal-header">
                 <h3>{editing ? 'Sửa chi nhánh' : 'Thêm chi nhánh'}</h3>
                 <button className="modal-close" aria-label="Đóng" onClick={() => setModalOpen(false)}>
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M19 5L5 19" stroke="black" stroke-miterlimit="10"></path>
-                    <path d="M5 5L19 19" stroke="black" stroke-miterlimit="10"></path>
-                  </svg>
+                  <X size={24} />
                 </button>
               </div>
               <form onSubmit={handleSubmit}>

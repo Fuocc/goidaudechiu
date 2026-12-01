@@ -1,0 +1,570 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CaretLeft, CaretDown, PersonSimpleRun, CalendarDots, NoteBlank, Check,
+  Warning, Users
+} from '@phosphor-icons/react';
+import { ActionsChevron, AddPlus, OpenCaret, StaffStar } from './figmaIcons';
+import { getInitial } from '../../utils/format';
+import { installTapRipple } from '../../components/motion/tapRipple';
+import { setCollapsed } from '../../components/motion/collapse';
+import Roll from '../../components/motion/Roll';
+import ServiceListEditor from './ServiceListEditor';
+import ServicePickerSheet from './ServicePickerSheet';
+import StaffPickerScreen from './StaffPickerScreen';
+import TimePickerScreen from './TimePickerScreen';
+import CustomerPickerScreen from './CustomerPickerScreen';
+import { GroupSections } from './GroupGuests';
+import { groupAction, groupGuests, groupTotal } from './groupView';
+import EditSheet, { SheetLine } from './EditSheet';
+import { applyPicks, initialServiceIds, resetToPlaceholder, serviceLookup, summarize } from './serviceList';
+import {
+  STATUS_OPTIONS, busyStaffSheet, conflictSheet, dateLabel, guestLine, hm12, primaryAction,
+  screenStatus, staffAvailability, statusChange, statusMeta
+} from './editBooking';
+import heroBooked from '../../assets/edit-booking/hero-booked.webp';
+import heroCancelled from '../../assets/edit-booking/hero-cancelled.webp';
+import heroArrived from '../../assets/edit-booking/hero-arrived.webp';
+import heroCompleted from '../../assets/edit-booking/hero-completed.webp';
+import heroGroup from '../../assets/edit-booking/hero-group.webp';
+import '../../styles/edit-booking.css';
+
+// Hình đầu trang theo trạng thái: bản dựng sẵn từ Figma (shader "Hatching" cần WebGPU, điện thoại chưa chạy được)
+const HERO = { booked: heroBooked, cancelled: heroCancelled, arrived: heroArrived, completed: heroCompleted };
+const hhmm = t => String(t || '').slice(0, 5);
+const toMinutes = t => { const [h, m] = hhmm(t).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+const toHHMM = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+// Màn "Chỉnh lịch" trên điện thoại (Figma Edit Booking 58731:840). Desktop vẫn dùng BookingDetailModal.
+// Không có nút Lưu: mỗi lần chọn xong (giờ, nhân viên, dịch vụ, kéo đổi thứ tự) là tự lưu, kèm thông báo có "Hoàn tác".
+// Trạng thái đổi qua viên thuốc trên hình hoặc nút dưới cùng. Mọi việc lưu đi qua onSave / onStatus
+// (Bookings.jsx) với các khay hỏi (nhóm, vướng mắc) ở đây.
+export default function EditBookingScreen({
+  booking, edit, members, services, lookup, employees, schedules, dayBookings, loadedDate,
+  isModified, busy, onEditChange, onDateTime, onServiceIds, onSave, onStatus, onClose, loadDay,
+  group = false, onOpenGuest, onAddGuest, intent = null, onAutoSave = async () => true, onNewCustomer, searchCustomers,
+  onGuestServices = async () => true,
+  onGuestStaff = async () => true,
+  onLeaveGroup = async () => true
+}) {
+  const [picker, setPicker] = useState({ open: false, focusId: null });
+  const [guestPicker, setGuestPicker] = useState({ open: false, member: null, focusId: null }); // Lịch nhóm: dịch vụ của một khách
+  const [guestStaff, setGuestStaff] = useState({ open: false, member: null }); // Lịch nhóm: nhân viên của một khách
+  const [staffPicker, setStaffPicker] = useState(false);
+  const [timePicker, setTimePicker] = useState(false);
+  const [custPicker, setCustPicker] = useState(false);
+  const [sheet, setSheet] = useState(null); // { type, data, closing }
+  const answerRef = useRef(null); // resolve của khay đang mở
+  const wantTimeRef = useRef(false); // bấm "Chọn giờ khác" trong khay vướng mắc
+  const [pick, setPick] = useState(null); // lựa chọn đang chọn trong khay (trạng thái / nhân viên)
+  const [staffOpen, setStaffOpen] = useState(true);
+  const [noteFocus, setNoteFocus] = useState(false);
+  const noteRef = useRef(null);
+  const staffBodyRef = useRef(null);
+  // Tự lưu: đánh dấu sau mỗi lần chọn, lưu ở lần vẽ kế tiếp (khi các ô sửa đã cập nhật)
+  const pendingRef = useRef(false);
+  const [saveTick, setSaveTick] = useState(0);
+  const markSave = () => { pendingRef.current = true; setSaveTick(t => t + 1); };
+
+  useEffect(() => { installTapRipple(); }, []);
+
+  // Thanh dưới cùng: cuộn xuống thì ẩn; cuộn lên, hoặc dừng cuộn quá 3.5s, thì hiện lại
+  const [barAway, setBarAway] = useState(false);
+  const lastYRef = useRef(0);
+  const idleRef = useRef(null);
+  const onScroll = (e) => {
+    const y = e.currentTarget.scrollTop;
+    const dy = y - lastYRef.current;
+    lastYRef.current = y;
+    if (dy > 2 && y > 8) setBarAway(true);
+    else if (dy < -2) setBarAway(false);
+    clearTimeout(idleRef.current);
+    idleRef.current = setTimeout(() => setBarAway(false), 3500);
+  };
+  useEffect(() => () => clearTimeout(idleRef.current), []);
+
+  const status = screenStatus(booking.status);
+  const meta = statusMeta(status);
+  const name = booking.temporary_name || booking.customers?.name || 'Khách';
+  const [nameDraft, setNameDraft] = useState(null); // tên đang gõ (null = không sửa)
+  const isGroup = members.length > 1;
+  const contact = (members.find(m => m.customers?.name)?.customers?.name) || name;
+  const ids = edit.service_ids || [];
+  const total = summarize(ids, lookup).price;
+  // Lịch nhóm (Figma G1): mỗi khách một khối; sửa ngày giờ / ghi chú / trạng thái áp cho cả nhóm
+  const guests = useMemo(() => (group ? groupGuests(members, services) : []), [group, members, services]);
+  const action = group ? groupAction(status, groupTotal(guests)) : primaryAction(status, total);
+  // Tên / khách đặt sửa ở đâu: Lịch nhóm → khách đầu (khách đặt) cho cả nhóm; Chỉnh lịch → lịch này
+  const contactBooking = group ? (guests[0]?.booking || booking) : booking;
+  const shownName = group ? (guests[0]?.name || contact) : name;
+  const employee = employees.find(e => e.id === edit.employee_id) || (edit.employee_id && booking.employees?.id === edit.employee_id ? booking.employees : null);
+  const employeeName = id => employees.find(e => e.id === id)?.name || (booking.employees?.id === id ? booking.employees.name : '');
+
+  // Nhân viên rảnh chỉ tính được cho ngày đang tải trên lịch
+  const staffRows = useMemo(() => (
+    edit.booking_date === loadedDate
+      ? staffAvailability({ employees, schedules, bookings: dayBookings, bookingId: booking.id, start: edit.start_time, end: edit.end_time })
+      : employees.map(e => ({ id: e.id, name: e.name, free: true, label: '' }))
+  ), [employees, schedules, dayBookings, booking.id, edit.start_time, edit.end_time, edit.booking_date, loadedDate]);
+  // Lịch nhóm: người rảnh theo giờ của riêng khách đang chọn nhân viên
+  const gm = guestStaff.member;
+  const guestStaffRows = useMemo(() => (
+    gm && gm.booking_date === loadedDate
+      ? staffAvailability({ employees, schedules, bookings: dayBookings, bookingId: gm.id, start: gm.start_time, end: gm.end_time })
+      : employees.map(e => ({ id: e.id, name: e.name, free: true, label: '' }))
+  ), [gm, employees, schedules, dayBookings, loadedDate]);
+
+  // --- Khay hỏi: trả Promise, đóng khay = null ---
+  const ask = (type, data = {}, initialPick = null) => new Promise(resolve => {
+    answerRef.current?.(null);
+    answerRef.current = resolve;
+    setPick(initialPick);
+    setSheet({ type, data, closing: false });
+  });
+  // Đóng khay nhưng giữ nội dung tới khi trượt xuống xong
+  const answer = (value) => {
+    const resolve = answerRef.current;
+    answerRef.current = null;
+    setSheet(s => (s ? { ...s, closing: true } : s));
+    resolve?.(value);
+  };
+
+  const askers = {
+    // Tự lưu không hỏi phạm vi (docs/booking-rules.md): Lịch nhóm = cả nhóm, lịch một khách = chỉ khách này. Hủy vẫn hỏi.
+    scope: (groupSize, kind = 'save') => (group ? Promise.resolve('group')
+      : kind === 'save' ? Promise.resolve('booking') : ask('group', { groupSize, kind })),
+    conflict: async (conflicts, payload, opts = {}) => {
+      const r = await ask('conflict', {
+        ...conflictSheet(conflicts, { name, start: hhmm(edit.start_time), end: hhmm(edit.end_time) }),
+        canPickStaff: opts.canPickStaff !== false
+      });
+      if (r === 'pick_time') { wantTimeRef.current = true; return null; }
+      return r;
+    }
+  };
+
+  // Sau khi bấm "Chọn giờ khác" → mở khay đổi ngày giờ
+  const afterPrompts = () => {
+    if (!wantTimeRef.current) return;
+    wantTimeRef.current = false;
+    openDateSheet();
+  };
+
+  // Lưu các thay đổi đang sửa. Trả true khi đã lưu (hoặc không có gì để lưu).
+  const saveEdits = async () => {
+    if (!isModified) return true;
+    const ok = await onSave(askers);
+    afterPrompts();
+    return ok === true;
+  };
+
+  useEffect(() => {
+    if (!pendingRef.current || busy) return;
+    pendingRef.current = false;
+    if (isModified) saveEdits();
+  }, [saveTick, busy]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Rời màn này (quay lại, hoặc mở lịch một khách trong nhóm). Thay đổi đã tự lưu; còn sót thì lưu nốt rồi mới đi.
+  const leave = async (then) => {
+    if (busy) return;
+    if (!isModified || await saveEdits()) then();
+  };
+  const goBack = () => leave(onClose);
+  const openGuest = (member, intentKey) => leave(() => onOpenGuest?.(member, intentKey));
+
+  const changeStatus = async (to) => {
+    if (busy || !to || statusChange(status, to).kind === 'none') return;
+    if (!(await saveEdits())) return;
+    await onStatus(to, askers);
+    afterPrompts();
+  };
+
+  const openStatusSheet = async () => {
+    if (busy) return;
+    const to = await ask('status', {}, status);
+    if (to) changeStatus(to);
+  };
+
+  // Mở màn Chọn nhân viên (Figma S2)
+  const openStaffSheet = () => { if (!busy) setStaffPicker(true); };
+  const closeStaffPicker = (chosen) => {
+    setStaffPicker(false);
+    if (chosen !== undefined && chosen !== (edit.employee_id || '')) {
+      onEditChange({ employee_id: chosen, employee_search: employeeName(chosen) });
+      markSave();
+    }
+  };
+
+  // Màn Chọn ngày và giờ (Figma S5)
+  const duration = summarize(ids, lookup).minutes || (toMinutes(edit.end_time) - toMinutes(edit.start_time));
+  const openDateSheet = () => { if (!busy) setTimePicker(true); };
+  const closeTimePicker = (res) => {
+    setTimePicker(false);
+    if (!res) return;
+    let changed = false;
+    if (res.date !== edit.booking_date || res.start !== hhmm(edit.start_time)) { onDateTime(res.date, res.start); changed = true; }
+    if (!group && res.employee_id !== undefined && res.employee_id !== (edit.employee_id || '')) {
+      onEditChange({ employee_id: res.employee_id, employee_search: employeeName(res.employee_id) });
+      changed = true;
+    }
+    if (changed) markSave();
+  };
+  // Giờ có chấm vàng: nhân viên đang chọn không rảnh → khay D6 (đổi sang người rảnh hoặc vẫn giữ)
+  const askBusyStaff = ({ date, start, employeeId, data }) => {
+    const end = toHHMM(toMinutes(start) + duration);
+    const d = busyStaffSheet({ employees, schedules: data.schedules, bookings: data.bookings, bookingId: booking.id, employeeId, start, end });
+    return ask('conflict', d).then(r => (r && typeof r === 'object' ? r : null));
+  };
+
+  const toggleStaff = () => {
+    setCollapsed(staffBodyRef.current, staffOpen);
+    setStaffOpen(o => !o);
+  };
+
+  // Tên khách: sửa tại chỗ, rời ô (hoặc Enter) thì tự lưu kèm thông báo. Bỏ trống → trả lại tên cũ.
+  const commitName = async () => {
+    const draft = nameDraft;
+    if (draft === null) return;
+    if (!draft.trim() || draft.trim() === shownName) { setNameDraft(null); return; }
+    await onAutoSave({ name: draft }, contactBooking);
+    setNameDraft(null);
+  };
+  // Ghi chú: rời ô thì tự lưu kèm thông báo
+  const commitNote = () => {
+    setNoteFocus(false);
+    if ((edit.notes || '') !== (booking.notes || '')) onAutoSave({ notes: edit.notes || '' }, booking);
+  };
+  // Dòng khách → màn Chọn khách hàng (S1), điền sẵn tên đang có
+  const openCustPicker = () => { if (!busy) setCustPicker(true); };
+  const pickCustomer = (c) => { setCustPicker(false); onAutoSave({ customer: c }, contactBooking); };
+  const pickWalkIn = () => { setCustPicker(false); onAutoSave({ walkIn: true }, contactBooking); };
+
+  // Tên khách dài thì xuống dòng: ô cao theo chữ
+  const nameRef = useRef(null);
+  useEffect(() => {
+    const el = nameRef.current;
+    if (!el) return;
+    el.style.height = '0px';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [nameDraft, shownName]);
+
+  // Ghi chú: bấm dòng thì sửa ngay tại chỗ
+  useEffect(() => {
+    const el = noteRef.current;
+    if (!el) return;
+    el.style.height = '0px';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [edit.notes, noteFocus]);
+
+  // Mở từ khay thao tác nhanh của Lịch nhóm (B4): đi thẳng tới việc đã chọn sau khi màn trượt vào
+  useEffect(() => {
+    if (!intent || intent === 'details') return undefined;
+    const t = setTimeout(() => {
+      if (intent === 'time') openDateSheet();
+      else if (intent === 'service') setPicker({ open: true, focusId: null });
+      else if (intent === 'staff') openStaffSheet();
+      else if (intent === 'note') noteRef.current?.focus();
+      else if (intent.startsWith('status:')) changeStatus(intent.slice(7));
+    }, 380);
+    return () => clearTimeout(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const showStaffButton = !employee && !['arrived', 'completed'].includes(status);
+  const sheetOpen = !!sheet && !sheet.closing;
+
+  return (
+    <div className="eb" role="dialog" aria-modal="true" aria-label={group ? 'Lịch nhóm' : 'Chỉnh lịch'}>
+      <div className="eb-scroll" onScroll={onScroll}>
+        <div className="eb-hero">
+          <img className="eb-hero-img" src={group && status === 'booked' ? heroGroup : HERO[status]} alt="" aria-hidden="true" />
+          <div className="eb-top">
+            <button type="button" className="eb-back tap" aria-label="Quay lại" onClick={goBack}>
+              <CaretLeft size={24} />
+            </button>
+            <h2 className="eb-title">{group ? 'Lịch nhóm' : 'Chỉnh lịch'}</h2>
+          </div>
+          <button type="button" className="eb-pill tap" onClick={openStatusSheet} aria-label={`Trạng thái: ${meta.label}`}>
+            <span className="eb-dot" style={{ background: meta.dot }} />
+            <span className="eb-pill-l"><Roll text={meta.label} /></span>
+            <CaretDown size={20} color="#44403C" />
+          </button>
+        </div>
+
+        <div className="eb-sheet">
+          <div className="eb-details">
+            <label className="eb-name tap">
+              <textarea ref={nameRef} rows={1} className="eb-name-in" value={nameDraft ?? shownName} aria-label="Tên khách"
+                autoComplete="off" spellCheck={false} enterKeyHint="done"
+                onChange={e => setNameDraft(e.target.value.replace(/\n/g, ' '))} onBlur={commitName}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+                  if (e.key === 'Escape') { setNameDraft(null); e.currentTarget.blur(); }
+                }} />
+            </label>
+            <div className="eb-field tap" role="button" tabIndex={0} onClick={openCustPicker}
+              onKeyDown={e => { if (e.key === 'Enter') openCustPicker(); }}>
+              {group ? <Users size={20} /> : <PersonSimpleRun size={20} />}
+              <span><Roll text={group ? `${shownName} (${members.length} người)` : guestLine(booking, members)} /></span>
+            </div>
+            <div className="eb-field tap" role="button" tabIndex={0} onClick={openDateSheet}
+              onKeyDown={e => { if (e.key === 'Enter') openDateSheet(); }}>
+              <CalendarDots size={20} />
+              <span><Roll text={dateLabel(edit.booking_date, edit.start_time)} /></span>
+            </div>
+            <label className="eb-field eb-note tap">
+              <NoteBlank size={20} />
+              <textarea ref={noteRef} rows={1} value={edit.notes || ''} placeholder="Thêm ghi chú"
+                onFocus={() => setNoteFocus(true)} onBlur={commitNote}
+                onChange={e => onEditChange({ notes: e.target.value })} />
+            </label>
+          </div>
+
+          {group ? (
+            <GroupSections guests={guests} onOpenGuest={openGuest} onAddGuest={onAddGuest}
+              onPickServices={(m, focusId = null) => { if (!busy) setGuestPicker({ open: true, member: m, focusId }); }}
+              onPickStaff={m => { if (!busy) setGuestStaff({ open: true, member: m }); }}
+              onSaveServices={(m, next) => (busy ? undefined : onGuestServices(m, next, askers).then(afterPrompts))}
+              onLeaveGroup={(m, name) => { if (!busy) onLeaveGroup(m, name); }} />
+          ) : (<>
+          <div className="eb-sec">
+            <ServiceListEditor
+              ids={ids}
+              byId={lookup}
+              startTime={hhmm(edit.start_time)}
+              onChange={next => { onServiceIds(next); markSave(); }}
+              onOpenPicker={focusId => setPicker({ open: true, focusId })}
+              showTimes={status === 'completed'}
+            />
+          </div>
+
+          <div className="eb-sec">
+            <div className="se-head tap" role="button" tabIndex={0} aria-expanded={staffOpen}
+              onClick={e => { if (!e.target.closest('.se-title')) toggleStaff(); }}
+              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleStaff(); } }}>
+              <button type="button" className="se-title tap" onClick={openStaffSheet}>
+                Nhân viên <OpenCaret />
+              </button>
+              <span className={`se-chev ${staffOpen ? '' : 'shut'}`}><ActionsChevron /></span>
+            </div>
+            <div className="eb-staff-body" ref={staffBodyRef}>
+              <div className="eb-staff tap" role="button" tabIndex={0} onClick={openStaffSheet}
+                onKeyDown={e => { if (e.key === 'Enter') openStaffSheet(); }}>
+                {employee ? (
+                  <>
+                    <span className="eb-av ring"><span>{getInitial(employee.name, '?', { upper: true })}</span></span>
+                    <span className="eb-staff-nm">{employee.name}</span>
+                    <span className="eb-staff-t">{hm12(edit.start_time)} — <b>{hm12(edit.end_time)}</b></span>
+                  </>
+                ) : (
+                  <>
+                    <StaffStar />
+                    <span className="eb-staff-nm">Nhân viên trống</span>
+                    <span className="eb-staff-def">Mặc định</span>
+                  </>
+                )}
+              </div>
+              {showStaffButton && (
+                <div className="eb-add-wrap">
+                  <button type="button" className="eb-add tap" onClick={openStaffSheet}>
+                    <AddPlus /> Chọn nhân viên
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+          </>)}
+        </div>
+      </div>
+
+      <div className={`eb-bar ${barAway ? 'away' : ''}`}>
+        <button type="button" className="eb-cta tap tap-light" disabled={action.disabled || busy}
+          onClick={() => changeStatus(action.to)}>
+          <Roll text={busy ? 'Đang lưu…' : action.label} />
+        </button>
+      </div>
+
+      <CustomerPickerScreen
+        open={custPicker}
+        query={shownName === 'Khách' ? '' : shownName}
+        currentId={contactBooking.temporary_name ? null : (contactBooking.customer_id || contactBooking.customers?.id || null)}
+        onClose={() => setCustPicker(false)}
+        onPick={pickCustomer}
+        onWalkIn={pickWalkIn}
+        onNew={q => { setCustPicker(false); onNewCustomer?.(q); }}
+        search={searchCustomers}
+      />
+
+      <ServicePickerSheet
+        open={picker.open}
+        focusId={picker.focusId}
+        services={services}
+        initial={ids}
+        onClose={picked => {
+          setPicker(p => ({ ...p, open: false }));
+          const next = picked && applyPicks(ids, picked, lookup);
+          if (next) { onServiceIds(next); markSave(); }
+        }}
+        onPlaceholder={() => {
+          setPicker(p => ({ ...p, open: false }));
+          const hold = resetToPlaceholder(services);
+          if (hold) { onServiceIds(hold); markSave(); }
+        }}
+      />
+
+      {/* Lịch nhóm: chọn dịch vụ cho một khách, lưu ngay cho khách đó */}
+      {group && (
+        <ServicePickerSheet
+          open={guestPicker.open}
+          focusId={guestPicker.focusId}
+          services={services}
+          initial={guestPicker.member ? initialServiceIds(guestPicker.member) : []}
+          onClose={picked => {
+            const m = guestPicker.member;
+            setGuestPicker(p => ({ ...p, open: false }));
+            if (!m || !picked) return;
+            const own = initialServiceIds(m);
+            const next = applyPicks(own, picked, serviceLookup(services, m));
+            if (next) onGuestServices(m, next, askers).then(afterPrompts);
+          }}
+          onPlaceholder={() => {
+            const m = guestPicker.member;
+            setGuestPicker(p => ({ ...p, open: false }));
+            const hold = resetToPlaceholder(services);
+            if (m && hold) onGuestServices(m, hold, askers).then(afterPrompts);
+          }}
+        />
+      )}
+
+      {/* Chọn trạng thái */}
+      <EditSheet open={sheetOpen && sheet.type === 'status'} onClose={() => answer(null)}
+        title="Chọn trạng thái cho lịch hẹn này"
+        actions={[{ key: 'go', label: pick && pick !== status ? 'Cập nhật trạng thái' : 'Giữ nguyên', primary: true, round: true }]}
+        onAction={() => answer(pick && pick !== status ? pick : null)}>
+        <div className="ebs-body ebs-opts" role="radiogroup">
+          {STATUS_OPTIONS.map(o => {
+            const blocked = statusChange(status, o.key).kind === 'blocked';
+            return (
+              <button key={o.key} type="button" role="radio" aria-checked={pick === o.key} disabled={blocked}
+                className={`ebs-opt tap ${pick === o.key ? 'on' : ''}`} onClick={() => setPick(o.key)}>
+                <span className="eb-dot" style={{ background: o.dot }} />
+                <span className="ebs-opt-l">{o.label}</span>
+                <span className="ebs-ck"><Check size={20} color="#25836B" /></span>
+              </button>
+            );
+          })}
+        </div>
+      </EditSheet>
+
+      {/* Chọn nhân viên (Figma S2) */}
+      <StaffPickerScreen open={staffPicker} rows={staffRows} current={edit.employee_id || ''} onClose={closeStaffPicker} />
+      {/* Lịch nhóm: chọn nhân viên cho một khách, lưu ngay cho khách đó */}
+      {group && (
+        <StaffPickerScreen open={guestStaff.open} rows={guestStaffRows} current={gm?.employee_id || ''}
+          onClose={chosen => {
+            setGuestStaff(p => ({ ...p, open: false }));
+            if (gm && chosen !== undefined && chosen !== (gm.employee_id || '')) onGuestStaff(gm, chosen, askers).then(afterPrompts);
+          }} />
+      )}
+
+      {/* Chọn ngày và giờ (Figma S5) */}
+      <TimePickerScreen open={timePicker} date={edit.booking_date} start={edit.start_time} duration={duration}
+        employeeId={group ? '' : edit.employee_id || ''} employees={employees} loadDay={loadDay}
+        onDot={askBusyStaff} onClose={closeTimePicker} allowPast={status === 'completed' || status === 'cancelled'} />
+
+      {/* Lịch nhóm: cả nhóm hay chỉ lịch này */}
+      <EditSheet open={sheetOpen && sheet.type === 'group'} onClose={() => answer(null)}
+        icon={<Users size={24} />}
+        title={sheet?.data.kind === 'cancel' ? `Hủy lịch cho cả nhóm của ${contact}?` : `Lưu thay đổi này cho cả nhóm của ${contact}?`}
+        actions={sheet?.type === 'group' ? [
+          { key: 'group', label: `${sheet.data.kind === 'cancel' ? 'Hủy cả nhóm' : 'Lưu cho cả nhóm'} (${sheet.data.groupSize} người)`, primary: true },
+          { key: 'booking', label: sheet.data.kind === 'cancel' ? 'Chỉ hủy lịch hẹn này' : 'Chỉ cập nhật lịch hẹn này' }
+        ] : []}
+        onAction={answer} />
+
+      {/* Vướng mắc khi lưu */}
+      {sheet?.type === 'conflict' && (
+        <ConflictSheet open={sheetOpen} data={sheet.data} staffRows={staffRows} pick={pick} setPick={setPick}
+          onAnswer={answer} employeeName={employeeName} />
+      )}
+    </div>
+  );
+}
+
+function StaffRow({ id, name, label, on, onPick, empty }) {
+  return (
+    <button type="button" className={`ebs-staff-row tap ${on ? 'on' : ''}`} role="radio" aria-checked={on}
+      onClick={() => onPick(id)}>
+      {empty
+        ? <StaffStar />
+        : <span className="eb-av"><span>{getInitial(name, '?', { upper: true })}</span></span>}
+      <span className="ebs-staff-nm">{name}</span>
+      <span className="ebs-staff-l">{label}</span>
+    </button>
+  );
+}
+
+// Khay vướng mắc theo Figma: một NV bận (chọn NV trống), không còn NV trống, nhiều vấn đề, nhóm.
+// Trả lời: null = không lưu (chọn giờ khác / bỏ thay đổi), { allow, employee_id } = lưu.
+function ConflictSheet({ open, data, staffRows, pick, setPick, onAnswer, employeeName }) {
+  const { variant } = data;
+  const canPick = data.canPickStaff && (variant === 'staff_busy' || variant === 'no_staff');
+  const rows = data.rows ? data.rows.filter(r => r.free && r.id !== data.busyEmployeeId)
+    : variant === 'staff_busy'
+    ? staffRows.filter(r => r.free && r.id !== data.busyEmployeeId && r.name !== data.busyEmployee)
+    : staffRows;
+  const picked = canPick && pick ? employeeName(pick) : '';
+
+  let actions;
+  if (variant === 'group') {
+    actions = [{ key: 'save', label: 'Lưu thay đổi', primary: true }, { key: 'back', label: 'Bỏ thay đổi' }];
+  } else if (picked) {
+    actions = [
+      { key: 'with', label: `Lưu với ${picked}`, primary: true },
+      variant === 'no_staff'
+        ? { key: 'later', label: 'Vẫn lưu, chọn nhân viên sau' }
+        : { key: 'save', label: `Vẫn lưu cho ${data.busyEmployee}` }
+    ];
+  } else {
+    actions = [
+      { key: 'time', label: 'Chọn giờ khác', primary: true },
+      variant === 'no_staff' && data.canPickStaff
+        ? { key: 'later', label: 'Vẫn lưu, chọn nhân viên sau' }
+        : { key: 'save', label: 'Vẫn lưu' }
+    ];
+  }
+
+  const onAction = (key) => {
+    if (key === 'save') onAnswer({ allow: true });
+    else if (key === 'with') onAnswer({ allow: variant === 'no_staff', employee_id: pick });
+    else if (key === 'later') onAnswer({ allow: true, employee_id: null });
+    else onAnswer(key === 'time' ? 'pick_time' : null);
+  };
+
+  return (
+    <EditSheet open={open} onClose={() => onAnswer(null)} icon={<Warning size={24} color="#E6A02A" />}
+      title={data.title}
+      subtitle={data.subtitle ? <span className="ebs-bullet">• {data.subtitle}</span> : null}
+      actions={actions} onAction={onAction}>
+      {variant === 'issues' && (
+        <div className="ebs-body ebs-text"><ul>{data.lines.map((l, i) => <SheetLine key={i} {...l} />)}</ul></div>
+      )}
+      {variant === 'group' && (
+        <div className="ebs-body ebs-text">
+          {data.groups.map(g => (
+            <div key={g.guest} className="ebs-guest">
+              <p className="ebs-guest-h">{g.guest}</p>
+              <ul>{g.lines.map((l, i) => <SheetLine key={i} {...l} />)}</ul>
+            </div>
+          ))}
+        </div>
+      )}
+      {canPick && rows.length > 0 && (
+        <div className="ebs-body ebs-free">
+          <p className="ebs-free-h">{variant === 'staff_busy' ? 'Chọn nhân viên trống:' : 'Nhân viên rảnh sớm nhất:'}</p>
+          <div className="ebs-staff">
+            {rows.map(r => <StaffRow key={r.id} {...r} on={pick === r.id} onPick={id => setPick(p => (p === id ? null : id))} />)}
+          </div>
+        </div>
+      )}
+    </EditSheet>
+  );
+}

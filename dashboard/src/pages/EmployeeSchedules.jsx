@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { FiChevronLeft, FiChevronRight, FiPlus } from 'react-icons/fi';
+import { CaretLeft, CaretRight, Plus, X } from '@phosphor-icons/react';
 import { getEmployees, getEmployeeSchedules, createBulkSchedule, deleteEmployeeSchedule, getBranches } from '../api';
 import { toast } from 'react-toastify'
 import { TableSkeleton, MobileCardSkeleton } from '../components/ui/Skeleton';
@@ -257,7 +257,7 @@ function EmployeeSchedules() {
             <BusyLabel busy={creatingDefault} text="Đang tạo...">Tạo lịch mặc định (9:00AM - 10:00PM)</BusyLabel>
           </button>
           <button className="btn btn-primary" onClick={() => openScheduleModal()}>
-            <FiPlus /> Xếp lịch
+            <Plus /> Xếp lịch
           </button>
         </div>
       </div>
@@ -274,9 +274,9 @@ function EmployeeSchedules() {
           </select>
         </div>
         <div className="cal-toolbar-right">
-          <button className="btn btn-sm btn-ghost" aria-label="Tuần trước" onClick={goPrev}><FiChevronLeft /></button>
+          <button className="btn btn-sm btn-ghost" aria-label="Tuần trước" onClick={goPrev}><CaretLeft /></button>
           <span className="cal-week-label">{weekLabel}</span>
-          <button className="btn btn-sm btn-ghost" aria-label="Tuần sau" onClick={goNext}><FiChevronRight /></button>
+          <button className="btn btn-sm btn-ghost" aria-label="Tuần sau" onClick={goNext}><CaretRight /></button>
           <button className="btn btn-sm btn-secondary" onClick={goToday}>Hôm nay</button>
         </div>
       </div>
@@ -407,10 +407,7 @@ function EmployeeSchedules() {
             <div className="modal-header">
               <h3>Xếp lịch làm việc</h3>
               <button className="modal-close" aria-label="Đóng" onClick={() => setModalOpen(false)}>
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M19 5L5 19" stroke="black" stroke-miterlimit="10"></path>
-                  <path d="M5 5L19 19" stroke="black" stroke-miterlimit="10"></path>
-                </svg>
+                <X size={24} />
               </button>
             </div>
             <form onSubmit={handleSubmit}>

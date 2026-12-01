@@ -1,5 +1,6 @@
 import { getInitial } from '../../utils/format';
 import BusyLabel from '../../components/BusyLabel';
+import { X, Clock } from '@phosphor-icons/react';
 
 // Popup xác nhận đổi giờ / nhân viên sau khi kéo-thả thẻ lịch
 // Component trình bày: state + handler vẫn nằm ở Bookings.jsx, truyền vào qua props.
@@ -19,17 +20,14 @@ export default function DragConfirmDialog({
             <div className="drag-confirm-header">
               <h3 className="drag-confirm-title">Xác nhận thay đổi?</h3>
               <button className="modal-close" aria-label="Đóng" onClick={handleDragCancel} disabled={dragSaving}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                  <path d="M19 5L5 19" stroke="black" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"></path>
-                  <path d="M5 5L19 19" stroke="black" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"></path>
-                </svg>
+                <X size={20} />
               </button>
             </div>
             <div className="drag-confirm-body">
               <div className="drag-confirm-label">Từ:</div>
               <div className="drag-confirm-row">
                 <div className="drag-confirm-time-icon">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#888" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                  <Clock size={18} color="#888" />
                 </div>
                 <span className="drag-confirm-time">{dragConfirm.fromTime}</span>
                 <div className="drag-confirm-staff-badge">
@@ -40,7 +38,7 @@ export default function DragConfirmDialog({
               <div className="drag-confirm-label">Thành:</div>
               <div className="drag-confirm-row">
                 <div className="drag-confirm-time-icon">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#888" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                  <Clock size={18} color="#888" />
                 </div>
                 <span className="drag-confirm-time">{dragConfirm.toTime}</span>
                 <div className="drag-confirm-staff-badge">

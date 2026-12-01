@@ -39,6 +39,16 @@ export const DISPLAY_FALLBACK_DAY_HOURS = { isOpen: true, open: '09:00', close: 
 
 // ---- Dịch vụ ----
 export const SERVICE_CATEGORIES = ['Gội Đầu', 'Massage', 'Combo', '4 Tay', 'Dịch vụ thêm'];
+// Màu chấm dịch vụ theo nhóm (Figma "Dev notes · Service category colours"). Chỉ hiện dạng chấm 16×16, bo 5.
+// Nhóm trống/lạ → Khác; dịch vụ Giữ chỗ luôn dùng màu Giữ chỗ.
+export const SERVICE_CATEGORY_COLORS = {
+  'Gội Đầu': '#F7CC87',
+  'Massage': '#C587F7',
+  'Combo': '#87A7F7',
+  'Dịch vụ thêm': '#EA7B7B'
+};
+export const OTHER_CATEGORY_COLOR = '#51E2BE';       // Khác
+export const PLACEHOLDER_SERVICE_COLOR = '#D6D3D1';  // Giữ chỗ
 export const SERVICE_COLORS = [
   '#EDF4EB', // Green
   '#F8EDDD', // Orange

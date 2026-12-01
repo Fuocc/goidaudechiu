@@ -5,7 +5,10 @@ Booking spa treatments across several branches, by customers online, by staff on
 ## Language
 
 **Booking**:
-One guest's appointment: one guest, one therapist, one bed, one time slot at one branch.
+One guest's appointment: one guest, one therapist, one bed, one time slot at one branch. A Booking holds one or more Services, done back to back in their order by the same therapist on the same bed.
+
+**Service**:
+A treatment on the menu (e.g. "Ý dễ chịu", 60 phút). A Booking's Services, in order, make up its length and price.
 _Avoid_: lịch nhóm (for a single guest's appointment), group booking
 
 **Group**:
@@ -35,3 +38,21 @@ _Avoid_: last booking time
 **Late arrival grace**:
 How many minutes after the Last booking time a guest booked at that time may still be checked in without a warning.
 _Avoid_: buffer (buffer is the rest time between two guests of one therapist)
+
+## Staff chat
+
+**Conversation**:
+A chat thread between staff logins: a Branch group, a Direct message, or the chat with the AI assistant. Staff only; customers never take part.
+_Avoid_: group chat (a **Group** is guests booked together), nhóm (alone)
+
+**Branch group**:
+The Conversation for one branch, created automatically. Its members are the therapists whose Home branch it is, plus the logins an admin adds; admins can change who is in it and can see every branch's Branch group.
+_Avoid_: group, group chat, nhóm lịch
+
+**Direct message**:
+A Conversation between exactly two staff logins.
+_Avoid_: private chat, inbox
+
+**Therapist login**:
+A staff login that belongs to one therapist, sent by an admin as an invite from that therapist's page. For now it sees what any staff login sees.
+_Avoid_: employee account

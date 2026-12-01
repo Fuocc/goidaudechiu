@@ -4,6 +4,37 @@
 const { toMinutes, toHHMM, endTime } = require('./timeOfDay');
 const { placeBookings } = require('./bookingEngine');
 const { isHoldBooking } = require('./holds');
+const { bookingLength, buildServiceRows, guardRows, totalPrice, sameServiceList, SERVICE_LIST_SELECT, withServiceList } = require('./serviceList');
+
+// Danh sách dịch vụ đọc kèm lịch khi sửa (đủ để tính thời lượng, giá, và hoàn tác)
+const LIST_FOR_CHANGE = 'booking_services(position, service_id, price, duration_minutes)';
+
+// Dịch vụ "Giữ chỗ" (dashboard tạo lịch không chọn dịch vụ) — bị bỏ khi lịch có dịch vụ thật
+const PLACEHOLDER_SERVICE_NAME = 'giữ chỗ';
+
+/**
+ * Danh sách dịch vụ mới từ service_ids (thuần, #38). Dịch vụ đã có trên lịch giữ giá + thời lượng lúc chọn;
+ * dịch vụ mới lấy theo thực đơn. Có dịch vụ thật → bỏ "Giữ chỗ".
+ * @returns {{ rows, changed } | { refused }}
+ */
+function planServiceList(booking, serviceIds, catalog = []) {
+  if (!Array.isArray(serviceIds) || serviceIds.length === 0) return { refused: 'Lịch phải có ít nhất 1 dịch vụ' };
+  const byId = new Map(catalog.map(s => [s.id, s]));
+  const isPlaceholder = (id) => (byId.get(id)?.name || '').trim().toLowerCase() === PLACEHOLDER_SERVICE_NAME;
+  const ids = serviceIds.some(id => !isPlaceholder(id)) ? serviceIds.filter(id => !isPlaceholder(id)) : serviceIds;
+  const current = guardRows(booking);
+  const unused = [...current];
+  let rows;
+  try {
+    rows = ids.map(id => {
+      const i = unused.findIndex(r => r.service_id === id);
+      return i >= 0 ? unused.splice(i, 1)[0] : buildServiceRows([id], catalog)[0];
+    });
+  } catch (err) {
+    return { refused: err.message };
+  }
+  return { rows, changed: JSON.stringify(rows) !== JSON.stringify(current) };
+}
 
 // Field không gửi (undefined) → giữ giá trị cũ của lịch
 const pick = (change, booking, key) => (change[key] !== undefined ? change[key] : booking[key]);
@@ -18,7 +49,13 @@ const pick = (change, booking, key) => (change[key] !== undefined ? change[key] 
  *   placementChanged: NV / chi nhánh / ngày / giờ thật sự đổi → phải qua booking engine;
  *   không đổi (VD chỉ sửa ghi chú) → ghi thẳng, lịch vốn đã chồng nhau vẫn lưu được.
  */
-function planChange({ booking, service, change, scope, group = [], customer = null }) {
+function planChange({ booking, service, catalog = [], change, scope, group = [], customer = null }) {
+  // Nhân viên gửi danh sách dịch vụ (service_ids, có thứ tự) — #38
+  let list = null;
+  if (change.service_ids !== undefined) {
+    list = planServiceList(booking, change.service_ids, catalog);
+    if (list.refused) return { refused: list.refused };
+  }
   const start_time = pick(change, booking, 'start_time');
   const booking_date = pick(change, booking, 'booking_date');
   const startChanged = toMinutes(start_time) !== toMinutes(booking.start_time);
@@ -27,7 +64,7 @@ function planChange({ booking, service, change, scope, group = [], customer = nu
   // Field áp cho cả nhóm (docs/booking-rules.md › "Group rules"); NV và giờ kết thúc luôn chỉ cho khách này
   // Dashboard luôn gửi lại mọi field: "" và null cùng nghĩa là trống → không tính là đổi
   const changed = (key) => change[key] !== undefined && (change[key] || null) !== (booking[key] || null);
-  const serviceChanged = changed('service_id');
+  const serviceChanged = list ? list.changed : changed('service_id');
   const branchChanged = changed('branch_id');
   const notesChanged = changed('notes');
   const internalNoteChanged = changed('internal_note');
@@ -41,10 +78,29 @@ function planChange({ booking, service, change, scope, group = [], customer = nu
   const others = group.filter(g => g.id !== booking.id && g.status !== 'cancelled');
   if (others.length && groupWideChanged && !scope) return { scopeRequired: true, groupSize: others.length + 1 };
 
+  // Thời lượng + giá: giữ dịch vụ → theo danh sách dịch vụ đang có của lịch (tổng, spec #36);
+  // đổi sang 1 dịch vụ khác (kiểu cũ) hoặc lịch chưa có danh sách → theo dịch vụ đó
+  // "Cả nhóm" + danh sách dịch vụ (owner 1/12): đổi sang → mọi khách cùng danh sách; thêm (add_service_ids) →
+  // nối vào danh sách riêng của từng khách. Dịch vụ khách đã có giữ giá + thời lượng lúc chọn.
+  const guestLists = new Map();
+  if (list && scope === 'group' && others.length) {
+    const add = Array.isArray(change.add_service_ids) ? change.add_service_ids : null;
+    for (const g of others) {
+      const own = guardRows(g).map(r => r.service_id);
+      const ids = add ? [...(own.length ? own : [g.service_id].filter(Boolean)), ...add] : change.service_ids;
+      const gl = planServiceList(g, ids, catalog);
+      if (gl.refused) return { refused: gl.refused };
+      if (gl.changed) guestLists.set(g.id, gl.rows);
+    }
+  }
+  const keepList = !serviceChanged && Array.isArray(booking.booking_services) && booking.booking_services.length > 0;
+  const length = list?.changed ? list.rows.reduce((sum, r) => sum + r.duration_minutes, 0)
+    : keepList ? bookingLength(booking) : (service.duration_minutes || 60);
   // Dashboard gửi end_time (kéo dài / rút ngắn trên lịch) thì dùng đúng giờ đó
-  const end_time = change.end_time || endTime(start_time, service.duration_minutes || 60);
+  // Danh sách dịch vụ đổi (#38) → giờ kết thúc luôn theo tổng danh sách mới (dashboard gửi lại end_time cũ)
+  const end_time = (!list?.changed && change.end_time) || endTime(start_time, length);
   const set = {
-    service_id: pick(change, booking, 'service_id'),
+    service_id: list ? list.rows[0].service_id : pick(change, booking, 'service_id'),
     branch_id: pick(change, booking, 'branch_id'),
     employee_id: pick(change, booking, 'employee_id'),
     customer_id: pick(change, booking, 'customer_id'),
@@ -52,10 +108,13 @@ function planChange({ booking, service, change, scope, group = [], customer = nu
     booking_date: pick(change, booking, 'booking_date'),
     start_time,
     end_time,
-    total_price: service.price || 0, // như luồng tạo lịch: giá dịch vụ, không nhân số khách
+    // như luồng tạo lịch: giá dịch vụ (lịch nhiều dịch vụ: tổng), không nhân số khách
+    total_price: list?.changed ? totalPrice(list.rows) : keepList ? totalPrice(guardRows(booking)) : (service.price || 0),
     notes: pick(change, booking, 'notes'),
     internal_note: pick(change, booking, 'internal_note')
   };
+  // Danh sách đổi → ghi cùng lúc với giờ qua booking_guard_write (thay cả danh sách)
+  if (list?.changed) set.services = list.rows;
   const placementChanged = set.employee_id !== booking.employee_id
     || set.branch_id !== booking.branch_id
     || set.booking_date !== booking.booking_date
@@ -82,13 +141,16 @@ function planChange({ booking, service, change, scope, group = [], customer = nu
 
   // Cả nhóm: field áp cho cả nhóm đã đổi → chép sang mọi khách chưa hủy; NV mỗi người giữ nguyên.
   // Giờ (ADR 0001): cùng giờ bắt đầu mới, mỗi người giữ thời lượng đang đặt; chỉ đổi ngày → giữ giờ bắt đầu của mình.
-  if (scope === 'group' && groupWideChanged) {
+  if (scope === 'group' && (groupWideChanged || guestLists.size)) {
     for (const g of others) {
       const s = {};
       let moved = false;
-      if (timingChanged || serviceChanged) {
-        // Đổi dịch vụ → thời lượng của dịch vụ mới; không thì giữ thời lượng đang đặt của khách đó
-        const length = serviceChanged ? (service.duration_minutes || 60) : toMinutes(g.end_time) - toMinutes(g.start_time);
+      const gRows = guestLists.get(g.id);
+      const gServiceChanged = list ? !!gRows : serviceChanged;
+      if (timingChanged || gServiceChanged) {
+        // Đổi dịch vụ → thời lượng của danh sách / dịch vụ mới; không thì giữ thời lượng đang đặt của khách đó
+        const length = gRows ? gRows.reduce((sum, r) => sum + r.duration_minutes, 0)
+          : (gServiceChanged ? (service.duration_minutes || 60) : toMinutes(g.end_time) - toMinutes(g.start_time));
         const start = startChanged ? start_time : toHHMM(toMinutes(g.start_time));
         if (toMinutes(start) + length > 24 * 60) {
           return { refused: 'Áp cho cả nhóm làm lịch của khách khác trong nhóm vượt qua nửa đêm. Hãy chọn giờ khác hoặc "Chỉ khách này".' };
@@ -99,7 +161,8 @@ function planChange({ booking, service, change, scope, group = [], customer = nu
         moved = timingChanged || toMinutes(end) !== toMinutes(g.end_time);
       }
       if (branchChanged) { s.branch_id = set.branch_id; moved = true; }
-      if (serviceChanged) Object.assign(s, { service_id: set.service_id, total_price: set.total_price });
+      if (gRows) Object.assign(s, { service_id: gRows[0].service_id, total_price: totalPrice(gRows), services: gRows });
+      else if (gServiceChanged) Object.assign(s, { service_id: set.service_id, total_price: set.total_price });
       // Mỗi field chỉ chép khi chính nó đổi (dashboard không gửi ghi chú nội bộ khi sửa ghi chú)
       if (notesChanged) s.notes = set.notes;
       if (internalNoteChanged) s.internal_note = set.internal_note;
@@ -112,7 +175,7 @@ function planChange({ booking, service, change, scope, group = [], customer = nu
 }
 /**
  * Bước lên kế hoạch check-in (thuần): khách đến → bắt đầu từ "bây giờ", giữ thời lượng dịch vụ, status = arrived.
- * @param booking  lịch được bấm check-in, kèm services(duration_minutes)
+ * @param booking  lịch được bấm check-in, kèm services(duration_minutes) + booking_services (thời lượng = tổng)
  * @param group    các lịch cùng nhóm (kèm services; có thể gồm cả lịch đã hủy)
  * @param scope    'booking' | 'group' | undefined (lịch thuộc nhóm mà không gửi → hỏi)
  * @param start    "HH:MM" giờ check-in (đã làm tròn)
@@ -124,7 +187,7 @@ function planCheckIn({ booking, group = [], scope, start }) {
 
   const arriving = scope === 'group' ? [booking, ...others] : [booking];
   return {
-    targets: arriving.map(b => ({ id: b.id, start, end: endTime(start, b.services?.duration_minutes || 60) }))
+    targets: arriving.map(b => ({ id: b.id, start, end: endTime(start, bookingLength(b)) }))
   };
 }
 
@@ -194,10 +257,13 @@ function planRestore(rows) {
       if (key === 'status' && !RESTORE_STATUSES.includes(snapshot.status)) continue;
       set[key] = snapshot[key];
     }
+    // Danh sách dịch vụ (spec #36): snapshot có danh sách khác hiện tại → ghi lại đúng danh sách cũ
+    const services = Array.isArray(snapshot.booking_services) && snapshot.booking_services.length > 0
+      && !sameServiceList(current, snapshot) ? guardRows(snapshot) : undefined;
     const status = set.status ?? current.status;
     const placementChanged = status !== 'cancelled'
       && (current.status === 'cancelled' || PLACEMENT_FIELDS.some(key => key in set));
-    targets.push({ id: current.id, set, placementChanged });
+    targets.push(services ? { id: current.id, set, services, placementChanged } : { id: current.id, set, placementChanged });
     if (placementChanged || status === 'cancelled') excludeIds.push(current.id);
     if (!placementChanged) continue;
 
@@ -234,8 +300,30 @@ const UPDATED_SELECT = `
   services(name, duration_minutes, price),
   employees(name),
   beds(name),
-  branches(name)
+  branches(name),
+  ${SERVICE_LIST_SELECT}
 `;
+
+/**
+ * Phần ghi của 1 lịch: dịch vụ không đổi thì bỏ service_id — booking_guard_write thấy service_id
+ * (không kèm danh sách) sẽ thay danh sách bằng đúng 1 dịch vụ, làm mất dịch vụ thứ 2 trở đi.
+ */
+function writeSet(from, set) {
+  if (!('service_id' in set) || (set.service_id || null) !== (from.service_id || null)) return set;
+  const { service_id: _same, ...rest } = set;
+  return rest;
+}
+
+/**
+ * 1 dòng "updates" cho booking_guard_write: danh sách dịch vụ (#38) đi cạnh set ("services"), không nằm trong
+ * các cột cần ghi — DB đọc r->'services' để thay danh sách, còn set chỉ gồm cột của bảng bookings.
+ */
+function guardUpdate(id, from, set) {
+  const { services, ...columns } = set;
+  const row = { id, set: writeSet(from, columns) };
+  if (services) row.services = services;
+  return row;
+}
 
 /**
  * Đổi 1 lịch đã có: kiểm tra → (tùy chọn) cập nhật hồ sơ khách → ghi (đổi vị trí thì qua booking engine)
@@ -244,7 +332,7 @@ const UPDATED_SELECT = `
  *
  * @param opts.source   'staff' | 'ai'
  * @param opts.scope    'booking' | 'group' | undefined (lịch thuộc nhóm đổi field áp cho cả nhóm mà không gửi → SCOPE_REQUIRED)
- * @param opts.change   service_id, branch_id, employee_id, booking_date, start_time, end_time, notes,
+ * @param opts.change   service_id | service_ids (danh sách có thứ tự, #38), branch_id, employee_id, booking_date, start_time, end_time, notes,
  *                      internal_note, customer_id, temporary_name, customer_update ({ name, phone, email, habits })
  * @param opts.confirm  true = đã bấm "Vẫn lưu" cho vướng mắc; hoặc (conflicts) => boolean (token xác nhận của AI)
  * @returns { ok: true, booking, before, groupUpdatedIds, groupBookings, snapshot } | { ok: false, code: 'SCOPE_REQUIRED', groupSize }
@@ -254,7 +342,7 @@ async function changeBooking(supabase, { source, bookingId, scope, change, confi
   if (scope !== undefined && scope !== 'booking' && scope !== 'group') throw new Error(`Scope không hợp lệ: ${scope}`);
   const fail = (status, error) => ({ ok: false, status, error });
 
-  const { data: booking, error: bkErr } = await supabase.from('bookings').select('*').eq('id', bookingId).single();
+  const { data: booking, error: bkErr } = await supabase.from('bookings').select(`*, ${LIST_FOR_CHANGE}`).eq('id', bookingId).single();
   if (bkErr || !booking) return fail(404, 'Booking not found');
 
   // Lịch giữ chỗ tạm thời do khách đang đặt online: không cho sửa (xóa internal_note sẽ làm job dọn giữ chỗ bỏ sót)
@@ -268,8 +356,22 @@ async function changeBooking(supabase, { source, bookingId, scope, change, confi
   // NV được CHỌN trong lần sửa này (khác NV đang xếp) → giữ đúng người cho khách này, bận / ngoài ca thì hỏi "Vẫn lưu?"
   const employeeChosen = change.employee_id !== undefined && (change.employee_id || null) !== (booking.employee_id || null);
 
-  const { data: service, error: svcErr } = await supabase.from('services').select('id, duration_minutes, price').eq('id', serviceId).single();
-  if (svcErr || !service) return fail(404, 'Service not found');
+  // Danh sách dịch vụ (#38): đọc thực đơn của các dịch vụ được chọn; dịch vụ lạ / danh sách rỗng → bước lên kế hoạch từ chối
+  let catalog = [];
+  let service;
+  if (change.service_ids !== undefined) {
+    const ids = Array.isArray(change.service_ids) ? [...new Set(change.service_ids.filter(id => typeof id === 'string'))] : [];
+    if (ids.length) {
+      const { data: rows, error: catErr } = await supabase.from('services').select('id, name, duration_minutes, price').in('id', ids);
+      if (catErr) throw catErr;
+      catalog = rows || [];
+    }
+    service = catalog[0] || {};
+  } else {
+    const { data: svc, error: svcErr } = await supabase.from('services').select('id, duration_minutes, price').eq('id', serviceId).single();
+    if (svcErr || !svc) return fail(404, 'Service not found');
+    service = svc;
+  }
 
   const { data: branch, error: brErr } = await supabase.from('branches').select('id').eq('id', branchId).single();
   if (brErr || !branch) return fail(404, 'Branch not found');
@@ -284,7 +386,7 @@ async function changeBooking(supabase, { source, bookingId, scope, change, confi
   // Khách cùng nhóm (kể cả đã hủy — bước lên kế hoạch tự bỏ qua)
   let group = [];
   if (booking.group_booking_id) {
-    const { data: members, error: grpErr } = await supabase.from('bookings').select('*')
+    const { data: members, error: grpErr } = await supabase.from('bookings').select(`*, ${LIST_FOR_CHANGE}`)
       .eq('group_booking_id', booking.group_booking_id).neq('id', booking.id);
     if (grpErr) throw grpErr;
     group = members || [];
@@ -300,7 +402,7 @@ async function changeBooking(supabase, { source, bookingId, scope, change, confi
     customer = cust;
   }
 
-  const plan = planChange({ booking, service, change, scope, group, customer });
+  const plan = planChange({ booking, service, catalog, change, scope, group, customer });
   if (plan.scopeRequired) return { ok: false, code: 'SCOPE_REQUIRED', groupSize: plan.groupSize };
   if (plan.refused) return fail(400, plan.refused);
 
@@ -379,7 +481,9 @@ async function changeBooking(supabase, { source, bookingId, scope, change, confi
           return {
             updates: rows.map(r => {
               const a = byRef.get(r.id);
-              return { id: r.id, set: a ? { ...r.set, employee_id: a.employee_id, bed_id: a.bed_id } : r.set };
+              const row = guardUpdate(r.id, r.from, r.set);
+              if (a) row.set = { ...row.set, employee_id: a.employee_id, bed_id: a.bed_id };
+              return row;
             })
           };
         }
@@ -395,18 +499,22 @@ async function changeBooking(supabase, { source, bookingId, scope, change, confi
         return { ok: false, code: 'BOOKING_CONFLICT', conflicts };
       }
     } else {
-      // Ngoại lệ có chủ ý với quy tắc "mọi vị trí qua booking engine": nhánh này chỉ chạy khi vị trí KHÔNG đổi
-      // (NV / chi nhánh / ngày / giờ ghi lại đúng giá trị cũ) và chỉ 1 lịch → không cần khóa + kiểm tra trùng
-      const { error: upErr } = await supabase.from('bookings').update(target.set).eq('id', booking.id);
+      // Vị trí KHÔNG đổi (NV / chi nhánh / ngày / giờ ghi lại đúng giá trị cũ) và chỉ 1 lịch → không cần khóa
+      // + kiểm tra trùng; vẫn ghi qua booking_guard_write để danh sách dịch vụ đổi cùng service_id (1 transaction)
+      const { data: written, error: upErr } = await supabase.rpc('booking_guard_write', {
+        p: { updates: [guardUpdate(booking.id, booking, target.set)] }
+      });
       if (upErr) throw upErr;
+      if (!written?.ok) throw new Error('booking_guard_write không ghi được lịch');
     }
   } catch (writeErr) {
     await rollbackCustomer();
     throw writeErr;
   }
 
-  const { data: updated, error: selErr } = await supabase.from('bookings').select(UPDATED_SELECT).eq('id', booking.id).single();
+  const { data: updatedRow, error: selErr } = await supabase.from('bookings').select(UPDATED_SELECT).eq('id', booking.id).single();
   if (selErr) throw selErr;
+  const updated = withServiceList(updatedRow);
   broadcast('booking.updated', updated);
 
   const groupUpdatedIds = siblings.map(s => s.id);
@@ -414,7 +522,7 @@ async function changeBooking(supabase, { source, bookingId, scope, change, confi
   if (groupUpdatedIds.length) {
     const { data: moved, error: movedErr } = await supabase.from('bookings').select(UPDATED_SELECT).in('id', groupUpdatedIds);
     if (movedErr) throw movedErr;
-    groupBookings = moved || [];
+    groupBookings = (moved || []).map(withServiceList);
     groupBookings.forEach(m => broadcast('booking.updated', m));
   }
 
@@ -500,9 +608,10 @@ async function changeStatus(supabase, { source, bookingId, scope, status, confir
     }
   }
 
-  const { data: rows, error: selErr } = await supabase.from('bookings').select(UPDATED_SELECT).in('id', ids);
+  const { data: rawRows, error: selErr } = await supabase.from('bookings').select(UPDATED_SELECT).in('id', ids);
   if (selErr) throw selErr;
-  (rows || []).forEach(r => broadcast('booking.updated', r));
+  const rows = (rawRows || []).map(withServiceList);
+  rows.forEach(r => broadcast('booking.updated', r));
 
   return {
     ok: true,
@@ -528,12 +637,13 @@ async function restoreBookings(supabase, { rows, broadcast = () => { } }) {
   if (!rows.length) return { restoredIds: [], failedIds: [] };
   const plan = planRestore(rows);
   const setOf = new Map(plan.targets.map(t => [t.id, t.set]));
+  const servicesOf = new Map(plan.targets.filter(t => t.services).map(t => [t.id, t.services]));
   const effOf = new Map(rows.map(({ current }) => [current.id, { ...current, ...setOf.get(current.id) }]));
   const lockDates = [...new Set(rows.flatMap(({ current }) => [current.booking_date, effOf.get(current.id).booking_date]))];
 
   // Lịch không chiếm lại chỗ (ghi chú, dịch vụ, về trạng thái hủy…) ghi cùng lệnh đầu tiên
   const placedIds = new Set(plan.batches.flatMap(b => b.items.map(it => it.ref)));
-  const others = plan.targets.filter(t => !placedIds.has(t.id) && Object.keys(t.set).length).map(t => t.id);
+  const others = plan.targets.filter(t => !placedIds.has(t.id) && (Object.keys(t.set).length || t.services)).map(t => t.id);
   const [first] = rows;
   const batches = plan.batches.length || !others.length
     ? plan.batches
@@ -556,7 +666,8 @@ async function restoreBookings(supabase, { rows, broadcast = () => { } }) {
         return {
           updates: ids.map(id => {
             const a = byRef.get(id);
-            return { id, set: a ? { ...setOf.get(id), employee_id: a.employee_id, bed_id: a.bed_id } : setOf.get(id) };
+            const set = a ? { ...setOf.get(id), employee_id: a.employee_id, bed_id: a.bed_id } : setOf.get(id);
+            return servicesOf.has(id) ? { id, set, services: servicesOf.get(id) } : { id, set };
           })
         };
       }
@@ -567,7 +678,7 @@ async function restoreBookings(supabase, { rows, broadcast = () => { } }) {
   if (restoredIds.length) {
     const { data: restored, error } = await supabase.from('bookings').select(UPDATED_SELECT).in('id', restoredIds);
     if (error) throw error;
-    (restored || []).forEach(r => broadcast('booking.updated', r));
+    (restored || []).forEach(r => broadcast('booking.updated', withServiceList(r)));
   }
   return { restoredIds, failedIds };
 }
@@ -602,7 +713,7 @@ async function reassignEmployee(supabase, { source, fromEmployeeId, toEmployeeId
     }
     const { data: updated, error: selErr } = await supabase.from('bookings').select(UPDATED_SELECT).eq('id', item.ref).single();
     if (selErr) throw selErr;
-    broadcast('booking.updated', updated);
+    broadcast('booking.updated', withServiceList(updated));
     moved.push({ booking_id: item.ref, new_employee_id: result.assignments[0].employee_id });
   }
   return { moved, unassignedIds };
@@ -618,4 +729,87 @@ async function rotateTour(supabase, branchId, employeeId) {
   await supabase.from('settings').upsert({ key: tourKey, value: tour }, { onConflict: 'key' });
 }
 
-module.exports = { planChange, planCheckIn, planStatusChange, planRestore, planReassign, changeBooking, changeStatus, restoreBookings, reassignEmployee, RESTORE_FIELDS };
+/**
+ * Tách khỏi nhóm (thuần) — docs/booking-rules.md › "Group rules": Tách khỏi nhóm (owner 30/11).
+ * Chỉ đổi liên kết nhóm + số khách; khách giữ tên, khách đặt, dịch vụ, giờ, NV, giường, trạng thái (không xếp lại chỗ).
+ * Nhóm còn lại có ≤ 1 khách chưa hủy → nhóm kết thúc, mọi lịch còn lại thành lịch thường.
+ * @returns {{ targets: { id, set }[], dissolved: boolean } | { refused: string }}
+ */
+function planLeaveGroup({ booking, group = [] }) {
+  if (!booking?.group_booking_id) return { refused: 'Lịch này không thuộc nhóm nào.' };
+  const rest = group.filter(g => g.id !== booking.id);
+  const dissolved = rest.filter(g => g.status !== 'cancelled').length <= 1;
+  return {
+    dissolved,
+    targets: [
+      { id: booking.id, set: { group_booking_id: null, num_guests: 1 } },
+      ...rest.map(g => ({ id: g.id, set: dissolved ? { group_booking_id: null, num_guests: 1 } : { num_guests: rest.length } }))
+    ]
+  };
+}
+
+/**
+ * Tách 1 khách khỏi nhóm, ghi cả nhóm trong 1 giao dịch (booking_guard_write, không xếp lại chỗ).
+ * @returns { ok: true, booking, dissolved, updatedIds, snapshot } | { ok: false, status, error }
+ *   snapshot = các dòng trước khi tách — để "Hoàn tác" (POST /bookings/undo) đưa về nhóm cũ
+ */
+async function leaveGroup(supabase, { bookingId, broadcast = () => { } }) {
+  const fail = (code, error) => ({ ok: false, status: code, error });
+  const { data: booking, error: bkErr } = await supabase.from('bookings').select('*').eq('id', bookingId).maybeSingle();
+  if (bkErr) throw bkErr;
+  if (!booking) return fail(404, 'Booking not found');
+  if (isHoldBooking(booking)) return fail(409, 'Đây là lịch giữ chỗ tạm thời của khách đang đặt online, không thể tách khỏi nhóm.');
+
+  let group = [];
+  if (booking.group_booking_id) {
+    const { data: members, error: grpErr } = await supabase.from('bookings').select('*')
+      .eq('group_booking_id', booking.group_booking_id).neq('id', booking.id);
+    if (grpErr) throw grpErr;
+    group = members || [];
+  }
+  const plan = planLeaveGroup({ booking, group });
+  if (plan.refused) return fail(400, plan.refused);
+
+  const ids = plan.targets.map(t => t.id);
+  const { data: before, error: snapErr } = await supabase.from('bookings')
+    .select('*, booking_services(position, service_id, price, duration_minutes)').in('id', ids);
+  if (snapErr) throw snapErr;
+
+  const result = await placeBookings(supabase, {
+    source: 'staff',
+    branchId: booking.branch_id,
+    date: booking.booking_date,
+    items: [],
+    lockDates: [...new Set([booking, ...group].map(b => b.booking_date))],
+    build: () => ({ updates: plan.targets.map(t => ({ id: t.id, set: t.set })) })
+  });
+  if (!result.ok) return fail(409, 'Không tách được khỏi nhóm, hãy thử lại.');
+
+  const { data: rows, error } = await supabase.from('bookings').select(UPDATED_SELECT).in('id', ids);
+  if (error) throw error;
+  const updated = (rows || []).map(withServiceList);
+  updated.forEach(r => broadcast('booking.updated', r));
+  return {
+    ok: true,
+    booking: updated.find(r => r.id === booking.id),
+    dissolved: plan.dissolved,
+    updatedIds: ids,
+    snapshot: before || []
+  };
+}
+
+/**
+ * Danh sách dịch vụ cho lịch MỚI (#40, nhân viên tạo / AI tạo): theo thứ tự đã chọn, bỏ "Giữ chỗ" khi có dịch vụ thật.
+ * @returns {{ rows, duration, price } | { refused }} duration + price = tổng các dòng
+ */
+function planNewServices(serviceIds, catalog = []) {
+  const plan = planServiceList({}, serviceIds, catalog);
+  if (plan.refused) return plan;
+  return {
+    rows: plan.rows,
+    duration: plan.rows.reduce((sum, r) => sum + r.duration_minutes, 0),
+    price: totalPrice(plan.rows)
+  };
+}
+
+module.exports = { planNewServices, planLeaveGroup, leaveGroup, guardUpdate, planChange, planCheckIn, planStatusChange, planRestore, planReassign, changeBooking, changeStatus, restoreBookings, reassignEmployee, writeSet, RESTORE_FIELDS };

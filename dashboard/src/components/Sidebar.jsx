@@ -19,6 +19,7 @@ import BusyLabel from './BusyLabel';
 import { CalendarIcon, BellIcon, SmileIcon, TagIcon, StoreIcon, UsersIcon, UserIcon, ClockIcon, ExternalLinkIcon, SettingsIcon, LogOutIcon } from './sidebar/SidebarIcons';
 import MobileBottomNav from './sidebar/MobileBottomNav';
 import NotificationPanel from './sidebar/NotificationPanel';
+import { serviceNames } from '../pages/bookings/serviceList';
 
 function Sidebar({ user, onLogout }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -184,7 +185,7 @@ function Sidebar({ user, onLogout }) {
         const mapped = data.map(n => {
           const bk = n.bookings || {};
           const customerName = bk.temporary_name || bk.customers?.name || n.customer_name || 'Khách Lạ';
-          const serviceName = bk.services?.name || n.service_name || 'Dịch vụ';
+          const serviceName = serviceNames(bk) || n.service_name || 'Dịch vụ';
           const branchName = bk.branches?.name || n.branch_name || 'Chi nhánh';
           const employeeName = bk.employees?.name || '';
           const numGuests = bk.num_guests || 1;

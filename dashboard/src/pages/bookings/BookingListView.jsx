@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isHoldBooking, isSpamWarningBooking, bookingStatusLabel } from '../../utils/booking';
-import { FiCalendar, FiAlertTriangle, FiUsers, FiUserCheck, FiTrash2, FiMessageCircle } from 'react-icons/fi';
+import { CalendarBlank, Warning, Users, UserCheck, Trash, ChatCircle } from '@phosphor-icons/react';
 import { formatPrice, formatTime, setGroupHighlight } from './helpers';
+import { serviceNames } from './serviceList';
 
 // Trạng thái chung của thẻ nhóm: các khách khác trạng thái nhau → 'mixed'
 const groupStatusLabel = (status) => (status === 'mixed' ? 'Nhiều trạng thái' : bookingStatusLabel(status));
@@ -11,7 +12,7 @@ const LONG_PRESS_MS = 450;
 const LONG_PRESS_MOVE_PX = 10; // ngón tay lệch quá mức này = đang cuộn → không mở menu
 
 // Nội dung thẻ mobile — dùng cho cả thẻ trong danh sách và bản xem trước trong context menu
-function MobileCardContent({ lead, guestCount, status, endTime, serviceNames, notes, internalNotes }) {
+function MobileCardContent({ lead, guestCount, status, endTime, serviceNames, dotColor, notes, internalNotes }) {
   return (
     <>
       <div className="booking-card-mobile-header">
@@ -20,7 +21,7 @@ function MobileCardContent({ lead, guestCount, status, endTime, serviceNames, no
       </div>
       <div className="booking-card-mobile-body">
         <span className="booking-card-mobile-service">
-          <span className="service-icon-dot sm" style={{ background: lead.services?.color || '#0d8a3f' }}></span>
+          <span className="service-icon-dot sm" style={{ background: dotColor }}></span>
           {serviceNames || '-'}
         </span>
         <span className={`badge badge-${status}`}>{groupStatusLabel(status)}</span>
@@ -92,13 +93,13 @@ function CardContextMenu({ item, rect, onClose, onCheckIn, onCancel, onAskAI }) 
         </div>
         <div className="card-context-menu" role="menu" aria-label="Thao tác lịch hẹn">
           <button type="button" role="menuitem" className="card-context-item" onClick={pick(onCheckIn)}>
-            <span>Khách đến</span><FiUserCheck size={16} />
+            <span>Khách đến</span><UserCheck size={16} />
           </button>
           <button type="button" role="menuitem" className="card-context-item" onClick={pick(onAskAI)}>
-            <span>Chat AI</span><FiMessageCircle size={16} />
+            <span>Chat AI</span><ChatCircle size={16} />
           </button>
           <button type="button" role="menuitem" className="card-context-item danger" onClick={pick(onCancel)}>
-            <span>{isGroup ? `Huỷ lịch cả nhóm (${item.guestCount})` : 'Huỷ lịch'}</span><FiTrash2 size={18} />
+            <span>{isGroup ? `Huỷ lịch cả nhóm (${item.guestCount})` : 'Huỷ lịch'}</span><Trash size={18} />
           </button>
         </div>
       </div>
@@ -192,7 +193,7 @@ export default function BookingListView({
                     <tr>
                       <td colSpan="9">
                         <div className="empty-state" role="alert">
-                          <FiAlertTriangle size={32} />
+                          <Warning size={32} />
                           <h4>Không tải được lịch hẹn</h4>
                           <p>{loadError}</p>
                           <button type="button" className="btn btn-sm btn-primary" onClick={handleRetryLoad}>Thử lại</button>
@@ -203,7 +204,7 @@ export default function BookingListView({
                     <tr>
                       <td colSpan="9">
                         <div className="empty-state">
-                          <FiCalendar size={32} />
+                          <CalendarBlank size={32} />
                           <h4>Không có lịch hẹn</h4>
                           <p>Chưa có lịch hẹn nào trong ngày này</p>
                         </div>
@@ -227,13 +228,13 @@ export default function BookingListView({
                               {b.temporary_name || b.customers?.name || '-'}
                               {groupInfo && (
                                 <span className="group-chip" title={`Khách ${groupInfo.index} trong nhóm ${groupInfo.size} khách`}>
-                                  <FiUsers size={11} /> Nhóm {groupInfo.size}
+                                  <Users size={11} /> Nhóm {groupInfo.size}
                                 </span>
                               )}
                             </div>
                             <div className="list-booking-phone">{b.customers?.phone || ''}</div>
                           </td>
-                          <td>{b.services?.name || '-'}</td>
+                          <td>{serviceNames(b) || '-'}</td>
                           <td>{b.branches?.name || '-'}</td>
                           <td>{new Date(b.booking_date + 'T00:00:00').toLocaleDateString('vi-VN')}</td>
                           <td>{formatTime(b.start_time)} - {formatTime(b.end_time)}</td>
@@ -275,14 +276,14 @@ export default function BookingListView({
                 ))
               ) : loadError ? (
                 <div className="empty-state" role="alert">
-                  <FiAlertTriangle size={32} />
+                  <Warning size={32} />
                   <h4>Không tải được lịch hẹn</h4>
                   <p>{loadError}</p>
                   <button type="button" className="btn btn-sm btn-primary" onClick={handleRetryLoad}>Thử lại</button>
                 </div>
               ) : bookings.length === 0 ? (
                 <div className="empty-state">
-                  <FiCalendar size={32} />
+                  <CalendarBlank size={32} />
                   <h4>Không có lịch hẹn</h4>
                   <p>Chưa có lịch hẹn nào trong ngày này</p>
                 </div>

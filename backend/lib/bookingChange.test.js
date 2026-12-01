@@ -506,3 +506,242 @@ test('hoàn tác: booking engine chỉ bỏ qua lịch đang được xếp lạ
   ]);
   assert.deepEqual(plan.excludeIds, ['A', 'C']);
 });
+
+// --- #37: lịch nhiều dịch vụ — thời lượng = tổng danh sách (spec #36) ---
+const { planCheckIn: planCheckIn37, writeSet } = require('./bookingChange');
+// Lịch 15:00–16:15: Gội dưỡng sinh 60 phút + Massage cổ vai 15 phút
+const twoServices = [
+  { position: 0, service_id: 's1', price: 300000, duration_minutes: 60 },
+  { position: 1, service_id: 's2', price: 150000, duration_minutes: 15 }
+];
+const multi = (o = {}) => booking({ end_time: '16:15:00', total_price: 450000, booking_services: twoServices, ...o });
+
+test('#37 dời lịch 2 dịch vụ (không gửi end_time) → giữ tổng thời lượng 75 phút và tổng giá', () => {
+  const t = only(planChange({ booking: multi(), service: service(), change: { start_time: '17:00' } }));
+  assert.equal(t.set.end_time, '18:15');
+  assert.equal(t.set.total_price, 450000);
+});
+
+test('#37 chỉ sửa ghi chú lịch 2 dịch vụ → không cắt ngắn lịch, không đổi vị trí', () => {
+  const t = only(planChange({ booking: multi(), service: service(), change: { start_time: '15:00', notes: 'Mới' } }));
+  assert.equal(t.set.end_time, '16:15');
+  assert.equal(t.placementChanged, false);
+});
+
+test('#37 đổi sang 1 dịch vụ khác (kiểu cũ) → thời lượng và giá của dịch vụ mới', () => {
+  const s3 = service({ id: 's3', duration_minutes: 90, price: 500000 });
+  const t = only(planChange({ booking: multi(), service: s3, change: { start_time: '15:00', service_id: 's3' } }));
+  assert.equal(t.set.end_time, '16:30');
+  assert.equal(t.set.total_price, 500000);
+});
+
+test('#37 check-in lịch 2 dịch vụ → bắt đầu từ "bây giờ", giữ tổng 75 phút', () => {
+  const plan = planCheckIn37({ booking: multi({ services: { duration_minutes: 60 } }), start: '17:05' });
+  assert.deepEqual(plan.targets, [{ id: 'bk1', start: '17:05', end: '18:20' }]);
+});
+
+test('#37 hoàn tác: danh sách dịch vụ khác lúc trước → ghi lại đúng danh sách cũ, theo thứ tự', () => {
+  const current = booking({ booking_services: [{ position: 0, service_id: 's1', price: 300000, duration_minutes: 60 }] });
+  const plan = planRestore([{ current, snapshot: multi({ end_time: '16:00:00', total_price: 300000 }) }]);
+  assert.deepEqual(only(plan).services, [
+    { service_id: 's1', price: 300000, duration_minutes: 60 },
+    { service_id: 's2', price: 150000, duration_minutes: 15 }
+  ]);
+  // Danh sách như cũ, hoặc snapshot cũ chưa có danh sách → không ghi lại
+  assert.equal(only(planRestore([{ current: multi(), snapshot: multi() }])).services, undefined);
+  assert.equal(only(planRestore([{ current: multi(), snapshot: booking() }])).services, undefined);
+});
+
+test('#37 writeSet: dịch vụ không đổi thì không gửi service_id (DB sẽ thay danh sách bằng 1 dịch vụ)', () => {
+  assert.deepEqual(writeSet({ service_id: 's1' }, { service_id: 's1', notes: 'x' }), { notes: 'x' });
+  assert.deepEqual(writeSet({ service_id: 's1' }, { service_id: 's3', notes: 'x' }), { service_id: 's3', notes: 'x' });
+  assert.deepEqual(writeSet({ service_id: 's1' }, { notes: 'x' }), { notes: 'x' });
+});
+
+// --- #38: nhân viên đổi danh sách dịch vụ của 1 lịch (service_ids, có thứ tự) ---
+// Thực đơn: s1 Gội 60' 300k, s2 Massage cổ vai 15' 150k, s3 Tẩy tế bào chết 30' 200k, hold "Giữ chỗ" 60' 0đ
+const menu = [
+  { id: 's1', name: 'Gội dưỡng sinh', duration_minutes: 60, price: 300000 },
+  { id: 's2', name: 'Massage cổ vai', duration_minutes: 15, price: 150000 },
+  { id: 's3', name: 'Tẩy tế bào chết', duration_minutes: 30, price: 200000 },
+  { id: 'hold', name: 'Giữ chỗ', duration_minutes: 60, price: 0 }
+];
+const oneService = () => booking({ booking_services: [{ position: 0, service_id: 's1', price: 300000, duration_minutes: 60 }] });
+const listPlan = (b, change, extra = {}) => planChange({ booking: b, service: service(), catalog: menu, change: { start_time: '15:00', ...change }, ...extra });
+
+test('#38 thêm dịch vụ thứ 2 → danh sách theo thứ tự, giờ kết thúc = tổng thời lượng, giá = tổng, phải qua booking engine', () => {
+  const t = only(listPlan(oneService(), { service_ids: ['s1', 's3'] }));
+  assert.deepEqual(t.set.services, [
+    { service_id: 's1', price: 300000, duration_minutes: 60 },
+    { service_id: 's3', price: 200000, duration_minutes: 30 }
+  ]);
+  assert.equal(t.set.service_id, 's1');
+  assert.equal(t.set.end_time, '16:30');
+  assert.equal(t.set.total_price, 500000);
+  assert.equal(t.placementChanged, true);
+});
+
+test('#38 đổi thứ tự → giữ đúng thứ tự staff chọn, dịch vụ đầu tiên là service_id', () => {
+  const t = only(listPlan(multi(), { service_ids: ['s2', 's1'] }));
+  assert.deepEqual(t.set.services.map(s => s.service_id), ['s2', 's1']);
+  assert.equal(t.set.service_id, 's2');
+  assert.equal(t.set.end_time, '16:15');
+});
+
+test('#38 dịch vụ đã có trên lịch giữ giá và thời lượng lúc chọn; dịch vụ mới lấy giá thực đơn', () => {
+  // Lúc đặt, Gội 300k / 60'; nay thực đơn tăng lên 350k / 70'
+  const newMenu = menu.map(s => (s.id === 's1' ? { ...s, price: 350000, duration_minutes: 70 } : s));
+  const t = only(planChange({ booking: oneService(), service: service(), catalog: newMenu, change: { start_time: '15:00', service_ids: ['s1', 's2'] } }));
+  assert.deepEqual(t.set.services, [
+    { service_id: 's1', price: 300000, duration_minutes: 60 },
+    { service_id: 's2', price: 150000, duration_minutes: 15 }
+  ]);
+  assert.equal(t.set.total_price, 450000);
+});
+
+test('#38 chọn dịch vụ thật → bỏ "Giữ chỗ"; chỉ có "Giữ chỗ" thì giữ nguyên', () => {
+  const held = booking({ service_id: 'hold', total_price: 0, booking_services: [{ position: 0, service_id: 'hold', price: 0, duration_minutes: 60 }] });
+  const t = only(listPlan(held, { service_ids: ['hold', 's3'] }));
+  assert.deepEqual(t.set.services.map(s => s.service_id), ['s3']);
+  assert.equal(t.set.service_id, 's3');
+  assert.equal(t.set.end_time, '15:30');
+
+  const kept = only(listPlan(held, { service_ids: ['hold'], notes: 'Mới' }));
+  assert.equal(kept.set.services, undefined);
+  assert.equal(kept.placementChanged, false);
+});
+
+test('#38 danh sách rỗng → từ chối, không lưu gì', () => {
+  assert.deepEqual(listPlan(multi(), { service_ids: [] }), { refused: 'Lịch phải có ít nhất 1 dịch vụ' });
+});
+
+test('#38 danh sách như cũ (dashboard gửi lại khi chỉ sửa ghi chú) → không ghi lại danh sách, không đổi vị trí', () => {
+  const t = only(listPlan(multi(), { service_ids: ['s1', 's2'], notes: 'Mới' }));
+  assert.equal(t.set.services, undefined);
+  assert.equal(t.set.end_time, '16:15');
+  assert.equal(t.placementChanged, false);
+});
+
+test('#38 lịch thuộc nhóm: đổi danh sách mà không gửi phạm vi → hỏi "Cả nhóm / Chỉ khách này"', () => {
+  const group = [booking({ id: 'bk2', group_booking_id: 'g1' })];
+  const plan = listPlan(oneService(), { service_ids: ['s1', 's3'] }, { group });
+  assert.deepEqual(plan, { scopeRequired: true, groupSize: 2 });
+});
+
+test('#38 lịch thuộc nhóm + "Chỉ khách này" → chỉ đổi khách này', () => {
+  const group = [booking({ id: 'bk2', group_booking_id: 'g1' })];
+  const t = only(listPlan(oneService(), { service_ids: ['s1', 's3'] }, { group, scope: 'booking' }));
+  assert.equal(t.set.end_time, '16:30');
+});
+
+// Luật đổi (owner 1/12, docs/booking-rules.md › Groups): "Cả nhóm" với danh sách mới → mọi khách cùng danh sách
+test('#42 "Cả nhóm" đổi sang nhiều dịch vụ → mọi khách cùng danh sách, mỗi người tính từ giờ bắt đầu của mình', () => {
+  const guest = booking({ id: 'bk2', group_booking_id: 'g1', start_time: '15:30:00', end_time: '16:30:00',
+    booking_services: [{ position: 0, service_id: 's1', price: 280000, duration_minutes: 60 }] });
+  const plan = listPlan(oneService(), { service_ids: ['s1', 's3'] }, { group: [guest], scope: 'group' });
+  assert.equal(plan.targets.length, 2);
+  const other = plan.targets[1];
+  assert.deepEqual(other.set.services, [
+    { service_id: 's1', price: 280000, duration_minutes: 60 },
+    { service_id: 's3', price: 200000, duration_minutes: 30 }
+  ]);
+  assert.equal(other.set.service_id, 's1');
+  assert.equal(other.set.end_time, '17:00');
+  assert.equal(other.set.total_price, 480000);
+  assert.equal(other.placementChanged, true);
+});
+
+test('#42 "Cả nhóm" thêm dịch vụ → nối vào danh sách riêng của từng khách', () => {
+  const guest = booking({ id: 'bk2', group_booking_id: 'g1', service_id: 's2', start_time: '15:00:00', end_time: '15:15:00',
+    booking_services: [{ position: 0, service_id: 's2', price: 150000, duration_minutes: 15 }] });
+  const plan = listPlan(oneService(), { service_ids: ['s1', 's3'], add_service_ids: ['s3'] }, { group: [guest], scope: 'group' });
+  assert.deepEqual(plan.targets[0].set.services.map(r => r.service_id), ['s1', 's3']);
+  const other = plan.targets[1];
+  assert.deepEqual(other.set.services.map(r => r.service_id), ['s2', 's3']);
+  assert.equal(other.set.service_id, 's2');
+  assert.equal(other.set.end_time, '15:45');
+  assert.equal(other.set.total_price, 350000);
+});
+
+test('#38 dịch vụ không có trong thực đơn → từ chối', () => {
+  assert.match(listPlan(multi(), { service_ids: ['s1', 'nope'] }).refused, /Không tìm thấy dịch vụ/);
+});
+
+test('#38 danh sách đổi + dashboard gửi lại end_time cũ → giờ kết thúc tính theo danh sách mới', () => {
+  const t = only(listPlan(oneService(), { service_ids: ['s1', 's2'], end_time: '16:00' }));
+  assert.equal(t.set.end_time, '16:15');
+});
+
+test('#38 guardUpdate: danh sách dịch vụ đi cạnh set (booking_guard_write đọc "services" ngoài set), không nằm trong cột cần ghi', () => {
+  const { guardUpdate } = require('./bookingChange');
+  const rows = [{ service_id: 's1', price: 300000, duration_minutes: 60 }, { service_id: 's2', price: 150000, duration_minutes: 15 }];
+  assert.deepEqual(
+    guardUpdate('bk1', { service_id: 's1' }, { service_id: 's1', end_time: '16:15', services: rows }),
+    { id: 'bk1', set: { end_time: '16:15' }, services: rows }
+  );
+  // Không đổi danh sách → không gửi "services"
+  assert.deepEqual(guardUpdate('bk1', { service_id: 's1' }, { service_id: 's1', notes: 'x' }), { id: 'bk1', set: { notes: 'x' } });
+});
+
+// --- Tách khỏi nhóm (staff, owner 30/11): chỉ đổi liên kết nhóm, khách giữ mọi thứ khác ---
+const { planLeaveGroup } = require('./bookingChange');
+const member = (id, o = {}) => booking({ id, group_booking_id: 'grp', num_guests: 3, ...o });
+
+test('Tách khỏi nhóm: khách rời nhóm thành lịch thường; nhóm còn ≥ 2 khách thì giữ nhóm, số khách giảm', () => {
+  const plan = planLeaveGroup({ booking: member('a'), group: [member('b'), member('c')] });
+  assert.deepEqual(plan.targets, [
+    { id: 'a', set: { group_booking_id: null, num_guests: 1 } },
+    { id: 'b', set: { num_guests: 2 } },
+    { id: 'c', set: { num_guests: 2 } }
+  ]);
+  assert.equal(plan.dissolved, false);
+});
+
+test('Tách khỏi nhóm 2 khách: nhóm chỉ còn 1 khách → cả hai thành lịch thường', () => {
+  const plan = planLeaveGroup({ booking: member('a', { num_guests: 2 }), group: [member('b', { num_guests: 2 })] });
+  assert.deepEqual(plan.targets, [
+    { id: 'a', set: { group_booking_id: null, num_guests: 1 } },
+    { id: 'b', set: { group_booking_id: null, num_guests: 1 } }
+  ]);
+  assert.equal(plan.dissolved, true);
+});
+
+test('Tách khỏi nhóm: số khách nhóm còn lại không tính khách đã hủy; còn 1 khách chưa hủy → nhóm kết thúc', () => {
+  const plan = planLeaveGroup({ booking: member('a'), group: [member('b'), member('c', { status: 'cancelled' })] });
+  assert.equal(plan.dissolved, true);
+  assert.deepEqual(plan.targets.map(t => t.set.group_booking_id), [null, null, null]);
+});
+
+test('Tách khỏi nhóm: chỉ ghi liên kết nhóm + số khách (tên, khách đặt, giờ, NV, giường, trạng thái giữ nguyên)', () => {
+  const plan = planLeaveGroup({ booking: member('a', { temporary_name: 'Chị Lan' }), group: [member('b'), member('c')] });
+  plan.targets.forEach(t => assert.deepEqual(Object.keys(t.set).sort(), t.id === 'a' ? ['group_booking_id', 'num_guests'] : ['num_guests']));
+});
+
+test('Tách khỏi nhóm: lịch không thuộc nhóm → từ chối', () => {
+  assert.ok(planLeaveGroup({ booking: booking({ group_booking_id: null }), group: [] }).refused);
+});
+
+// #40 — nhân viên tạo lịch với nhiều dịch vụ: thời lượng + giá = tổng, giữ thứ tự, bỏ "Giữ chỗ"
+const { planNewServices } = require('./bookingChange');
+const createMenu = [
+  { id: 'gc', name: 'Giữ chỗ', duration_minutes: 30, price: 0 },
+  { id: 'a', name: 'Ý dễ chịu', duration_minutes: 60, price: 199000 },
+  { id: 'b', name: 'Massage cổ vai gáy', duration_minutes: 45, price: 150000 }
+];
+
+test('tạo lịch 2 dịch vụ → dòng theo thứ tự, thời lượng và giá là tổng', () => {
+  const p = planNewServices(['b', 'a'], createMenu);
+  assert.deepEqual(p.rows.map(r => r.service_id), ['b', 'a']);
+  assert.equal(p.duration, 105);
+  assert.equal(p.price, 349000);
+});
+
+test('tạo lịch có "Giữ chỗ" kèm dịch vụ thật → bỏ "Giữ chỗ"; chỉ "Giữ chỗ" → giữ lại', () => {
+  assert.deepEqual(planNewServices(['gc', 'a'], createMenu).rows.map(r => r.service_id), ['a']);
+  assert.deepEqual(planNewServices(['gc'], createMenu).rows.map(r => r.service_id), ['gc']);
+});
+
+test('tạo lịch danh sách rỗng hoặc dịch vụ không có → từ chối', () => {
+  assert.ok(planNewServices([], createMenu).refused);
+  assert.ok(planNewServices(['zzz'], createMenu).refused);
+});

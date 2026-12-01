@@ -13,8 +13,9 @@ const {
   releaseActiveHoldsForIp, checkSlotBudget, computeSpamFlag
 } = require('../lib/antiSpam');
 const { checkInBooking } = require('../lib/checkIn');
-const { changeBooking, changeStatus, restoreBookings } = require('../lib/bookingChange');
-const { UNDO_MAX_AGE_MS, fingerprintRow, verifyUndoAction } = require('../lib/undoToken');
+const { changeBooking, changeStatus, restoreBookings, leaveGroup, planNewServices } = require('../lib/bookingChange');
+const { UNDO_MAX_AGE_MS, fingerprintRow, verifyUndoAction, signUndoAction } = require('../lib/undoToken');
+const { SERVICE_LIST_SELECT, withServiceList, serviceNames } = require('../lib/serviceList');
 
 // ---- Kiểm tra dữ liệu đầu vào (dùng cho request từ landing page / chưa đăng nhập) ----
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -158,7 +159,8 @@ async function notifyNewBooking(bookingData) {
     }
     // Phân tích dữ liệu khách hàng, dịch vụ và chi nhánh đồng bộ với Dashboard
     let customerName = bookingData.temporary_name || bookingData.customers?.name || bookingData.customer_name || '';
-    let serviceName = bookingData.services?.name || bookingData.service_name || '';
+    // Lịch nhiều dịch vụ (#41): ghi đủ tên, theo thứ tự
+    let serviceName = serviceNames(bookingData) || bookingData.service_name || '';
     let branchName = bookingData.branches?.name || '';
 
     // Nếu thiếu, tự động truy vấn thêm từ Supabase để đảm bảo tên luôn hiển thị chính xác
@@ -311,7 +313,8 @@ router.get('/', async (req, res) => {
         services(name, duration_minutes, price, color),
         employees(name),
         beds(name),
-        branches(name)
+        branches(name),
+        ${SERVICE_LIST_SELECT}
       `)
       .order('booking_date', { ascending: false })
       .order('start_time', { ascending: true });
@@ -324,7 +327,7 @@ router.get('/', async (req, res) => {
 
     const { data, error } = await query;
     if (error) throw error;
-    res.json(data);
+    res.json((data || []).map(withServiceList));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -558,7 +561,7 @@ router.post('/undo', async (req, res) => {
       // Trạng thái hiện tại của các lịch — so với dấu vân tay `after` lúc AI vừa thực hiện
       const { data: currentRows, error: fetchErr } = await supabase
         .from('bookings')
-        .select('*')
+        .select('*, booking_services(position, service_id, price, duration_minutes)')
         .in('id', ids);
       if (fetchErr) throw fetchErr;
       const currentById = new Map((currentRows || []).map(r => [r.id, r]));
@@ -627,13 +630,14 @@ router.get('/:id', async (req, res) => {
         services(name, duration_minutes, price, color),
         employees(name),
         beds(name),
-        branches(name)
+        branches(name),
+        ${SERVICE_LIST_SELECT}
       `)
       .eq('id', req.params.id)
       .single();
 
     if (error) throw error;
-    res.json(data);
+    res.json(withServiceList(data));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -641,7 +645,7 @@ router.get('/:id', async (req, res) => {
 
 /**
  * PUT /api/bookings/:id — nhân viên sửa 1 lịch (sửa chi tiết, kéo thả trên lịch)
- * Body: { service_id, branch_id, start_time, employee_id (bắt buộc, null = chưa xếp NV),
+ * Body: { service_id | service_ids (danh sách có thứ tự, #38), branch_id, start_time, employee_id (bắt buộc, null = chưa xếp NV),
  *         end_time?, booking_date?, notes?, internal_note?, customer_id?, temporary_name?,
  *         customer_update? { name, phone, email, habits }, allow_conflict? (đã bấm "Vẫn lưu"),
  *         scope? ('group' = Cả nhóm | 'booking' = Chỉ khách này) }
@@ -650,9 +654,13 @@ router.get('/:id', async (req, res) => {
  */
 router.put('/:id', async (req, res) => {
   try {
-    const { service_id, branch_id, start_time, end_time, notes, customer_id, booking_date, internal_note, temporary_name, customer_update } = req.body;
-    if (!service_id || !branch_id || !start_time || !('employee_id' in req.body)) {
-      return res.status(400).json({ error: 'service_id, branch_id, start_time, employee_id are required' });
+    const { service_id, service_ids, branch_id, start_time, end_time, notes, customer_id, booking_date, internal_note, temporary_name, customer_update } = req.body;
+    // service_ids (có thứ tự, #38) hoặc service_id (= danh sách 1 dịch vụ)
+    if (service_ids !== undefined && !Array.isArray(service_ids)) {
+      return res.status(400).json({ error: 'service_ids must be an array' });
+    }
+    if ((!service_id && service_ids === undefined) || !branch_id || !start_time || !('employee_id' in req.body)) {
+      return res.status(400).json({ error: 'service_id (or service_ids), branch_id, start_time, employee_id are required' });
     }
 
     const result = await changeBooking(supabase, {
@@ -660,7 +668,8 @@ router.put('/:id', async (req, res) => {
       bookingId: req.params.id,
       scope: scopeOf(req.body),
       change: {
-        service_id, branch_id, start_time, end_time, notes, customer_id, booking_date, internal_note, temporary_name, customer_update,
+        ...(service_ids !== undefined ? { service_ids } : { service_id }),
+        branch_id, start_time, end_time, notes, customer_id, booking_date, internal_note, temporary_name, customer_update,
         // employee_id rỗng / null = lịch chưa xếp nhân viên (cột "Chưa xếp NV")
         employee_id: req.body.employee_id || null
       },
@@ -766,8 +775,24 @@ router.post('/', bookingRateLimiter, async (req, res) => {
     // 1) Resolve service-like data (duration + price)
     let duration = null;
     let price = 0;
+    // Nhân viên chọn nhiều dịch vụ (#40): service_ids có thứ tự → thời lượng + giá là tổng, lưu cả danh sách.
+    // Khách online luôn chỉ 1 service_id (req.body đã dựng lại ở trên, không có service_ids).
+    let serviceRows = null;
+    let firstServiceId = service_id || null;
 
-    if (service_id) {
+    if (!isPublic && req.body.service_ids !== undefined) {
+      const ids = Array.isArray(req.body.service_ids) ? req.body.service_ids.filter(id => typeof id === 'string' && id) : [];
+      const { data: catalog, error: catalogErr } = ids.length
+        ? await supabase.from('services').select('id, name, price, duration_minutes').in('id', [...new Set(ids)])
+        : { data: [], error: null };
+      if (catalogErr) throw catalogErr;
+      const plan = planNewServices(ids, catalog || []);
+      if (plan.refused) return res.status(400).json({ error: plan.refused });
+      serviceRows = plan.rows;
+      firstServiceId = plan.rows[0].service_id;
+      duration = plan.duration;
+      price = plan.price;
+    } else if (service_id) {
       const { data: service, error: serviceErr } = await supabase
         .from('services')
         .select('*')
@@ -855,7 +880,8 @@ router.post('/', bookingRateLimiter, async (req, res) => {
       services(name, duration_minutes, price),
       employees(name),
       beds(name),
-      branches(name)
+      branches(name),
+      ${SERVICE_LIST_SELECT}
     `;
 
     const respondCreated = (createdBookings, statusCode) => {
@@ -883,7 +909,7 @@ router.post('/', bookingRateLimiter, async (req, res) => {
     const fetchCreated = async (ids) => {
       const { data, error } = await supabase.from('bookings').select(bookingSelect).in('id', ids);
       if (error) throw error;
-      const byId = new Map((data || []).map(b => [b.id, b]));
+      const byId = new Map((data || []).map(b => [b.id, withServiceList(b)]));
       return ids.map(id => byId.get(id)).filter(Boolean);
     };
 
@@ -982,7 +1008,7 @@ router.post('/', bookingRateLimiter, async (req, res) => {
         inserts: assignments.map(({ employee_id, bed_id }) => ({
           customer_id: isTemporary ? null : customer.id,
           temporary_name: isTemporary ? finalTemporaryName : null,
-          service_id: service_id || null,
+          service_id: firstServiceId,
           employee_id,
           bed_id,
           branch_id,
@@ -995,7 +1021,8 @@ router.post('/', bookingRateLimiter, async (req, res) => {
           notes: notes || null,
           internal_note: spamFlag.internalNote,
           group_booking_id: groupBookingId,
-          ...clientIpField
+          ...clientIpField,
+          ...(serviceRows ? { _services: serviceRows } : {})
         }))
       })
     });
@@ -1043,6 +1070,21 @@ router.put('/:id/status', async (req, res) => {
     const result = await respondStatusChange(req, res, { status, scope: scopeOf(req.body), allowConflict: req.body.allow_conflict });
     if (!result?.ok) return;
     res.json({ ...result.booking, oldBooking: result.before, updated_ids: result.updatedIds });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * POST /api/bookings/:id/leave-group — "Tách khỏi nhóm" (staff, owner 30/11): khách rời nhóm, giữ mọi thứ khác.
+ * Nhóm còn ≤ 1 khách chưa hủy → nhóm kết thúc. Trả kèm `undo` (action đã ký) để dashboard gửi POST /bookings/undo.
+ */
+router.post('/:id/leave-group', async (req, res) => {
+  try {
+    const result = await leaveGroup(supabase, { bookingId: req.params.id, broadcast: getBroadcast(req) });
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    const undo = await signUndoAction({ type: 'update', booking_ids: result.updatedIds, snapshot: result.snapshot }, req.auth?.id);
+    res.json({ ...result.booking, dissolved: result.dissolved, updated_ids: result.updatedIds, undo });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

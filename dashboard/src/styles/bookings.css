@@ -193,12 +193,16 @@
   transition: all 0.25s ease-out;
 }
 
-.cal-view-btn.active path {
-  stroke: #292524;
+.cal-view-btn svg {
+  color: #D6D3D1;
 }
 
-.cal-view-btn:hover path {
-  stroke: #292524;
+.cal-view-btn.active svg {
+  color: #292524;
+}
+
+.cal-view-btn:hover svg {
+  color: #292524;
 }
 
 .cal-toolbar-right .btn-create {
@@ -1993,3 +1997,17 @@ tr.is-group-highlight td {
     animation: none;
   }
 }
+
+/* "Lịch mới" trên điện thoại (#40): dòng Dịch vụ là nút mở màn Chọn dịch vụ (chọn nhiều) */
+.form-input-picker {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  background: transparent;
+  color: var(--_colours---heading, #1c1a17);
+  cursor: pointer;
+  white-space: normal;
+  line-height: 1.35;
+}
+.form-input-placeholder { color: #A8A29E; font-weight: 400; }

@@ -1,0 +1,42 @@
+# Deploy dashboard staging (goidaudechiu-staging trên Netlify) chỉ khi bấm "Run workflow".
+# Gói Netlify chỉ có khoảng 19 lượt deploy mỗi tháng, nên site staging không build theo dev nữa:
+# nhánh production của site là "staging-deploy". Workflow này đẩy commit mới nhất của dev
+# sang staging-deploy, Netlify thấy push và build một lần (tốn đúng một lượt deploy).
+# Không cần token Netlify: dùng GITHUB_TOKEN của chính workflow để push nhánh.
+name: Deploy dashboard staging
+
+on:
+  workflow_dispatch:
+  # Push chỉ để GitHub nhận workflow trên dev; job bị bỏ qua, không tốn lượt deploy.
+  push:
+    branches: [dev]
+    paths:
+      - '.github/workflows/staging-dashboard-deploy.yml'
+
+concurrency:
+  group: staging-dashboard-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Chỉ deploy từ nhánh dev
+        if: github.ref != 'refs/heads/dev'
+        run: |
+          echo "Workflow này chỉ chạy trên nhánh dev (đang ở ${GITHUB_REF})."
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+
+      - name: Đẩy dev sang staging-deploy để Netlify build
+        run: |
+          git push --force origin "HEAD:refs/heads/staging-deploy"
+          echo "Đã đẩy dev ($(git rev-parse --short HEAD)) sang staging-deploy; Netlify sẽ build bản staging."

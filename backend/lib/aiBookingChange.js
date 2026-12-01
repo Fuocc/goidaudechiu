@@ -2,9 +2,12 @@
  * Phần chuyển đổi (thuần) cho tool AI → Booking change. Xem docs/booking-rules.md › "Group rules" (AI tools).
  */
 const { toMinutes, endTime } = require('./timeOfDay');
+const { orderedServices } = require('./serviceList');
+const { planNewServices } = require('./bookingChange');
 
 // Field model được phép đổi qua update_booking; mọi tham số khác (giường, giá, giờ kết thúc…) bị bỏ, không ghi
 const AI_CHANGE_FIELDS = ['booking_date', 'start_time', 'service_id', 'branch_id', 'employee_id', 'notes'];
+// service_ids / add_service_ids (#42) được đọc riêng bên dưới
 
 // Không gửi / giá trị lạ → cả nhóm (AI mặc định cả nhóm, trừ khi người dùng chỉ rõ 1 khách)
 const normalizeScope = (scope) => (scope === 'booking' ? 'booking' : 'group');
@@ -31,6 +34,18 @@ function toBookingChange(params, booking, { userTexts, contact } = {}) {
   for (const key of AI_CHANGE_FIELDS) {
     if (params[key] !== undefined) change[key] = params[key];
   }
+  // Nhiều dịch vụ (#42): "đổi sang" = service_ids thay cả danh sách; "thêm" = add_service_ids nối vào cuối.
+  // Lịch này: danh sách đích tính sẵn ở đây; add_service_ids giữ lại để "Cả nhóm" nối vào danh sách riêng của từng khách.
+  const ids = (v) => (Array.isArray(v) ? v.filter(id => typeof id === 'string' && id) : null);
+  const replace = ids(params.service_ids);
+  const add = ids(params.add_service_ids);
+  if (replace || add?.length) {
+    const own = orderedServices(booking).map(x => x.service_id).filter(Boolean);
+    const base = replace || (own.length ? own : [booking.service_id].filter(Boolean));
+    change.service_ids = [...base, ...(add || [])];
+    if (add?.length) change.add_service_ids = add;
+    delete change.service_id;
+  }
   if (contact?.customerId) Object.assign(change, { customer_id: contact.customerId, temporary_name: null });
   else if (contact?.temporaryName) Object.assign(change, { customer_id: null, temporary_name: contact.temporaryName });
   // Lời người dùng không nói giờ → bỏ giờ model tự đặt, báo lại để AI nói lý do. "Vẫn lưu" gửi lại cũng lọc y vậy
@@ -41,7 +56,7 @@ function toBookingChange(params, booking, { userTexts, contact } = {}) {
     delete change.start_time;
   }
   // Không đổi dịch vụ → giữ thời lượng đang đặt (module mặc định tính theo dịch vụ → lịch đã kéo dài bị rút ngắn)
-  if (change.service_id === undefined) {
+  if (change.service_id === undefined && change.service_ids === undefined) {
     const start = change.start_time || booking.start_time;
     change.end_time = endTime(start, toMinutes(booking.end_time) - toMinutes(booking.start_time));
   }
@@ -111,4 +126,92 @@ function matchContact({ name, phoneHint, customers = [] }) {
   return { temporaryName: String(name).trim() };
 }
 
-module.exports = { toBookingChange, normalizeScope, guestChoice, matchContact, bareName };
+/**
+ * Dịch vụ cho create_booking của AI (#42): service_id + extra_service_ids → danh sách (thứ tự giữ nguyên),
+ * thời lượng + giá là tổng. Ghi chú chỉ là ghi chú người dùng nói — KHÔNG ghi tên dịch vụ vào đó.
+ * duration_minutes (thời lượng tùy chỉnh) → tổng đúng bằng số đó: dịch vụ cuối mang phần chênh.
+ * @returns {{ rows, duration, price, notes } | { error }}
+ */
+function toCreateServices(params, catalog = []) {
+  const ids = [params.service_id, ...(Array.isArray(params.extra_service_ids) ? params.extra_service_ids : [])].filter(Boolean);
+  const missing = ids.filter(id => !catalog.some(s => s.id === id));
+  if (missing.length) {
+    return { error: `service_id không hợp lệ hoặc không tồn tại: ${missing.join(', ')}. Hãy gọi get_spa_context để lấy đúng UUID dịch vụ rồi thử lại, KHÔNG tự đoán UUID.` };
+  }
+  const plan = planNewServices(ids, catalog);
+  if (plan.refused) return { error: plan.refused };
+  let { rows, duration } = plan;
+  const custom = parseInt(params.duration_minutes, 10);
+  if (custom > 0 && custom !== duration) {
+    const before = rows.slice(0, -1).reduce((sum, r) => sum + r.duration_minutes, 0);
+    const last = { ...rows.at(-1), duration_minutes: Math.max(5, custom - before) };
+    rows = [...rows.slice(0, -1), last];
+    duration = before + last.duration_minutes;
+  }
+  return { rows, duration, price: plan.price, notes: params.notes || null };
+}
+
+const SERVICE_CHANGE_PARAMS = ['service_id', 'service_ids', 'add_service_ids'];
+
+/**
+ * Đổi dịch vụ trên lịch nhóm (#42, owner 1/12): LUÔN hỏi khách nào trước, kèm lựa chọn "Cả nhóm" — kể cả khi
+ * người dùng nêu tên 1 khách ("thêm yvv cho chị Vy"), vì cả nhóm thường đặt chung 1 tên.
+ * @returns danh sách khách chưa hủy để hỏi, hoặc null = không cần hỏi (không đổi dịch vụ / không thuộc nhóm / đã chọn)
+ */
+function serviceGuestChoice({ booking, group = [], params = {} }) {
+  if (params.guest_confirmed === true) return null;
+  if (!SERVICE_CHANGE_PARAMS.some(k => params[k] !== undefined)) return null;
+  if (!booking.group_booking_id) return null;
+  const others = group.filter(g => g.id !== booking.id && g.status !== 'cancelled');
+  if (!others.length) return null;
+  return [booking, ...others].map(g => ({
+    booking_id: g.id,
+    name: displayName(g),
+    therapist: g.employees?.name || 'Chưa xếp NV',
+    start_time: String(g.start_time).slice(0, 5),
+    service: g.services?.name || null
+  }));
+}
+
+/**
+ * Kết quả tool → lựa chọn bấm được dưới câu hỏi của AI (owner 1/12). Bấm = gửi command như người dùng gõ;
+ * reply_to_booking_ids gắn đúng lịch của khách được chọn để AI gọi lại đúng lịch.
+ * @returns {{ label, command, reply_to_booking_ids? }[]}
+ */
+function aiChoices(result) {
+  if (!result || typeof result !== 'object') return [];
+  if (result.needs_guest_choice && Array.isArray(result.guests)) {
+    const guests = result.guests.map(g => ({
+      label: [g.name, g.therapist, g.start_time].filter(Boolean).join(' · '),
+      command: `Chỉ khách ${g.name} (${[g.therapist, g.start_time].filter(Boolean).join(', ')})`,
+      reply_to_booking_ids: [g.booking_id]
+    }));
+    const all = result.group_option && result.guests.length
+      ? [{ label: 'Cả nhóm', command: 'Cả nhóm', reply_to_booking_ids: [result.guests[0].booking_id] }]
+      : [];
+    return [...guests, ...all];
+  }
+  if (result.needs_service_choice && Array.isArray(result.suggestions)) {
+    return result.suggestions.map(s => ({ label: s.name, command: s.name }));
+  }
+  return [];
+}
+
+const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase().trim();
+const isPlaceholderService = (s) => plain(s.name) === 'giu cho';
+
+/**
+ * Dịch vụ gần đúng nhất với chữ người dùng nói (#42): khớp mã / tên → đúng dịch vụ đó; không thì các dịch vụ có
+ * tên hoặc nhóm chứa chữ đó (VD "gội" → nhóm Gội Đầu). Không bao giờ gợi ý "Giữ chỗ". Tối đa 6.
+ */
+function closestServices(query, services = []) {
+  const q = plain(query);
+  if (!q) return [];
+  const list = services.filter(s => !isPlaceholderService(s));
+  const codes = (s) => (Array.isArray(s.shortcodes) ? s.shortcodes : []).map(plain);
+  const exact = list.filter(s => codes(s).includes(q) || plain(s.name) === q);
+  if (exact.length) return exact.slice(0, 6);
+  return list.filter(s => plain(s.name).includes(q) || plain(s.category).includes(q) || codes(s).some(c => c.startsWith(q))).slice(0, 6);
+}
+
+module.exports = { serviceGuestChoice, aiChoices, closestServices, toCreateServices, toBookingChange, normalizeScope, guestChoice, matchContact, bareName };

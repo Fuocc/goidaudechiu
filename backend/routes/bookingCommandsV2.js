@@ -9,7 +9,8 @@ const { loadTourOrder, sortByTourOrder } = require('../lib/tourOrder');
 const { signUndoAction } = require('../lib/undoToken');
 const { checkInBooking } = require('../lib/checkIn');
 const { changeBooking, changeStatus, reassignEmployee } = require('../lib/bookingChange');
-const { toBookingChange, normalizeScope, guestChoice, matchContact, bareName } = require('../lib/aiBookingChange');
+const { toBookingChange, normalizeScope, guestChoice, matchContact, bareName, serviceGuestChoice, aiChoices, closestServices, toCreateServices } = require('../lib/aiBookingChange');
+const { SERVICE_LIST_SELECT, withServiceList, serviceNames } = require('../lib/serviceList');
 const { placeBookings, withMessages, summarizeConflicts } = require('../lib/bookingEngine');
 const { branchDayHours } = require('../lib/branchHours');
 const { issueConfirmToken, consumeConfirmToken, rememberPending, peekPending } = require('../lib/confirmToken');
@@ -192,7 +193,17 @@ const spaTools = [
         },
         booking_date: { type: "string", description: "Ngày mới YYYY-MM-DD nếu dời ngày (VD \"dời sang mai\")." },
         start_time: { type: "string", description: "Giờ bắt đầu mới HH:MM nếu dời giờ." },
-        service_id: { type: "string", description: "UUID dịch vụ mới nếu đổi dịch vụ (1 dịch vụ / lịch)." },
+        service_id: { type: "string", description: "UUID dịch vụ mới khi đổi hẳn sang ĐÚNG 1 dịch vụ." },
+        service_ids: {
+          type: "array",
+          items: { type: "string" },
+          description: "\"Đổi sang\" nhiều dịch vụ: UUID danh sách dịch vụ MỚI (thay hẳn danh sách cũ), theo thứ tự làm."
+        },
+        add_service_ids: {
+          type: "array",
+          items: { type: "string" },
+          description: "\"Thêm\" dịch vụ (VD \"thêm yvv cho chị Vy\"): UUID các dịch vụ thêm vào SAU danh sách hiện có của khách. KHÔNG gửi lại dịch vụ cũ."
+        },
         branch_id: { type: "string", description: "UUID chi nhánh mới nếu đổi chi nhánh." },
         employee_id: { type: "string", description: "UUID nhân viên mới cho ĐÚNG khách này nếu đổi thợ." },
         notes: { type: "string", description: "TOÀN BỘ ghi chú mới (thay hẳn ghi chú cũ). Ghi chú hiện tại có trong search_bookings: muốn thêm thì gửi ghi chú cũ + phần mới; muốn xóa bớt thì gửi phần còn lại." },
@@ -263,6 +274,17 @@ const spaTools = [
         branch_id: { type: "string" }
       },
       required: ["date", "start_time"]
+    }
+  },
+  {
+    name: "suggest_services",
+    description: "Gợi ý dịch vụ gần đúng khi tên / mã dịch vụ người dùng nói KHÔNG khớp đúng 1 dịch vụ trong DỮ LIỆU SPA (VD \"gội\", \"massage\", mã lạ). Trả danh sách để hỏi lại người dùng (hiện thành nút bấm). KHÔNG tự đoán dịch vụ.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Đúng chữ người dùng nói về dịch vụ (VD \"gội\", \"yvv\")." }
+      },
+      required: ["query"]
     }
   },
   {
@@ -516,6 +538,23 @@ async function executeTool(toolName, params, context) {
       };
     }
 
+    case 'suggest_services': {
+      // Dịch vụ người dùng nói không khớp đúng 1 dịch vụ → gợi ý gần nhất để hỏi lại, không đoán (#42, owner 1/12)
+      const { data: services, error } = await supabase.from('services').select('*').eq('is_active', true);
+      if (error) return { error: error.message };
+      const suggestions = closestServices(params.query, services || [])
+        .map(s => ({ id: s.id, name: s.name, category: s.category || null, shortcodes: s.shortcodes || [], duration_minutes: s.duration_minutes }));
+      return {
+        success: false,
+        needs_service_choice: true,
+        query: params.query,
+        suggestions,
+        hint: suggestions.length
+          ? 'Hỏi người dùng muốn dịch vụ nào (các gợi ý đã hiện thành nút bấm, chỉ cần hỏi ngắn). Chưa lưu gì.'
+          : 'Không có dịch vụ nào gần với lời người dùng. Hỏi lại họ là dịch vụ nào. Chưa lưu gì.'
+      };
+    }
+
     case 'get_spa_context': {
       const [services, employees, branches] = await Promise.all([
         supabase.from('services').select('id, name, duration_minutes, shortcodes').eq('is_active', true),
@@ -562,7 +601,8 @@ async function executeTool(toolName, params, context) {
           customers(name, phone),
           employees(id, name),
           services(id, name, duration_minutes),
-          branches(id, name)
+          branches(id, name),
+          ${SERVICE_LIST_SELECT}
         `)
         .eq('booking_date', targetDate)
         .eq('branch_id', targetBranch)
@@ -624,7 +664,8 @@ async function executeTool(toolName, params, context) {
           const stripPrefix = (str) => str.toLowerCase().replace(/^(chị|anh|c\.|a\.)\s+/i, '').trim();
           return stripPrefix(b.temporary_name || '') === stripPrefix(params.name);
         }) : true,
-        bookings: filtered,
+        // Mọi dịch vụ của lịch theo thứ tự (#42), không gửi bảng booking_services thô
+        bookings: filtered.map(({ booking_services: _rows, ...b }) => ({ ...b, service_names: serviceNames({ ...b, booking_services: _rows }) })),
         group_siblings: siblings
       };
     }
@@ -655,37 +696,21 @@ async function executeTool(toolName, params, context) {
       // Các query không phụ thuộc nhau → chạy song song để AI phản hồi nhanh hơn.
       // (Trùng lịch / ca / giường do booking engine kiểm tra sau, khi đã có end_time từ thời lượng dịch vụ.)
       const [servicesRes, customersRes] = await Promise.all([
-        params.duration_minutes
-          ? Promise.resolve({ data: null })
-          : supabase.from('services').select('id, name, duration_minutes').in('id', allServiceIds),
+        supabase.from('services').select('id, name, price, duration_minutes').in('id', [...new Set(allServiceIds)]),
         customerSearchNorm
           ? supabase.from('customers').select('id, name').ilike('name', `%${customerSearchNorm}%`)
           : Promise.resolve({ data: null })
       ]);
+      if (servicesRes.error) return { error: servicesRes.error.message };
 
-      // Look up service durations from DB
-      let duration = params.duration_minutes || 0;
-      let serviceNames = [];
-
-      if (!params.duration_minutes) {
-        const services = servicesRes.data;
-        const foundIds = new Set((services || []).map(s => s.id));
-        const missingIds = allServiceIds.filter(id => !foundIds.has(id));
-        if (missingIds.length > 0) {
-          return {
-            error: `service_id không hợp lệ hoặc không tồn tại: ${missingIds.join(', ')}. Hãy gọi get_spa_context để lấy đúng UUID dịch vụ rồi thử lại, KHÔNG tự đoán UUID.`
-          };
-        }
-
-        if (services?.length) {
-          duration = services.reduce((sum, s) => sum + (s.duration_minutes || 0), 0);
-          serviceNames = services.map(s => s.name);
-        }
-      }
-
-      if (serviceNames.length > 1 && !bookingParams.notes) {
-        bookingParams.notes = serviceNames.join(' + ');
-      }
+      // Nhiều dịch vụ (#42): lưu cả danh sách (giá + thời lượng chốt lúc đặt), thời lượng / giá = tổng;
+      // không ghi tên dịch vụ vào ghi chú nữa
+      const planned = toCreateServices(params, servicesRes.data || []);
+      if (planned.error) return { error: planned.error };
+      const serviceRows = planned.rows;
+      let duration = planned.duration;
+      bookingParams.service_id = serviceRows[0].service_id;
+      bookingParams.notes = planned.notes;
 
       if (!duration) duration = 60;
       delete bookingParams.extra_service_ids;
@@ -755,11 +780,13 @@ async function executeTool(toolName, params, context) {
             start_time: bookingParams.start_time,
             end_time: bookingParams.end_time,
             notes: bookingParams.notes || null,
+            total_price: planned.price,
             branch_id,
             num_guests,
             group_booking_id,
             employee_id,
-            bed_id
+            bed_id,
+            _services: serviceRows
           }))
         })
       });
@@ -770,11 +797,11 @@ async function executeTool(toolName, params, context) {
 
       const { data: inserted, error } = await supabase
         .from('bookings')
-        .select('*, employees(name), services(name), branches(name)')
+        .select(`*, employees(name), services(name), branches(name), ${SERVICE_LIST_SELECT}`)
         .in('id', result.ids);
 
       if (error) return { error: error.message };
-      const byId = new Map(inserted.map(b => [b.id, b]));
+      const byId = new Map(inserted.map(b => [b.id, withServiceList(b)]));
       const created = result.ids.map(id => byId.get(id)).filter(Boolean);
       created.forEach(b => broadcast('booking.created', b));
 
@@ -786,12 +813,33 @@ async function executeTool(toolName, params, context) {
       const broadcast = context.req.app.get('broadcastSSE') || (() => { });
       if (!params.booking_id) return { error: 'Thiếu booking_id để cập nhật.' };
 
-      const { data: booking } = await supabase.from('bookings').select('*').eq('id', params.booking_id).maybeSingle();
+      // Kèm danh sách dịch vụ: "thêm" nối vào dịch vụ hiện có của khách (#42)
+      const { data: booking } = await supabase.from('bookings')
+        .select(`*, customers(name), employees(name), services(name), ${SERVICE_LIST_SELECT}`)
+        .eq('id', params.booking_id).maybeSingle();
       if (!booking || booking.status === 'cancelled') {
         return { error: 'Không tìm thấy lịch hẹn còn hiệu lực để cập nhật (có thể đã bị hủy hoặc không tồn tại). Gọi lại search_bookings.' };
       }
       const mismatch = nameMismatch(params.customer_name_hint, booking.temporary_name, 'sửa');
       if (mismatch) return mismatch;
+
+      // Đổi dịch vụ trên lịch nhóm → LUÔN hỏi khách nào, kèm "Cả nhóm" (owner 1/12); chưa lưu gì
+      if (booking.group_booking_id && params.guest_confirmed !== true) {
+        const { data: group, error: grpErr } = await supabase.from('bookings').select(GUEST_SELECT)
+          .eq('group_booking_id', booking.group_booking_id).neq('id', booking.id);
+        if (grpErr) throw grpErr;
+        const guests = serviceGuestChoice({ booking, group: group || [], params });
+        if (guests) {
+          return {
+            success: false,
+            needs_guest_choice: true,
+            group_option: true,
+            reason: 'Lịch thuộc nhóm nhiều khách: chưa biết đổi dịch vụ cho khách nào hay cả nhóm. Chưa lưu gì.',
+            guests,
+            hint: 'Hỏi người dùng đổi dịch vụ cho khách nào (các lựa chọn khách + "Cả nhóm" đã hiện thành nút bấm, không cần liệt kê dài). Chọn 1 khách → gọi lại update_booking với booking_id của khách đó, scope: "booking", guest_confirmed: true, giữ các tham số dịch vụ. Chọn "Cả nhóm" → gọi lại với scope: "group", guest_confirmed: true, giữ các tham số dịch vụ.'
+          };
+        }
+      }
 
       const { scope, ask } = await aiScope(params);
       if (ask) return ask;
@@ -989,7 +1037,7 @@ async function executeTool(toolName, params, context) {
 
     const { data: bookings, error } = await supabase
       .from('bookings')
-      .select('id, employee_id, temporary_name, start_time, end_time, status, employees(name), services(name)')
+      .select(`id, employee_id, temporary_name, start_time, end_time, status, employees(name), services(name), ${SERVICE_LIST_SELECT}`)
       .eq('booking_date', targetDate)
       .eq('branch_id', targetBranch)
       .neq('status', 'cancelled')
@@ -1038,7 +1086,7 @@ async function executeTool(toolName, params, context) {
           time: b.start_time,
           status: b.status,
           employee: b.employees?.name,
-          service: b.services?.name
+          service: serviceNames(b) || b.services?.name
         }))
     };
   }
@@ -1314,7 +1362,10 @@ ${employeesStr}
   - Nhiều khách cùng lúc (VD "2 kl", "3 khách", "2yvv") → gọi create_booking ĐÚNG 1 LẦN với num_guests = số khách (hệ thống tự tạo nhóm). KHÔNG gọi create_booking nhiều lần cho từng khách, KHÔNG tự đặt tên kiểu "Khách Lạ (2)".
   - Tạo lịch → gọi create_booking NGAY (service_id và id nhân viên lấy từ DỮ LIỆU SPA). create_booking tự kiểm tra lịch trống và tự xếp nhân viên theo thứ tự tour → KHÔNG gọi get_spa_context hay get_available_staff trước.
   - Sửa lịch hoặc lệnh có tên khách + dịch vụ không có giờ → search_bookings → update_booking (dịch vụ/nhân viên lấy từ DỮ LIỆU SPA; update_booking tự chặn trùng lịch). Chỉ tạo mới nếu không tìm thấy lịch.
-  - update_booking trên lịch nhóm: mặc định cả nhóm (VD "dời nhóm chị Mia sang 16h" → 1 lần gọi, KHÔNG hỏi lại); người dùng chỉ rõ 1 khách ("chỉ khách này", "1 người trong nhóm") → scope: "booking". Dời sang ngày khác → booking_date.
+  - update_booking trên lịch nhóm: dời giờ / ngày / chi nhánh mặc định cả nhóm (VD "dời nhóm chị Mia sang 16h" → 1 lần gọi, KHÔNG hỏi lại); người dùng chỉ rõ 1 khách ("chỉ khách này", "1 người trong nhóm") → scope: "booking". Dời sang ngày khác → booking_date.
+  - ĐỔI / THÊM DỊCH VỤ: "thêm X" (VD "thêm yvv cho chị Vy") → add_service_ids (chỉ dịch vụ mới, nối sau dịch vụ hiện có). "đổi sang X + Y" → service_ids (thay hẳn danh sách). Lịch nhóm → cứ gọi update_booking, hệ thống LUÔN trả needs_guest_choice (kèm "Cả nhóm") — kể cả khi người dùng nêu tên 1 khách — rồi hỏi ngắn "Thêm cho khách nào?".
+  - Tên / mã dịch vụ người dùng nói KHÔNG khớp ĐÚNG 1 dịch vụ trong DỮ LIỆU SPA (VD "gội", mã lạ) → gọi suggest_services với đúng chữ đó rồi hỏi lại người dùng (gợi ý đã hiện thành nút bấm). TUYỆT ĐỐI không tự đoán dịch vụ. Người dùng chọn → làm tiếp lệnh ban đầu với dịch vụ đó.
+  - create_booking nhiều dịch vụ: service_id = dịch vụ đầu, extra_service_ids = các dịch vụ sau. KHÔNG ghi tên dịch vụ vào notes.
   - update_booking CHỈ gửi start_time / booking_date khi người dùng YÊU CẦU dời giờ / ngày (có giờ như "18h50", "6g", "lùi 30p" hoặc ngày). Đổi dịch vụ, tên khách, ghi chú → KHÔNG gửi start_time, lịch giữ giờ cũ.
   - Dãy số đứng riêng (VD "4050", "1568") là số trong SĐT khách, KHÔNG BAO GIỜ là giờ. Giờ luôn có h / g / : / "giờ".
   - Người dùng nêu tên khách (+ vài số SĐT) cho lịch đã có (VD trả lời thẻ lịch: "Chị Linh - 4050 - 2yvv") → update_booking với customer_name="Chị Linh", phone_hint="4050" (+ service_id theo mã "yvv"). KHÔNG ghi tên / SĐT vào notes.
@@ -1323,7 +1374,7 @@ ${employeesStr}
   - Sửa ghi chú: notes là TOÀN BỘ ghi chú mới, thay hẳn ghi chú cũ (ghi chú hiện tại có trong search_bookings). Thêm ý mới → gửi ghi chú cũ + ý mới. Trả lời PHẢI nêu ghi chú trước → sau (lấy từ notes.before / notes.after của kết quả).
   - Khách đến/tới/vô/vào spa → search_bookings → check_in_booking. KHÔNG tạo lịch mới. Lịch nhóm: mặc định cả nhóm; chỉ 1 khách trong nhóm tới → scope: "booking" (chưa rõ khách nào → hỏi, nêu NV / giờ / dịch vụ từng khách).
   - Hủy lịch → search_bookings → delete_booking. Lịch nhóm: mặc định cả nhóm; chỉ hủy 1 khách trong nhóm → scope: "booking" (chưa rõ khách nào → hỏi, nêu NV / giờ / dịch vụ từng khách).
-  - update_booking, check_in_booking hoặc delete_booking trả needs_guest_choice:true → CHƯA lưu gì. Liệt kê các khách trong guests (NV / giờ / dịch vụ) và hỏi khách nào. Người dùng chọn → gọi lại ĐÚNG tool đó với booking_id của khách được chọn, giữ các tham số khác, thêm guest_confirmed: true. KHÔNG tự chọn đại.
+  - update_booking, check_in_booking hoặc delete_booking trả needs_guest_choice:true → CHƯA lưu gì. Hỏi khách nào (các khách đã hiện thành nút bấm, chỉ cần hỏi 1 câu ngắn). Người dùng chọn 1 khách → gọi lại ĐÚNG tool đó với booking_id của khách được chọn, giữ các tham số khác, thêm guest_confirmed: true. Có group_option và người dùng chọn "Cả nhóm" → gọi lại với scope: "group", guest_confirmed: true, giữ các tham số khác. KHÔNG tự chọn đại.
   - Cần nhân viên/dịch vụ của chi nhánh KHÁC → get_spa_context
   - Hỏi ai đang rảnh lúc nào → get_available_staff (danh sách đã xếp theo tour)
   - Nếu có reply_to_booking_ids → gọi thẳng update_booking, delete_booking hoặc check_in_booking (lệnh "đến/tới"). KHÔNG gọi get_available_staff. KHÔNG tạo lịch mới. Người dùng trả lời đúng thẻ của 1 khách và nói "chỉ khách này" → scope: "booking" + guest_confirmed: true với đúng booking_id đó.
@@ -1406,7 +1457,9 @@ ${employeesStr}
       tool_used: lastTool?.tool || null,
       tool_result: lastTool?.result || null,
       tool_log: toolLog.map(t => ({ tool: t.tool })),
-      actions
+      actions,
+      // Lựa chọn bấm được dưới câu hỏi của AI (khách nào / Cả nhóm / dịch vụ gần nhất) — #42
+      choices: aiChoices(lastTool?.result)
     };
   };
 

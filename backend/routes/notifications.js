@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const webpush = require('web-push');
 const supabase = require('../supabaseClient');
+const { SERVICE_LIST_SELECT, withServiceList } = require('../lib/serviceList');
 
 // Cấu hình thông số VAPID tiêu chuẩn cho web-push
 webpush.setVapidDetails(
@@ -222,13 +223,15 @@ router.get('/dashboard', async (req, res) => {
                     customers(name, phone),
                     services(name, color),
                     branches(name),
-                    employees(name)
+                    employees(name),
+                    ${SERVICE_LIST_SELECT}
                 `)
                 .in('id', bookingIds);
 
             if (!bkError && bookingsData) {
+                // service_list: đủ mọi dịch vụ của lịch (#41)
                 bookingsData.forEach(b => {
-                    bookingsMap[b.id] = b;
+                    bookingsMap[b.id] = withServiceList(b);
                 });
             }
         }

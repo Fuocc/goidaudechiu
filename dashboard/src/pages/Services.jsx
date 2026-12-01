@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { FiPlus, FiEdit2, FiTrash2, FiEdit3, FiFileText, FiClock, FiDollarSign, FiFolder, FiChevronDown } from 'react-icons/fi';
+import { Plus, PencilSimple, Trash, PencilLine, FileText, Clock, Money, Folder, CaretDown } from '@phosphor-icons/react';
 import { getServices, createService, updateService, deleteService } from '../api';
 import { toast } from 'react-toastify';
 import { TableSkeleton, MobileCardSkeleton } from '../components/ui/Skeleton';
@@ -12,6 +12,7 @@ import BusyLabel from '../components/BusyLabel';
 import { clickableProps } from '../utils/a11y';
 import { SERVICE_CATEGORIES as CATEGORIES, SERVICE_COLORS as COLORS } from '../config/business';
 import '../styles/services.css';
+import { serviceColor } from '../utils/serviceColor';
 
 function Services() {
   const confirmDialog = useConfirm();
@@ -160,7 +161,7 @@ function Services() {
           <p className="page-subtitle">Quản lý danh sách dịch vụ spa</p>
         </div>
         <button className="btn btn-primary" onClick={openCreate}>
-          <FiPlus /> Thêm dịch vụ
+          <Plus /> Thêm dịch vụ
         </button>
       </div>
 
@@ -202,7 +203,7 @@ function Services() {
                   services.map(svc => (
                     <tr key={svc.id}>
                       <td>
-                        <div className="service-color-dot" style={{ background: svc.color || '#ddd' }}></div>
+                        <div className="service-color-dot" style={{ background: serviceColor(svc) }}></div>
                       </td>
                       <td className="service-text-bold">{svc.name}</td>
                       <td><span className="badge badge-info">{svc.category || null}</span></td>
@@ -215,10 +216,10 @@ function Services() {
                       </td>
                       <td>
                         <div className="actions-cell">
-                          <button className="btn-icon" aria-label="Sửa" onClick={() => openEdit(svc)}><FiEdit2 size={14} /></button>
+                          <button className="btn-icon" aria-label="Sửa" onClick={() => openEdit(svc)}><PencilSimple size={14} /></button>
                           <button className="btn-icon btn-danger" aria-label="Xóa" onClick={() => handleDelete(svc.id)}
                             disabled={isBusy(`delete:${svc.id}`)} aria-busy={isBusy(`delete:${svc.id}`)}>
-                            <BusyLabel busy={isBusy(`delete:${svc.id}`)}><FiTrash2 size={14} /></BusyLabel>
+                            <BusyLabel busy={isBusy(`delete:${svc.id}`)}><Trash size={14} /></BusyLabel>
                           </button>
                         </div>
                       </td>
@@ -239,20 +240,20 @@ function Services() {
                 <div key={svc.id} className="mobile-card service-card" onClick={() => openEdit(svc)}>
                   <div className="mobile-card-row">
                     <div className="service-card-header">
-                      <div className="service-card-color" style={{ background: svc.color || '#ddd' }}></div>
+                      <div className="service-card-color" style={{ background: serviceColor(svc) }}></div>
                       <span className="service-card-name">{svc.name}</span>
                     </div>
                     <div className="mobile-card-actions" onClick={e => e.stopPropagation()}>
-                      <button className="btn-icon" aria-label="Sửa" onClick={() => openEdit(svc)}><FiEdit2 size={14} /></button>
+                      <button className="btn-icon" aria-label="Sửa" onClick={() => openEdit(svc)}><PencilSimple size={14} /></button>
                       <button className="btn-icon btn-danger" aria-label="Xóa" onClick={() => handleDelete(svc.id)}
                         disabled={isBusy(`delete:${svc.id}`)} aria-busy={isBusy(`delete:${svc.id}`)}>
-                        <BusyLabel busy={isBusy(`delete:${svc.id}`)}><FiTrash2 size={14} /></BusyLabel>
+                        <BusyLabel busy={isBusy(`delete:${svc.id}`)}><Trash size={14} /></BusyLabel>
                       </button>
                     </div>
                   </div>
                   <div className="service-card-details">
                     <span className="badge badge-info">{svc.category || '—'}</span>
-                    <span className="service-card-detail-item"><FiClock size={12} /> {svc.duration_minutes}p</span>
+                    <span className="service-card-detail-item"><Clock size={12} /> {svc.duration_minutes}p</span>
                     <span className="service-card-detail-item service-text-bold">{formatPrice(svc.price)}</span>
                   </div>
                   {!svc.is_active && <span className="badge badge-inactive" style={{ alignSelf: 'flex-start' }}>Ẩn</span>}
@@ -270,7 +271,7 @@ function Services() {
             <div className="modal-header service-modal-header">
               <h3 className="service-modal-title">{editing ? 'Sửa dịch vụ' : 'Thêm dịch vụ'}</h3>
               <button className="modal-close" aria-label="Đóng" onClick={() => setModalOpen(false)}>
-                <FiPlus className="service-modal-close-icon" />
+                <Plus className="service-modal-close-icon" />
               </button>
             </div>
 
@@ -278,7 +279,7 @@ function Services() {
               <div className="modal-body service-modal-body">
                 {/* Tên dịch vụ */}
                 <div className="service-form-group">
-                  <FiEdit3 className="service-icon" size={20} />
+                  <PencilLine className="service-icon" size={20} />
                   <div className="service-input-wrapper">
                     <input
                       type="text"
@@ -299,7 +300,7 @@ function Services() {
                         style={{ background: form.color }}
 
                       ></div>
-                      <FiChevronDown color="#afafaf" />
+                      <CaretDown color="#afafaf" />
 
                       {showColorPicker && (
                         <div className="color-picker-popover" ref={colorPickerRef}>
@@ -328,7 +329,7 @@ function Services() {
 
                 {/* Mô tả */}
                 <div className="service-form-group">
-                  <FiFileText className="service-icon" size={20} />
+                  <FileText className="service-icon" size={20} />
                   <div className="service-input-wrapper">
                     <input
                       type="text"
@@ -342,7 +343,7 @@ function Services() {
 
                 {/* Thời lượng */}
                 <div className="service-form-group">
-                  <FiClock className="service-icon" size={20} />
+                  <Clock className="service-icon" size={20} />
                   <div className="service-input-wrapper">
                     <input
                       type="number"
@@ -357,7 +358,7 @@ function Services() {
 
                 {/* Giá */}
                 <div className="service-form-group">
-                  <FiDollarSign className="service-icon" size={20} />
+                  <Money className="service-icon" size={20} />
                   <div className="service-input-wrapper">
                     <input
                       type="number"
@@ -372,7 +373,7 @@ function Services() {
 
                 {/* Nhóm */}
                 <div className="service-form-group" ref={categoryRef}>
-                  <FiFolder className="service-icon" size={20} />
+                  <Folder className="service-icon" size={20} />
                   <div
                     className="service-input-wrapper service-input-clickable"
                     onClick={() => setShowCategoryDropdown(!showCategoryDropdown)}
@@ -381,7 +382,7 @@ function Services() {
                     <div className={`service-input ${form.category ? 'service-text-value' : 'service-text-placeholder'}`}>
                       {form.category || 'Nhóm Dịch Vụ'}
                     </div>
-                    <FiChevronDown className="service-select-arrow" />
+                    <CaretDown className="service-select-arrow" />
 
                     {showCategoryDropdown && (
                       <div className="category-dropdown">
@@ -408,7 +409,7 @@ function Services() {
 
                 {/* Shortcodes */}
                 <div className="service-form-group">
-                  <FiEdit3 className="service-icon" size={20} />
+                  <PencilLine className="service-icon" size={20} />
                   <div className="service-input-wrapper">
                     <div
                       className="service-input shortcodes-input-container"

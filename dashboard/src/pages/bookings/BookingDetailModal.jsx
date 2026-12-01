@@ -1,15 +1,16 @@
 import { getInitial } from '../../utils/format';
 import { clickableProps } from '../../utils/a11y';
 import { DatePicker, parseDate } from '@chakra-ui/react';
-import { FiPlus, FiMoreVertical, FiX, FiUsers } from 'react-icons/fi';
+import { Plus, DotsThreeVertical, X, Users, Clock, User, Storefront, Note, NotePencil, Phone, Envelope } from '@phosphor-icons/react';
 import { toast } from 'react-toastify';
 import { formatPrice } from './helpers';
 import TimePickerInput from '../../components/TimePickerInput';
 import BusyLabel from '../../components/BusyLabel';
-import userIcon from '../../assets/user-icon.svg';
-import shopIcon from '../../assets/shop-icon.svg';
-import clockIcon from '../../assets/clock-icon.svg';
-import noteIcon from '../../assets/note-icon.svg';
+import { useState } from 'react';
+import ServiceListEditor from './ServiceListEditor';
+import ServicePickerSheet from './ServicePickerSheet';
+import { applyPicks, resetToPlaceholder } from './serviceList';
+import { serviceColor } from '../../utils/serviceColor';
 
 // Modal chi tiết / sửa lịch hẹn (tab Lịch + tab Khách, menu Nhân bản / Hủy lịch)
 // Component trình bày: state + handler vẫn nằm ở Bookings.jsx, truyền vào qua props.
@@ -34,6 +35,9 @@ export default function BookingDetailModal({
   handleSaveDetail,
   handleSelectSuggestion,
   handleTimeChange,
+  serviceListEditable,
+  detailLookup,
+  handleServiceIdsChange,
   isDetailModified,
   moreMenuRef,
   searchSuggestions,
@@ -48,6 +52,8 @@ export default function BookingDetailModal({
   showCalendar,
   showDetailMore
 }) {
+  // Màn Chọn dịch vụ (chỉ khi sửa danh sách dịch vụ trên điện thoại): null = đóng, còn lại = id dịch vụ cần cuộn tới
+  const [picker, setPicker] = useState({ open: false, focusId: null });
   return (
     <>
       {detailModal && (
@@ -56,10 +62,7 @@ export default function BookingDetailModal({
             <div className="modal-header modal-header-clean">
               <h3 className="modal-title-lg">Chi tiết</h3>
               <button className="modal-close" aria-label="Đóng" onClick={() => setDetailModal(null)}>
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M19 5L5 19" stroke="black" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"></path>
-                  <path d="M5 5L19 19" stroke="black" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"></path>
-                </svg>
+                <X size={24} />
               </button>
             </div>
 
@@ -81,7 +84,7 @@ export default function BookingDetailModal({
             <div className="modal-body modal-body-clean">
               {detailGroupSize > 1 && (
                 <div className="detail-group-banner">
-                  <FiUsers size={14} />
+                  <Users size={14} />
                   <span>Lịch nhóm {detailGroupSize} khách — đổi ngày/giờ hoặc hủy sẽ áp dụng cho cả nhóm.</span>
                 </div>
               )}
@@ -112,15 +115,42 @@ export default function BookingDetailModal({
                     }}
                     title="Tắt cảnh báo"
                   >
-                    <BusyLabel busy={dismissingWarning}><FiX size={14} /></BusyLabel>
+                    <BusyLabel busy={dismissingWarning}><X size={14} /></BusyLabel>
                   </button>
                 </div>
               )}
               {detailTab === 'schedule' ? (
                 <div className="detail-view">
+                  {serviceListEditable ? (
+                    <>
+                      <ServiceListEditor
+                        ids={detailEdit.service_ids || []}
+                        byId={detailLookup}
+                        startTime={detailEdit.start_time}
+                        onChange={handleServiceIdsChange}
+                        onOpenPicker={focusId => setPicker({ open: true, focusId })}
+                      />
+                      <ServicePickerSheet
+                        open={picker.open}
+                        focusId={picker.focusId}
+                        services={services}
+                        initial={detailEdit.service_ids || []}
+                        onClose={ids => {
+                          setPicker(p => ({ ...p, open: false }));
+                          const next = ids && applyPicks(detailEdit.service_ids || [], ids, detailLookup);
+                          if (next) handleServiceIdsChange(next);
+                        }}
+                        onPlaceholder={() => {
+                          setPicker(p => ({ ...p, open: false }));
+                          const ids = resetToPlaceholder(services);
+                          if (ids) handleServiceIdsChange(ids);
+                        }}
+                      />
+                    </>
+                  ) : (
                   <div className="booking-row no-hover">
                     <div className="booking-row-icon">
-                      <div className="service-icon-dot sm" style={{ background: services.find(s => s.id === detailEdit.service_id)?.color || '#0d8a3f' }}></div>
+                      <div className="service-icon-dot sm" style={{ background: serviceColor(services.find(s => s.id === detailEdit.service_id)) }}></div>
                     </div>
                     <div className="booking-row-content">
                       <div className="pos-relative">
@@ -152,7 +182,7 @@ export default function BookingDetailModal({
                               }
                               return (
                                 <div key={s.id} className="autocomplete-item" onMouseDown={() => handleSelectSuggestion('service', s, true)}>
-                                  <div className="service-icon-dot sm" style={{ background: s.color || '#F8F3EC' }}></div>
+                                  <div className="service-icon-dot sm" style={{ background: serviceColor(s) }}></div>
                                   <div className="customer-info">
                                     <div className="autocomplete-name">{s.name}</div>
                                     <div className="customer-phone">{formatPrice(s.price)}</div>
@@ -165,10 +195,11 @@ export default function BookingDetailModal({
                       </div>
                     </div>
                   </div>
+                  )}
 
                   <div className="booking-row no-hover">
                     <div className="booking-row-icon">
-                      <img src={clockIcon} alt="time" className="icon-w24" />
+                      <Clock size={24} color="#A8A29E" className="icon-w24" />
                     </div>
                     <div className="booking-row-content row-content-between">
                       <div className="booking-date-container">
@@ -248,7 +279,7 @@ export default function BookingDetailModal({
                           {getInitial(detailEdit.customer_name, 'C', { upper: true })}
                         </div>
                       ) : (
-                        <img src={userIcon} alt="user" />
+                        <User size={24} color="#A8A29E" />
                       )}
                     </div>
                     <div className="booking-row-content">
@@ -292,7 +323,7 @@ export default function BookingDetailModal({
                                 </div>
                               ))}
                               <div className="autocomplete-footer" onMouseDown={() => handleSelectSuggestion('customer', 'new', true)}>
-                                <FiPlus /> Tạo Khách Mới
+                                <Plus /> Tạo Khách Mới
                               </div>
                             </div>
                           )}
@@ -312,7 +343,7 @@ export default function BookingDetailModal({
 
                   <div className="booking-row no-hover">
                     <div className="booking-row-icon">
-                      <img src={shopIcon} alt="branch" className="icon-w24" />
+                      <Storefront size={24} color="#A8A29E" className="icon-w24" />
                     </div>
                     <div className="booking-row-content">
                       <select
@@ -368,7 +399,7 @@ export default function BookingDetailModal({
 
                   <div className="booking-row no-hover">
                     <div className="booking-row-icon">
-                      <img src={noteIcon} alt="note" className="icon-w24" />
+                      <Note size={24} color="#A8A29E" className="icon-w24" />
                     </div>
                     <div className="booking-row-content">
                       <input
@@ -396,7 +427,7 @@ export default function BookingDetailModal({
 
                   <div className="booking-row no-hover">
                     <div className="booking-row-icon">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#888" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                      <NotePencil size={20} color="#888" />
                     </div>
                     <div className="booking-row-content">
                       <input
@@ -410,7 +441,7 @@ export default function BookingDetailModal({
 
                   <div className="booking-row no-hover">
                     <div className="booking-row-icon">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#888" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
+                      <Phone size={20} color="#888" />
                     </div>
                     <div className="booking-row-content">
                       <input
@@ -424,7 +455,7 @@ export default function BookingDetailModal({
 
                   <div className="booking-row no-hover">
                     <div className="booking-row-icon">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#888" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                      <Envelope size={20} color="#888" />
                     </div>
                     <div className="booking-row-content">
                       <input
@@ -438,7 +469,7 @@ export default function BookingDetailModal({
 
                   <div className="booking-row no-hover booking-row-top">
                     <div className="booking-row-icon">
-                      <img src={noteIcon} alt="note" className="icon-w24 icon-mt-24" />
+                      <Note size={24} color="#A8A29E" className="icon-w24 icon-mt-24" />
                     </div>
                     <div className="booking-row-content">
                       <textarea
@@ -456,7 +487,7 @@ export default function BookingDetailModal({
             <div className="modal-footer">
               <div className="pos-relative" ref={moreMenuRef}>
                 <button className="btn-icon btn-more" aria-label="Thêm thao tác" onClick={() => setShowDetailMore(!showDetailMore)}>
-                  <FiMoreVertical />
+                  <DotsThreeVertical />
                 </button>
                 {showDetailMore && (
                   <div className="more-menu">

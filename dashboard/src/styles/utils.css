@@ -201,3 +201,82 @@
     }
   }
 }
+/* Thông báo trên điện thoại (Figma B2 · Toast): nền #1C1A17, bo 12, đệm 20, chữ trắng 16/500, nút cả chiều ngang.
+   Rộng hết màn trừ 24px mỗi bên, tối đa 500px; vuốt lên hoặc sang ngang để đóng (phoneToast.jsx) */
+.Toastify__toast-container--top-center:has(.b2-toast) {
+  top: calc(32px + env(safe-area-inset-top));
+  left: 24px;
+  right: 24px;
+  width: auto;
+  max-width: 500px;
+  margin: 0 auto;
+  padding: 0;
+  transform: none;
+  pointer-events: none; /* chạm ra ngoài thông báo vẫn tới lớp bên dưới */
+  /* Nhiều thông báo thì xếp chồng một chỗ (toastStack.js) */
+  display: grid;
+  align-items: start;
+}
+.Toastify__toast.b2-toast {
+  pointer-events: auto;
+  width: 100%;
+  max-width: none;
+  min-height: 0 !important;
+  margin: 0;
+  padding: 20px !important;
+  box-sizing: border-box;
+  grid-area: 1 / 1;
+  /* Độ sâu trong chồng (--d, 0 = trên cùng): lùi ra sau thì nhỏ lại, lòi mép dưới 10px mỗi lớp */
+  transform-origin: 50% 100%;
+  transform: translateY(calc(var(--d, 0) * 10px)) scale(calc(1 - var(--d, 0) * .05));
+  z-index: calc(10 - var(--d, 0));
+  transition: transform .35s cubic-bezier(.3, .75, .1, 1), background-color .25s, opacity .25s;
+  border: 0 !important;
+  border-radius: 12px !important;
+  background: #1c1a17 !important;
+  color: #fff !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .18) !important;
+  font-family: 'Bricolage Grotesque', sans-serif !important;
+}
+.b2-toast .Toastify__toast-body { padding: 0; margin: 0; }
+/* Lớp phía sau: cao bằng cái trên cùng, không hiện chữ, không bấm được; lớp 3 trở đi ẩn hẳn */
+.Toastify__toast.b2-toast:not([data-depth="0"]) { height: var(--b2-h, auto); overflow: hidden; pointer-events: none; box-shadow: 0 6px 16px rgba(0, 0, 0, .12) !important; }
+.Toastify__toast.b2-toast[data-depth="1"] { background: #292524 !important; }
+.Toastify__toast.b2-toast[data-depth="2"] { background: #44403c !important; }
+.Toastify__toast.b2-toast[data-depth]:not([data-depth="0"]):not([data-depth="1"]):not([data-depth="2"]) { opacity: 0; }
+.b2-toast .b2-toast-in { transition: opacity .2s; }
+.b2-toast:not([data-depth="0"]) .b2-toast-in { opacity: 0; }
+.b2-toast-in { display: flex; flex-direction: column; gap: 10px; width: calc(100% + 40px); margin: -20px; padding: 20px; box-sizing: border-box; touch-action: none; user-select: none; -webkit-user-select: none; }
+.b2-toast-t { margin: 0; font-size: 16px; font-weight: 500; line-height: 19px; color: #fff; }
+.b2-toast-b {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: #292524;
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform .2s cubic-bezier(.3, .75, .1, 1), background-color .2s;
+}
+.b2-toast-b:active { transform: scale(.97); background: #44403c; }
+@keyframes b2-in { from { opacity: 0; transform: translateY(-24px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes b2-out {
+  from { opacity: var(--b2-o, 1); transform: translate(var(--b2-x, 0px), calc(var(--b2-y, 0px) + var(--d, 0) * 10px)) scale(calc(1 - var(--d, 0) * .05)); }
+  to { opacity: 0; transform: translate(var(--b2-x, 0px), calc(var(--b2-y, 0px) + var(--d, 0) * 10px - 16px)) scale(calc(.96 - var(--d, 0) * .05)); }
+}
+.b2-enter { animation: b2-in .5s cubic-bezier(.3, .75, .1, 1) both; }
+.b2-exit { animation: b2-out .3s cubic-bezier(.3, .75, .1, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .b2-enter, .b2-exit { animation-duration: .01s; }
+  .Toastify__toast.b2-toast, .b2-toast .b2-toast-in { transition: none; }
+}

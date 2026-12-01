@@ -1,0 +1,99 @@
+/* Các màn "Chọn …" trên điện thoại (Figma Select 58744:989). Số đo lấy đúng từ Figma. */
+.ss {
+  --ss-app: cubic-bezier(.3, .75, .1, 1);
+  position: fixed; inset: 0; z-index: 1200; display: flex; flex-direction: column;
+  background: #f5f5f4; font-family: 'Bricolage Grotesque', var(--font-sans, sans-serif); color: #1c1a17;
+  transform: translateX(100%); transition: transform .42s var(--ss-app); visibility: hidden;
+}
+.ss.open { transform: none; visibility: visible; }
+.ss:not(.open) { transition: transform .42s var(--ss-app), visibility 0s .42s; }
+
+/* Hình đầu trang: cao 78 (+ tai thỏ), hình phủ thêm 20px dưới góc bo của tấm trắng */
+.ss-hero { position: relative; flex-shrink: 0; box-sizing: border-box; height: calc(78px + env(safe-area-inset-top)); padding: calc(14px + env(safe-area-inset-top)) 16px 16px; }
+.ss-art { position: absolute; left: 0; top: env(safe-area-inset-top); width: 100%; height: 110px; object-fit: cover; object-position: right top; pointer-events: none; user-select: none; }
+.ss-hero::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: env(safe-area-inset-top); background: #fff; }
+.ss-back { position: relative; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 15px; background: rgba(255, 255, 255, .5); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); cursor: pointer; }
+
+/* Tấm trắng */
+.ss-sheet { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: #fff; border-radius: 20px 20px 0 0; overflow: hidden; }
+.ss-head { flex-shrink: 0; display: flex; flex-direction: column; gap: 16px; padding: 32px 24px 23px; border-bottom: 1px solid #f5f5f4; }
+.ss-title { margin: 0; font-size: 24px; font-weight: 500; line-height: 29px; color: #1c1a17; }
+.ss-search { display: flex; align-items: center; gap: 10px; box-sizing: border-box; height: 48px; padding: 0 15px; border: 1px solid #e7e5e4; border-radius: 12px; background: #fff; cursor: text; }
+.ss-search > svg { flex-shrink: 0; }
+/* Đã gõ: bỏ đệm phải, nút X 48×48 sát mép phải (Figma Search field / Clear Search) */
+.ss-search.has { padding-right: 0; }
+.ss-clear { display: grid; place-items: center; flex-shrink: 0; width: 46px; height: 46px; margin-left: auto; padding: 0; border: 0; border-radius: 15px; background: none; cursor: pointer; animation: ss-clear-in .3s var(--ss-app, cubic-bezier(.3, .75, .1, 1)); }
+@keyframes ss-clear-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ss-clear { animation: none; } }
+.ss .ss-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font-family: inherit; font-size: 14px !important; color: #1c1a17; }
+.ss-search input::placeholder { color: #888; font-family: Inter, var(--font-sans, sans-serif); }
+.ss-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: calc(160px + env(safe-area-inset-bottom)); }
+
+/* Thanh dưới cùng */
+.ss-foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; padding: 24px 24px calc(24px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid transparent; transition: border-color .15s; }
+.ss-foot.line { border-top-color: #e7e5e4; }
+.ss-btn { display: grid; place-items: center; box-sizing: border-box; width: 100%; height: 48px; padding: 0 16px; border: 1px solid #e7e5e4; border-radius: 10px; background: #fff; color: #1c1a17; font: inherit; font-size: 16px; font-weight: 500; cursor: pointer; transition: background-color .15s, border-color .15s, color .15s; }
+.ss-btn.dark { border-color: #292524; background: #292524; color: #fff; }
+.ss-btn + .ss-btn { margin-top: 10px; }
+
+/* Dòng thao tác (Giữ chỗ, Thêm khách…): ô biểu tượng 48 + chữ 18 */
+.ss-actions { padding: 12px 12px 11px; border-bottom: 1px solid #f5f5f4; }
+.ss-action { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; cursor: pointer; user-select: none; }
+.ss-tile { display: grid; place-items: center; flex-shrink: 0; width: 48px; height: 48px; border-radius: 15px; background: #f5f5f4; }
+.ss-action-l { font-size: 18px; font-weight: 500; line-height: 22px; color: #1c1a17; }
+
+/* Danh mục dịch vụ */
+.ss-cat { display: flex; flex-direction: column; gap: 16px; }
+.ss-cat.first { padding-top: 24px; }
+.ss-cat-h { display: flex; align-items: center; gap: 10px; padding: 0 24px; }
+.ss-cat-h h3 { margin: 0; font-size: 22px; font-weight: 500; line-height: 26px; color: #292524; }
+.ss-badge { box-sizing: border-box; height: 20px; padding: 0 6px; border-radius: 5px; background: #f5f5f4; font-size: 14px; font-weight: 700; line-height: 20px; color: #292524; }
+.ss-list { display: flex; flex-direction: column; gap: 4px; padding: 0 12px; }
+.ss-div { padding: 16px 24px 17px; }
+.ss-div::before { content: ''; display: block; height: 1px; background: repeating-linear-gradient(90deg, #e7e5e4 0 2px, transparent 2px 10px); }
+.ss-empty { padding: 48px 24px; text-align: center; color: #78716c; }
+
+/* Một dịch vụ */
+.ss-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px; border-radius: 12px; cursor: pointer; user-select: none; transition: background-color .15s; }
+.ss-row.on { background: #f5f5f4; }
+.ss-row-l { display: flex; gap: 10px; min-width: 0; }
+.ss-sq { flex-shrink: 0; width: 16px; height: 16px; border-radius: 5px; }
+.ss-txt { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ss-nm { font-size: 16px; font-weight: 500; line-height: 19px; color: #1c1a17; }
+.ss-dt { font-size: 14px; line-height: 1.35; color: #57534e; }
+.ss-r { position: relative; flex-shrink: 0; display: grid; justify-items: end; }
+.ss-r > * { grid-area: 1 / 1; }
+.ss-pr { font-size: 16px; font-weight: 500; line-height: 19px; color: #1c1a17; transition: opacity .15s, transform .3s var(--ss-app); }
+.ss-ck { display: grid; place-items: center; width: 20px; height: 20px; opacity: 0; transform: scale(.4); transition: opacity .15s, transform .3s cubic-bezier(.3, 1.6, .5, 1); }
+.ss-row.on .ss-pr { opacity: 0; transform: translateY(-6px); }
+.ss-row.on .ss-ck { opacity: 1; transform: none; }
+
+/* Tóm tắt "Đã chọn N dịch vụ" trượt vào trên nút */
+.ss-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; overflow: hidden; font-size: 16px; font-weight: 500; line-height: 19px; color: #1c1a17; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ss, .ss-row, .ss-pr, .ss-ck, .ss-btn, .ss-foot { transition: none; }
+}
+
+/* Danh sách nhân viên (S2) / khách hàng (S1): mỗi dòng 72 cao, đệm 12, bo 12; cách mép màn 12, cách nhau 4 */
+.ss-people { display: flex; flex-direction: column; gap: 4px; padding: 15px 12px 12px; }
+.ss-person { display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 72px; padding: 12px; border: 0; border-radius: 12px; background: none; font: inherit; text-align: left; cursor: pointer; }
+.ss-av { display: grid; place-items: center; flex-shrink: 0; width: 48px; height: 48px; border-radius: 15px; font-size: 32px; font-weight: 300; line-height: 1; }
+.ss-person-t { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ss-tile { background: #f5f5f4; }
+.ss-act-l { flex: 1; min-width: 0; font-size: 18px; font-weight: 500; line-height: 22px; color: #1c1a17; }
+/* S1: phần đầu không kẻ dưới (đệm 32), khối thao tác kẻ dưới */
+.ss-cust .ss-head { padding-bottom: 32px; border-bottom: 0; }
+.ss-acts { display: flex; flex-direction: column; gap: 4px; padding: 0 12px 19px; border-bottom: 1px solid #f5f5f4; }
+.ss-info { flex-shrink: 0; font-size: 14px; line-height: 19px; color: #57534e; }
+
+/* Chọn ngày và giờ (S5) */
+.ss .ss-head:has(.ss-date) { padding: 32px 24px 24px; }
+.ss-date { position: relative; align-self: flex-start; display: inline-flex; align-items: center; gap: 10px; margin: -4px -8px; padding: 4px 8px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 24px; font-weight: 500; line-height: 29px; color: #292524; cursor: pointer; }
+.ss-times { display: flex; flex-direction: column; gap: 20px; padding: 24px 32px 24px 24px; }
+.ss-times-h { margin: 0; font-size: 22px; font-weight: 500; line-height: 26px; color: #292524; }
+.ss-time-list { display: flex; flex-direction: column; margin: -8px -12px; }
+.ss-time { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 12px; border: 0; border-radius: 10px; background: none; font: inherit; text-align: left; cursor: pointer; }
+.ss-time-t { flex: 1; font-size: 16px; font-weight: 500; line-height: 19px; color: #1c1a17; }
+.ss-time-i { display: grid; place-items: center end; width: 20px; height: 19px; }
+.ss-dot { width: 8px; height: 8px; border-radius: 50%; background: #E6A02A; }
