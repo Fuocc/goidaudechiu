@@ -93,7 +93,13 @@ function sameServiceList(a, b) {
   return JSON.stringify(guardRows(a)) === JSON.stringify(guardRows(b));
 }
 
+/** Tên mọi dịch vụ của lịch theo thứ tự, cách bằng ", " (#41: thông báo, push). Nhận lịch API (service_list) hoặc lịch thô. */
+function serviceNames(booking = {}) {
+  const list = Array.isArray(booking.service_list) && booking.service_list.length ? booking.service_list : orderedServices(booking);
+  return list.map(s => s.name).filter(Boolean).join(', ');
+}
+
 module.exports = {
-  orderedServices, bookingLength, buildServiceRows, totalPrice,
+  serviceNames, orderedServices, bookingLength, buildServiceRows, totalPrice,
   SERVICE_LIST_SELECT, withServiceList, guardRows, sameServiceList
 };

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { isHoldBooking, isSpamWarningBooking, bookingStatusLabel } from '../../utils/booking';
 import { CalendarBlank, Warning, Users, UserCheck, Trash, ChatCircle } from '@phosphor-icons/react';
 import { formatPrice, formatTime, setGroupHighlight } from './helpers';
+import { serviceNames } from './serviceList';
 
 // Trạng thái chung của thẻ nhóm: các khách khác trạng thái nhau → 'mixed'
 const groupStatusLabel = (status) => (status === 'mixed' ? 'Nhiều trạng thái' : bookingStatusLabel(status));
@@ -233,7 +234,7 @@ export default function BookingListView({
                             </div>
                             <div className="list-booking-phone">{b.customers?.phone || ''}</div>
                           </td>
-                          <td>{b.services?.name || '-'}</td>
+                          <td>{serviceNames(b) || '-'}</td>
                           <td>{b.branches?.name || '-'}</td>
                           <td>{new Date(b.booking_date + 'T00:00:00').toLocaleDateString('vi-VN')}</td>
                           <td>{formatTime(b.start_time)} - {formatTime(b.end_time)}</td>

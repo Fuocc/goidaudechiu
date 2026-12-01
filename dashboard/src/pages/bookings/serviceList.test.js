@@ -123,3 +123,35 @@ test('đóng màn Chọn dịch vụ (Lưu hoặc ‹) lưu những gì đã đ�
   assert.deepEqual(closePicks(['hold'], [], by), { kind: 'none' });                   // đang Giữ chỗ, không chọn gì
   assert.deepEqual(closePicks(['hold'], [a], by), { kind: 'save', ids: [a] });
 });
+
+// #41 — nhãn dịch vụ trên thẻ lịch, danh sách và thông báo
+import { cardServiceLabel, serviceNames } from './serviceList.js';
+
+const two = {
+  services: { name: 'Ý dễ chịu' },
+  service_list: [
+    { service_id: 'a', name: 'Ý dễ chịu', shortcodes: ['ydc', 'y60'] },
+    { service_id: 'b', name: 'Massage cổ vai gáy', shortcodes: ['mcv'] }
+  ]
+};
+
+test('thẻ lịch 2+ dịch vụ → mã đầu tiên của từng dịch vụ, cách bằng ", "', () => {
+  assert.equal(cardServiceLabel(two), 'ydc, mcv');
+});
+
+test('thẻ lịch: dịch vụ không có mã → dùng tên của dịch vụ đó', () => {
+  const b = { service_list: [two.service_list[0], { service_id: 'c', name: 'Gội thảo dược', shortcodes: [] }] };
+  assert.equal(cardServiceLabel(b), 'ydc, Gội thảo dược');
+});
+
+test('thẻ lịch 1 dịch vụ → giữ tên đầy đủ như trước; lịch cũ không có service_list → tên dịch vụ', () => {
+  assert.equal(cardServiceLabel({ service_list: [two.service_list[0]] }), 'Ý dễ chịu');
+  assert.equal(cardServiceLabel({ services: { name: 'Ý dễ chịu' } }), 'Ý dễ chịu');
+  assert.equal(cardServiceLabel({}), '');
+});
+
+test('serviceNames: tên mọi dịch vụ theo thứ tự; lịch cũ → tên dịch vụ đó', () => {
+  assert.equal(serviceNames(two), 'Ý dễ chịu, Massage cổ vai gáy');
+  assert.equal(serviceNames({ services: { name: 'Ý dễ chịu' } }), 'Ý dễ chịu');
+  assert.equal(serviceNames({}), '');
+});

@@ -4,6 +4,7 @@ import { Warning, Users, Note } from '@phosphor-icons/react';
 import { WEEKDAY_MIN_OPEN_MINUTES } from '../../config/business';
 import { OPEN_HOUR, CLOSE_HOUR, HOURS, ROW_HEIGHT, toDateStr, timeToMinutes, getBookingColor, formatTime, convertYToTime, setGroupHighlight } from './helpers';
 import { layoutOverlaps } from './overlapLayout';
+import { cardServiceLabel } from './serviceList';
 
 // Dạng lưới lịch theo nhân viên: kéo tạo lịch, kéo đổi lịch, vạch giờ hiện tại
 // Component trình bày: state + handler vẫn nằm ở Bookings.jsx, truyền vào qua props.
@@ -314,7 +315,7 @@ export default function CalendarView({
                                   )}
                                   {b.temporary_name || b.customers?.name}
                                 </div>
-                                <div className="cal-booking-service">{b.services?.name}</div>
+                                <div className="cal-booking-service">{cardServiceLabel(b)}</div>
                                 <div className="cal-booking-time">{formatTime(b.start_time)} - {formatTime(b.end_time)}</div>
                               </div>
                             </div>
@@ -353,7 +354,7 @@ export default function CalendarView({
                                   </Tooltip>
                                 )}
                                 <div className="cal-booking-name">{b.temporary_name || b.customers?.name}</div>
-                                <div className="cal-booking-service">{b.services?.name}</div>
+                                <div className="cal-booking-service">{cardServiceLabel(b)}</div>
                                 <div className="cal-booking-time">{formatTime(ghostStart)} - {formatTime(ghostEnd)}</div>
                               </div>
                             </div>

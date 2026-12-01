@@ -110,3 +110,23 @@ test('sameServiceList: cùng dịch vụ, thứ tự, giá, thời lượng mớ
   assert.equal(sameServiceList(list(a, b), list(a)), false, 'bớt dịch vụ');
   assert.equal(sameServiceList(list(a), list({ ...a, price: 1 })), false, 'đổi giá');
 });
+
+// #41 — thông báo / push ghi đủ tên mọi dịch vụ của lịch
+const { serviceNames } = require('./serviceList');
+
+test('serviceNames: lịch API (service_list) → mọi tên theo thứ tự, cách bằng ", "', () => {
+  assert.equal(serviceNames({ service_list: [{ name: 'Ý dễ chịu' }, { name: 'Massage cổ vai' }] }), 'Ý dễ chịu, Massage cổ vai');
+});
+
+test('serviceNames: lịch thô từ DB (booking_services) → theo position', () => {
+  const raw = { booking_services: [
+    { position: 1, service_id: 'b', services: { name: 'Massage cổ vai' } },
+    { position: 0, service_id: 'a', services: { name: 'Gội dưỡng sinh' } }
+  ] };
+  assert.equal(serviceNames(raw), 'Gội dưỡng sinh, Massage cổ vai');
+});
+
+test('serviceNames: lịch cũ chỉ có services → tên dịch vụ đó; không có gì → chuỗi rỗng', () => {
+  assert.equal(serviceNames({ services: { name: 'Gội dưỡng sinh' } }), 'Gội dưỡng sinh');
+  assert.equal(serviceNames({}), '');
+});

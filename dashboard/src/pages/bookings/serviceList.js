@@ -129,3 +129,21 @@ export function closePicks(initial, picks, byId) {
   const same = before.length === real.length && before.every(id => real.includes(id));
   return same ? { kind: 'none' } : { kind: 'save', ids: real };
 }
+
+// Danh sách dịch vụ để hiển thị: service_list (#37); lịch cũ chỉ có services → 1 dịch vụ
+const shownList = (booking) => {
+  const list = booking?.service_list || [];
+  if (list.length) return list;
+  return booking?.services?.name ? [booking.services] : [];
+};
+
+// Nhãn dịch vụ trên thẻ lịch (#41): 2+ dịch vụ → mã đầu của từng dịch vụ (không có mã → tên), cách bằng ", ";
+// 1 dịch vụ → tên đầy đủ như trước
+export function cardServiceLabel(booking) {
+  const list = shownList(booking);
+  if (list.length === 1) return list[0].name || booking?.services?.name || '';
+  return list.map(s => s.shortcodes?.[0] || s.name).filter(Boolean).join(', ');
+}
+
+// Tên mọi dịch vụ của lịch theo thứ tự, cách bằng ", " (danh sách, thông báo — #41)
+export const serviceNames = (booking) => shownList(booking).map(s => s.name).filter(Boolean).join(', ');

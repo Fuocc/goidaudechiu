@@ -22,7 +22,7 @@ import {
   WALK_IN_NORMALIZED, PLACEHOLDER_NORMALIZED, formatTime,
   getLogicalDate, convertYToTime, calculateEndTime
 } from './bookings/helpers';
-import { initialServiceIds, sameList, serviceLookup, summarize } from './bookings/serviceList';
+import { initialServiceIds, sameList, serviceLookup, summarize, serviceNames as serviceNamesOf } from './bookings/serviceList';
 import { leaveToast } from './bookings/groupView';
 import BookingToolbar from './bookings/BookingToolbar';
 import CalendarView from './bookings/CalendarView';
@@ -1735,7 +1735,8 @@ function Bookings() {
         hasSpamWarning: sorted.some(isSpamWarningBooking),
         isHold: sorted.every(isHoldBooking),
         endTime,
-        serviceNames: unique(sorted.map(m => m.services?.name)).join(' + '),
+        // Mỗi khách: mọi dịch vụ của mình (#41); khách khác nhau cách bằng " + "
+        serviceNames: unique(sorted.map(serviceNamesOf)).join(' + '),
         // Màu chấm theo nhóm dịch vụ (tra thực đơn để có category)
         dotColor: serviceColor(services.find(s => s.id === lead.service_id) || lead.services),
         notes: unique(sorted.map(m => m.notes)),

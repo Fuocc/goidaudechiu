@@ -15,7 +15,7 @@ const {
 const { checkInBooking } = require('../lib/checkIn');
 const { changeBooking, changeStatus, restoreBookings, leaveGroup, planNewServices } = require('../lib/bookingChange');
 const { UNDO_MAX_AGE_MS, fingerprintRow, verifyUndoAction, signUndoAction } = require('../lib/undoToken');
-const { SERVICE_LIST_SELECT, withServiceList } = require('../lib/serviceList');
+const { SERVICE_LIST_SELECT, withServiceList, serviceNames } = require('../lib/serviceList');
 
 // ---- Kiểm tra dữ liệu đầu vào (dùng cho request từ landing page / chưa đăng nhập) ----
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -159,7 +159,8 @@ async function notifyNewBooking(bookingData) {
     }
     // Phân tích dữ liệu khách hàng, dịch vụ và chi nhánh đồng bộ với Dashboard
     let customerName = bookingData.temporary_name || bookingData.customers?.name || bookingData.customer_name || '';
-    let serviceName = bookingData.services?.name || bookingData.service_name || '';
+    // Lịch nhiều dịch vụ (#41): ghi đủ tên, theo thứ tự
+    let serviceName = serviceNames(bookingData) || bookingData.service_name || '';
     let branchName = bookingData.branches?.name || '';
 
     // Nếu thiếu, tự động truy vấn thêm từ Supabase để đảm bảo tên luôn hiển thị chính xác

@@ -71,7 +71,8 @@ Words as in `GLOSSARY.md`: **Booking** = one guest, **Group** = Bookings of gues
 - `bookings.service_id` always equals the first Service, so the website and older code keep working.
 - An empty list is refused ("Lịch phải có ít nhất 1 dịch vụ"). Picking any real Service drops the "Giữ chỗ" placeholder; a list of only "Giữ chỗ" stays as it is.
 - Staff unticking every Service in the phone picker and closing it (Lưu or ‹) saves "Giữ chỗ" (75 phút) instead; the end time is recalculated from the start (agreed 30/11).
-- Staff edit sends `service_ids` (ordered); `service_id` alone still means a list of one. It works after check-in too.
+- Staff create and edit send `service_ids` (ordered); `service_id` alone still means a list of one. Edit works after check-in too. A new staff Booking (each guest of a Group) gets the whole list; its length and price are the sums (#40). The website still sends one `service_id`, and any `service_ids` it sends is ignored.
+- Where a Booking is shown (#41): the calendar card with two or more Services shows each Service's first shortcode (its name when it has none), joined with ", " (e.g. "ydc, mcv"); a card with one Service keeps its full name as before. The booking list, notifications and push messages show every Service's name in order. Revenue uses the Booking's summed `total_price`.
 - A changed list re-places the Booking from its own start through the booking engine (its end is the start plus the new summed length, whatever end time was sent): a longer Booking that now clashes gets the usual conflict and "Vẫn lưu".
 - Moves, drags, branch changes and check-in keep the whole list and its summed length. Undo restores the list that was there before.
 - Groups: the Service list is group-wide (scope question). "Cả nhóm" with more than one Service is refused and staff are asked to use "Chỉ khách này"; a single Service for the whole Group works as before. Each guest's own list is set in "Lịch nhóm" (picker or drag, below).
