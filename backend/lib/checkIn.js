@@ -22,7 +22,8 @@ function roundedVnTime(now = new Date()) {
  * @param opts.override true / (conflicts) => boolean — đã xác nhận "Vẫn lưu"
  * @param opts.serviceIds  (#52, check-in từ Home) danh sách dịch vụ vừa chọn cho khách này — ghi cùng lần với giờ
  * @param opts.employeeId  (#52) nhân viên vừa chọn cho khách này; bận / ngoài ca → "Vẫn lưu?", không tự đổi người
- * @returns { success: true, ... } | { scopeRequired: true, groupSize } | { blocked: true, conflicts } | { error } | { refused }
+ * @returns { success: true, ... } | { scopeRequired: true, groupSize } | { blocked: true, conflicts } | { error } | { invalid }
+ *   invalid = dịch vụ / NV chọn kèm không hợp lệ (400); khác với blocked.refused của booking engine (VD qua nửa đêm)
  */
 async function checkInBooking(bookingId, broadcast = () => { }, { source = 'staff', scope, override = false, serviceIds, employeeId } = {}) {
   if (scope !== undefined && scope !== 'booking' && scope !== 'group') throw new Error(`Scope không hợp lệ: ${scope}`);
@@ -61,14 +62,14 @@ async function checkInBooking(bookingId, broadcast = () => { }, { source = 'staf
   }
   if (employeeId) {
     const { data: emp } = await supabase.from('employees').select('id, branch_id, is_active').eq('id', employeeId).maybeSingle();
-    if (!emp) return { refused: 'Không tìm thấy nhân viên.' };
-    if (!emp.is_active) return { refused: 'Nhân viên này đã nghỉ.' };
-    if (emp.branch_id !== booking.branch_id) return { refused: 'Nhân viên được chọn không làm ở chi nhánh này.' };
+    if (!emp) return { invalid: 'Không tìm thấy nhân viên.' };
+    if (!emp.is_active) return { invalid: 'Nhân viên này đã nghỉ.' };
+    if (emp.branch_id !== booking.branch_id) return { invalid: 'Nhân viên được chọn không làm ở chi nhánh này.' };
   }
 
   const plan = planCheckIn({ booking, group, scope, start: newStartTime, serviceIds, employeeId, catalog });
   if (plan.scopeRequired) return { scopeRequired: true, groupSize: plan.groupSize };
-  if (plan.refused) return { refused: plan.refused };
+  if (plan.refused) return { invalid: plan.refused };
 
   const rowsById = new Map([booking, ...group].map(b => [b.id, b]));
   const bookingsToUpdate = plan.targets.map(t => rowsById.get(t.id));

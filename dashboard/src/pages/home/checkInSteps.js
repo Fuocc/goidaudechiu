@@ -16,3 +16,13 @@ export function checkInSteps({ booking, groupSize = 1 }) {
     !booking.employee_id && 'staff'
   ].filter(Boolean);
 }
+
+// Khung giờ của lần check-in: bắt đầu = giờ VN lúc này làm tròn mốc 5 phút (như roundedVnTime ở backend, tối đa 23:55),
+// kết thúc = bắt đầu + thời lượng. Dùng để tìm NV rảnh và ghi giờ trong khay "Vẫn lưu?".
+const VN_OFFSET_MIN = 7 * 60;
+const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+export function checkInWindow(now, minutes) {
+  const vn = (Math.floor(now.getTime() / 60000) + VN_OFFSET_MIN) % (24 * 60);
+  const start = Math.min(Math.round(vn / 5) * 5, 23 * 60 + 55);
+  return { start: hhmm(start), end: hhmm(start + minutes) };
+}

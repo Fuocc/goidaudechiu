@@ -32,3 +32,16 @@ test('thuộc nhóm (2+ khách chưa hủy) → hỏi "Cả nhóm?" trước, r�
   assert.deepEqual(checkInSteps({ booking: bk(), groupSize: 3 }), ['scope']);
   assert.deepEqual(checkInSteps({ booking: bk({ service_list: HOLD, employee_id: null }), groupSize: 2 }), ['scope', 'service', 'staff']);
 });
+
+// Khung giờ khi check-in (để tìm NV rảnh + ghi trong khay "Vẫn lưu?"): bắt đầu = giờ VN làm tròn 5 phút như backend
+import { checkInWindow } from './checkInSteps.js';
+const at = (iso) => new Date(iso);
+
+test('khung check-in theo giờ VN, làm tròn mốc 5 phút gần nhất (4:01 → 4:00, 4:03 → 4:05)', () => {
+  assert.deepEqual(checkInWindow(at('2026-12-02T09:01:00Z'), 60), { start: '16:00', end: '17:00' });
+  assert.deepEqual(checkInWindow(at('2026-12-02T09:03:00Z'), 75), { start: '16:05', end: '17:20' });
+});
+
+test('khung check-in không phụ thuộc múi giờ của điện thoại; không vượt 23:55', () => {
+  assert.equal(checkInWindow(at('2026-12-02T16:58:00Z'), 30).start, '23:55');
+});

@@ -813,6 +813,20 @@ describe('Check-in nhóm khách + Late arrival grace', () => {
     assert.equal(row.service_id, svc.id);
   });
 
+  test('#52 khách trễ quá Last booking time + grace, check-in kèm NV → vẫn hỏi "Vẫn lưu?" (late_check_in); allow_conflict → arrived với NV đó', S, () => closedAnHourAgo(async () => {
+    const b = await soloArrival('Late with pick');
+    const emp = h.employee(1);
+    const warn = await h.staffCheckIn(b.id, { employeeId: emp.id });
+    assert.equal(warn.status, 409, JSON.stringify(warn.data));
+    assert.ok((warn.data?.conflicts || []).some(c => c.type === 'late_check_in'), JSON.stringify(warn.data));
+    assert.equal((await rowOf(b.id)).status, 'confirmed', 'chưa xác nhận thì chưa check-in');
+    const ok = await h.staffCheckIn(b.id, { employeeId: emp.id, allowConflict: true });
+    assert.equal(ok.status, 200, JSON.stringify(ok.data));
+    const row = await rowOf(b.id);
+    assert.equal(row.status, 'arrived');
+    assert.equal(row.employee_id, emp.id);
+  }));
+
   // Last booking time = 60 phút trước → check-in bây giờ trễ hơn grace 15 phút
   const closedAnHourAgo = (fn) => h.withHours(h.ctx.branch.id, { open: '06:00', close: h.toHHMM(Math.floor((nowMin - 60) / 5) * 5) }, fn);
   async function soloArrival(name) {

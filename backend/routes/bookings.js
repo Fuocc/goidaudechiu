@@ -1108,7 +1108,7 @@ router.post('/:id/check-in', async (req, res) => {
       employeeId: typeof req.body?.employee_id === 'string' && req.body.employee_id ? req.body.employee_id : undefined
     });
     if (result.error) return res.status(404).json({ error: result.error });
-    if (result.refused) return res.status(400).json({ error: result.refused });
+    if (result.invalid) return res.status(400).json({ error: result.invalid });
     if (result.scopeRequired) return respondScopeRequired(res, result.groupSize);
     if (result.blocked) return respondConflict(res, result);
     res.json(result);

@@ -41,7 +41,7 @@ import { formWithViewBranch } from './bookings/bookingBranch';
 import DragConfirmDialog from './bookings/DragConfirmDialog';
 import PhoneHome from './home/PhoneHome';
 import HomeCheckIn from './home/HomeCheckIn';
-import { checkInSteps } from './home/checkInSteps';
+import { checkInSteps, checkInWindow } from './home/checkInSteps';
 import '../styles/bookings.css';
 
 function Bookings() {
@@ -1588,16 +1588,13 @@ function Bookings() {
       const ids = await askCheckIn('service', { booking });
       if (ids) body.service_ids = ids;
     }
+    // Khung giờ check-in (giờ VN, mốc 5 phút) theo thời lượng dịch vụ sẽ làm: tìm NV rảnh + ghi trong khay "Vẫn lưu?"
+    const windowNow = () => checkInWindow(new Date(), body.service_ids
+      ? summarize(body.service_ids, serviceLookup(services, booking)).minutes
+      : (timeToMinutes(booking.end_time) - timeToMinutes(booking.start_time)) || 60);
     if (steps.includes('staff')) {
-      // Người rảnh tính từ bây giờ (làm tròn 5 phút) theo thời lượng dịch vụ sẽ làm
-      const d = new Date();
-      const start = Math.min(Math.round((d.getHours() * 60 + d.getMinutes()) / 5) * 5, 23 * 60 + 55);
-      const mins = t => { const [h, m] = String(t || '0:0').split(':').map(Number); return h * 60 + m; };
-      const len = body.service_ids
-        ? summarize(body.service_ids, serviceLookup(services, booking)).minutes
-        : (mins(booking.end_time) - mins(booking.start_time)) || 60;
-      const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-      const staffRows = staffAvailability({ employees, schedules: employeeSchedules, bookings, bookingId: booking.id, start: hhmm(start), end: hhmm(start + len) });
+      const { start, end } = windowNow();
+      const staffRows = staffAvailability({ employees, schedules: employeeSchedules, bookings, bookingId: booking.id, start, end });
       const id = await askCheckIn('staff', { booking, staffRows });
       if (id) body.employee_id = id;
     }
@@ -1607,7 +1604,7 @@ function Bookings() {
       result = await checkInBooking(booking.id, body);
     } catch (err) {
       if (err?.status !== 409 || err.data?.code !== 'BOOKING_CONFLICT') { toast.error(err.message); return; }
-      const sheet = conflictSheet(err.data.conflicts || [], { name, start: booking.start_time, end: booking.end_time });
+      const sheet = conflictSheet(err.data.conflicts || [], { name, ...windowNow() });
       if (!(await askCheckIn('conflict', { booking, sheet }))) return;
       try {
         result = await checkInBooking(booking.id, { ...body, allow_conflict: true });
