@@ -42,6 +42,8 @@ import DragConfirmDialog from './bookings/DragConfirmDialog';
 import PhoneHome from './home/PhoneHome';
 import HomeCheckIn from './home/HomeCheckIn';
 import { checkInSteps, checkInWindow } from './home/checkInSteps';
+import QuickActionsSheet from './home/QuickActionsSheet';
+import { quickActions } from './home/quickActions';
 import '../styles/bookings.css';
 
 function Bookings() {
@@ -62,7 +64,7 @@ function Bookings() {
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(new Date());
   const loadBookingsRef = useRef(null);
-  const { bookingsRefreshKey, gotoTarget, clearGotoTarget, askAI } = useAppUI();
+  const { bookingsRefreshKey, gotoTarget, clearGotoTarget } = useAppUI();
 
   // AI chat vừa đổi lịch → tải lại. Bỏ qua lần mount đầu (trang tự tải) và các lần đã xử lý.
   const handledRefreshKeyRef = useRef(bookingsRefreshKey);
@@ -585,59 +587,6 @@ function Bookings() {
     });
   });
 
-  // --- Context menu khi giữ lâu thẻ lịch (mobile list view). item = 1 phần tử của mobileListItems ---
-  const handleCheckInItem = (item) => run(`checkin:${item.key}`, async () => {
-    try {
-      // Lịch thuộc nhóm → backend báo SCOPE_REQUIRED → hỏi "Cả nhóm / Chỉ khách này" rồi gửi lại kèm scope.
-      // Khách trễ chồng lên lịch kế tiếp / quá giờ nhận khách + thời gian chờ → hỏi "Vẫn lưu?"
-      const checkIn = (scope) => saveConfirmingConflict(allow => checkInBooking(item.lead.id, {
-        ...(scope && { scope }),
-        ...(allow && { allow_conflict: true })
-      }));
-      let checkedIn;
-      try {
-        checkedIn = await checkIn();
-      } catch (err) {
-        if (err?.status !== 409 || err.data?.code !== 'SCOPE_REQUIRED') throw err;
-        const scope = await askScope(err.data.group_size, 'Check-in');
-        if (!scope) return;
-        checkedIn = await checkIn(scope);
-      }
-      if (!checkedIn) return;
-      notify(checkedIn.checked_in > 1 ? `Đã báo cả nhóm ${checkedIn.checked_in} khách tới!` : 'Đã báo khách tới!');
-      loadBookings();
-    } catch (err) {
-      toast.error(err.message);
-    }
-  });
-
-  const handleCancelItem = (item) => run(`cancel:${item.key}`, async () => {
-    const count = cancellableMembers(item.members).length;
-    const group = count > 1;
-    const ok = await confirmDialog({
-      message: group ? `Hủy lịch cho cả nhóm ${count} khách?` : 'Bạn có chắc muốn hủy lịch hẹn này?',
-      confirmText: group ? `Hủy cả nhóm (${count})` : 'Hủy lịch',
-      cancelText: 'Không',
-      danger: true
-    });
-    if (!ok) return;
-    try {
-      // Thẻ gộp cả nhóm → Cả nhóm; thẻ 1 khách mà backend báo còn khách cùng nhóm → hỏi
-      const result = await cancelConfirmingScope(item.lead.id, group ? 'group' : undefined);
-      if (!result) return;
-      notifyCancelled(result);
-      loadBookings();
-    } catch (err) {
-      toast.error(err.message);
-    }
-  });
-
-  const handleAskAIItem = (item) => askAI({
-    bookingIds: item.ids,
-    label: `${item.lead.temporary_name || item.lead.customers?.name || 'Lịch hẹn'} · ${formatTime(item.lead.start_time)}${item.guestCount > 1 ? ` · ${item.guestCount} khách` : ''}`
-  });
-
-  // --- Drag-to-create helpers ---
   const handleDragStart = (e, emp) => {
     // Don't start drag if clicking on a booking card
     if (e.target.closest('.cal-booking-card')) return;
@@ -1569,16 +1518,52 @@ function Bookings() {
     setCheckInStep(st => (st ? { ...st, open: false } : st)); // giữ nội dung tới khi trượt xuống xong
     resolve?.(value);
   };
-  const openAfterCheckIn = (booking, group) => {
+  // Mở Chỉnh lịch / Lịch nhóm, có thể kèm phần cần mở sẵn (intent: time / note / service / staff)
+  const openAfterCheckIn = (booking, group, intent = null) => {
     groupReturnRef.current = null;
-    setDetailIntent(null);
+    setDetailIntent(intent);
     handleOpenDetail(booking, { groupMode: group });
   };
-  const handleHomeCheckIn = (booking, name) => run(`homecheckin:${booking.id}`, async () => {
+
+  // --- Thao tác nhanh khi chạm giữ một dòng chưa tới (#53, Figma B3 / B5) ---
+  const [quickRow, setQuickRow] = useState(null); // { row, open }
+  const handleQuickPick = (intent) => {
+    const row = quickRow?.row;
+    setQuickRow(q => (q ? { ...q, open: false } : q));
+    if (!row) return;
+    const { group, cancel } = quickActions(row);
+    if (intent === 'detail') openAfterCheckIn(row.booking, group);
+    else if (intent === 'checkin') handleHomeCheckIn(row.booking, row.name, { groupChosen: group });
+    else if (intent === 'cancel') handleQuickCancel(row, cancel.scope);
+    else openAfterCheckIn(row.booking, group, intent);
+  };
+  // Hủy không hỏi lại (nút đã nói rõ hủy ai); toast có "Hoàn tác" → về đúng như trước khi hủy
+  const handleQuickCancel = (row, scope) => run(`quickcancel:${row.booking.id}`, async () => {
+    try {
+      const res = await cancelBooking(row.booking.id, { scope });
+      loadBookings();
+      const count = res?.cancelled_ids?.length || 1;
+      undoToast(statusToast({ kind: 'cancel' }, row.booking.status, count), () => run(`undo:${row.booking.id}`, async () => {
+        try {
+          await undoBookingActions([res.undo]);
+          await loadBookings();
+          phoneToast('Đã hoàn tác');
+        } catch (err) {
+          phoneToast(`Không hoàn tác được: ${err.message}`);
+        }
+      }));
+    } catch (err) {
+      phoneToast(err.message);
+    }
+  });
+
+  // groupChosen: đã bấm "Cả nhóm đã tới" trong khay B5 → không hỏi lại "Cả nhóm?"
+  const handleHomeCheckIn = (booking, name, { groupChosen = false } = {}) => run(`homecheckin:${booking.id}`, async () => {
     const groupSize = getGroupMembers(booking).filter(m => m.status !== 'cancelled').length || 1;
     const steps = checkInSteps({ booking, groupSize });
     const body = {};
-    if (steps.includes('scope')) {
+    if (steps.includes('scope') && groupChosen) body.scope = 'group';
+    else if (steps.includes('scope')) {
       const scope = await askCheckIn('scope', { booking, name, groupSize });
       if (scope === 'booking') { openAfterCheckIn(booking, true); return; } // "Không, mở lịch nhóm" → Lịch nhóm, chưa check-in ai
       if (scope !== 'group') return;
@@ -1847,9 +1832,12 @@ function Bookings() {
           onOpenIntent={openHomeIntent}
           onCreate={employee => openBookingModal(toDateStr(currentDate), employee)}
           onCheckIn={handleHomeCheckIn}
-          covered={modalOpen || !!detailModal || !!checkInStep?.open}
+          onHold={row => setQuickRow({ row, open: true })}
+          covered={modalOpen || !!detailModal || !!checkInStep?.open || !!quickRow?.open}
         />
         <HomeCheckIn step={checkInStep} services={services} staffRows={checkInStep?.staffRows} onAnswer={answerCheckIn} />
+        <QuickActionsSheet open={!!quickRow?.open} row={quickRow?.row} onPick={handleQuickPick}
+          onClose={() => setQuickRow(q => (q ? { ...q, open: false } : q))} />
       </>) : (<>
       {/* Calendar Toolbar */}
       <BookingToolbar
@@ -1899,9 +1887,6 @@ function Bookings() {
         <BookingListView
           bookings={listBookings}
           groupInfoById={groupInfoById}
-          handleAskAIItem={handleAskAIItem}
-          handleCancelItem={handleCancelItem}
-          handleCheckInItem={handleCheckInItem}
           handleOpenDetail={handleOpenDetail}
           handleRetryLoad={handleRetryLoad}
           isMobile={isMobile}

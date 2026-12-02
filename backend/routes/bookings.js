@@ -1121,12 +1121,15 @@ router.post('/:id/check-in', async (req, res) => {
  * DELETE /api/bookings/:id — nhân viên hủy lịch: status cancelled, KHÔNG xóa dòng lịch (chỉ giữ chỗ hết hạn mới bị xóa).
  * Query: scope=group (Cả nhóm) | scope=booking (Chỉ khách này). Lịch thuộc nhóm mà không gửi → 409 SCOPE_REQUIRED.
  * Số khách của nhóm tính từ các lịch chưa hủy, không ghi lại num_guests.
+ * Trả kèm `undo` (action đã ký, #53) để dashboard hoàn tác qua POST /bookings/undo.
  */
 router.delete('/:id', async (req, res) => {
   try {
     const result = await respondStatusChange(req, res, { status: 'cancelled', scope: scopeOf(req.query) });
     if (!result?.ok) return;
-    res.json({ message: 'Booking cancelled successfully', cancelled_ids: result.updatedIds, skipped_ids: result.skippedIds });
+    // #53: kèm undo đã ký → toast "Hoàn tác" đưa lịch về đúng như trước khi hủy (qua POST /bookings/undo)
+    const undo = await signUndoAction({ type: 'cancel', booking_ids: result.updatedIds, snapshot: result.snapshot }, req.auth?.id);
+    res.json({ message: 'Booking cancelled successfully', cancelled_ids: result.updatedIds, skipped_ids: result.skippedIds, undo });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -71,17 +71,49 @@ const Skeleton = ({ rows = 5 }) => Array.from({ length: rows }, (_, i) => (
   <div key={i} className="ph-sk" aria-hidden="true"><i /><i /><i /></div>
 ));
 
-function BookingRow({ row, done, onOpen, onCheckIn }) {
-  const open = () => onOpen(row.booking, { groupMode: !!row.booking.group_booking_id });
+// Chạm giữ (#53): ~400 ms mở khay thao tác nhanh; ngón tay lệch quá 10 px = đang cuộn → không mở
+const HOLD_MS = 400;
+const HOLD_MOVE_PX = 10;
+
+function BookingRow({ row, done, onOpen, onCheckIn, onHold }) {
+  const press = useRef(null);
+  const [held, setHeld] = useState(false);
+  const open = () => {
+    if (press.current?.fired) { press.current = null; return; } // vừa giữ xong → không mở lịch
+    onOpen(row.booking, { groupMode: !!row.booking.group_booking_id });
+  };
+  const release = () => {
+    const p = press.current;
+    if (p && !p.fired) { clearTimeout(p.timer); press.current = null; }
+    setHeld(false);
+  };
+  const hold = onHold && !done ? {
+    onPointerDown: e => {
+      if (e.button) return;
+      const p = { x: e.clientX, y: e.clientY, fired: false };
+      p.timer = setTimeout(() => { p.fired = true; setHeld(true); navigator.vibrate?.(10); onHold(row); }, HOLD_MS);
+      press.current = p;
+    },
+    onPointerMove: e => {
+      const p = press.current;
+      if (p && !p.fired && Math.hypot(e.clientX - p.x, e.clientY - p.y) > HOLD_MOVE_PX) release();
+    },
+    onPointerUp: release,
+    onPointerCancel: release,
+    // Chuột phải / Shift+F10 / giữ trên trình duyệt có menu riêng → cũng mở khay, không hiện menu hệ thống
+    onContextMenu: e => { e.preventDefault(); if (!press.current?.fired) onHold(row); }
+  } : {};
   const note = done ? (row.unpaid ? 'Chưa thanh toán' : '') : row.note;
   return (
-    <div className={`ph-brow tap${note ? ' two' : ''}`} data-booking-ids={row.members.map(m => m.id).join(' ')} {...tapProps(open, `${row.name} ${row.time}`)}>
+    <div className={`ph-brow tap${note ? ' two' : ''}${held ? ' held' : ''}`} data-booking-ids={row.members.map(m => m.id).join(' ')}
+      {...tapProps(open, `${row.name} ${row.time}`)} {...hold}>
       {done
         ? <span className="ph-check done" aria-hidden="true"><Check size={16} color="#fff" /></span>
         : (
           // Ô check-in (#52): chạm ô = báo khách tới, không mở lịch; vùng chạm 40×40 quanh ô 24
           <button type="button" className="ph-ckbtn tap" aria-label={`Check-in ${row.name}`}
             onClick={e => { e.stopPropagation(); onCheckIn?.(row.booking, row.name); }}
+            onPointerDown={e => e.stopPropagation()}
             onKeyDown={e => e.stopPropagation()}>
             <span className="ph-check" aria-hidden="true" />
           </button>
@@ -98,13 +130,13 @@ function BookingRow({ row, done, onOpen, onCheckIn }) {
 }
 
 // Danh sách lịch: cách nhau 8, giữa hai lịch là vạch chấm (Figma Divider 58703:799)
-function BookingList({ rows, done, onOpen, onCheckIn }) {
+function BookingList({ rows, done, onOpen, onCheckIn, onHold }) {
   return (
     <div className="ph-blist">
       {rows.map((r, i) => (
         <div key={r.key} className="ph-bitem">
           {i > 0 && <div className="ph-divider" aria-hidden="true" />}
-          <BookingRow row={r} done={done} onOpen={onOpen} onCheckIn={onCheckIn} />
+          <BookingRow row={r} done={done} onOpen={onOpen} onCheckIn={onCheckIn} onHold={onHold} />
         </div>
       ))}
     </div>
@@ -157,7 +189,7 @@ function StateCard({ art, title, text, icon, onTap, tone }) {
 export default function PhoneHome({
   branches, filterBranch, setFilterBranch, currentDate, setCurrentDate,
   bookings, employees, schedules, loading, loadError, onRetry, now,
-  onOpen, onOpenIntent, onCreate, onCheckIn, covered = false
+  onOpen, onOpenIntent, onCreate, onCheckIn, onHold, covered = false
 }) {
   const { user } = useUser();
   const { chatOpen, setChatOpen, phoneAction, phoneOverlay, phoneUnread } = useAppUI();
@@ -226,7 +258,7 @@ export default function PhoneHome({
     </>;
   } else {
     content = <>
-      {sections.upcoming.length > 0 && <div className="ph-upcoming"><BookingList rows={sections.upcoming} onOpen={onOpen} onCheckIn={onCheckIn} /></div>}
+      {sections.upcoming.length > 0 && <div className="ph-upcoming"><BookingList rows={sections.upcoming} onOpen={onOpen} onCheckIn={onCheckIn} onHold={onHold} /></div>}
       {sections.unassigned.length > 0 && (
         <Section title="Lịch chưa sắp xếp">
           {sections.unassigned.map(g => (

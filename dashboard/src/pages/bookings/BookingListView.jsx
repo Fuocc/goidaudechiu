@@ -1,17 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { isHoldBooking, isSpamWarningBooking, bookingStatusLabel } from '../../utils/booking';
-import { CalendarBlank, Warning, Users, UserCheck, Trash, ChatCircle } from '@phosphor-icons/react';
+import { CalendarBlank, Warning, Users } from '@phosphor-icons/react';
 import { formatPrice, formatTime, setGroupHighlight } from './helpers';
 import { serviceNames } from './serviceList';
 
 // Trạng thái chung của thẻ nhóm: các khách khác trạng thái nhau → 'mixed'
 const groupStatusLabel = (status) => (status === 'mixed' ? 'Nhiều trạng thái' : bookingStatusLabel(status));
 
-const LONG_PRESS_MS = 450;
-const LONG_PRESS_MOVE_PX = 10; // ngón tay lệch quá mức này = đang cuộn → không mở menu
-
-// Nội dung thẻ mobile — dùng cho cả thẻ trong danh sách và bản xem trước trong context menu
+// Nội dung thẻ mobile trong danh sách
 function MobileCardContent({ lead, guestCount, status, endTime, serviceNames, dotColor, notes, internalNotes }) {
   return (
     <>
@@ -41,81 +36,11 @@ function MobileCardContent({ lead, guestCount, status, endTime, serviceNames, do
   );
 }
 
-// Context menu kiểu iOS khi giữ lâu thẻ lịch (chỉ cảm ứng)
-const VIEWPORT_GAP = 16;
-
-function CardContextMenu({ item, rect, onClose, onCheckIn, onCancel, onAskAI }) {
-  const isGroup = item.guestCount > 1;
-  // Preview đè đúng vị trí thẻ gốc, menu ngay dưới; sát đáy màn hình thì đẩy cả cụm lên cho vừa
-  const stackRef = useRef(null);
-  const [top, setTop] = useState(rect.top);
-  useLayoutEffect(() => {
-    const height = stackRef.current.offsetHeight;
-    setTop(Math.max(VIEWPORT_GAP, Math.min(rect.top, window.innerHeight - height - VIEWPORT_GAP)));
-  }, [rect]);
-  // Menu mở khi ngón tay vẫn đang giữ → click sinh ra lúc nhấc tay phải bị bỏ qua (không đóng menu / bấm nhầm action)
-  const armed = useRef(false);
-
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-    let armTimer;
-    const arm = () => { armTimer = setTimeout(() => { armed.current = true; }, 50); };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('pointerup', arm, { once: true });
-    document.addEventListener('pointercancel', arm, { once: true });
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      clearTimeout(armTimer);
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('pointerup', arm);
-      document.removeEventListener('pointercancel', arm);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [onClose]);
-
-  const pick = (action) => () => { onClose(); action(item); };
-
-  return createPortal(
-    <div
-      className="card-context-overlay"
-      onClickCapture={e => { if (!armed.current) { e.stopPropagation(); e.preventDefault(); } }}
-      onClick={onClose}
-    >
-      <div
-        ref={stackRef}
-        className="card-context-stack"
-        style={{ top, left: rect.left, width: rect.width }}
-        onClick={e => e.stopPropagation()}
-      >
-        <div className={`booking-card-mobile card-context-preview${isGroup ? ' is-group' : ''}`}>
-          <MobileCardContent {...item} />
-        </div>
-        <div className="card-context-menu" role="menu" aria-label="Thao tác lịch hẹn">
-          <button type="button" role="menuitem" className="card-context-item" onClick={pick(onCheckIn)}>
-            <span>Khách đến</span><UserCheck size={16} />
-          </button>
-          <button type="button" role="menuitem" className="card-context-item" onClick={pick(onAskAI)}>
-            <span>Chat AI</span><ChatCircle size={16} />
-          </button>
-          <button type="button" role="menuitem" className="card-context-item danger" onClick={pick(onCancel)}>
-            <span>{isGroup ? `Huỷ lịch cả nhóm (${item.guestCount})` : 'Huỷ lịch'}</span><Trash size={18} />
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body
-  );
-}
-
 // Dạng danh sách: bảng (desktop) hoặc thẻ gộp theo nhóm khách (mobile)
 // Component trình bày: state + handler vẫn nằm ở Bookings.jsx, truyền vào qua props.
 export default function BookingListView({
   bookings,
   groupInfoById,
-  handleAskAIItem,
-  handleCancelItem,
-  handleCheckInItem,
   handleOpenDetail,
   handleRetryLoad,
   isMobile,
@@ -123,36 +48,6 @@ export default function BookingListView({
   loading,
   mobileListItems
 }) {
-  const [menu, setMenu] = useState(null); // { item, rect } — thẻ đang mở context menu và vị trí của nó
-  const press = useRef(null); // { timer, x, y, fired }
-
-  const handlePointerDown = (item) => (e) => {
-    if (e.pointerType !== 'touch' || item.isHold) return;
-    const el = e.currentTarget;
-    const start = { x: e.clientX, y: e.clientY, fired: false };
-    start.timer = setTimeout(() => {
-      start.fired = true;
-      navigator.vibrate?.(10);
-      // Thẻ đang bị :active thu nhỏ 98% → lấy kích thước thật (offset*) quanh tâm của rect
-      const r = el.getBoundingClientRect();
-      const rect = {
-        top: r.top + r.height / 2 - el.offsetHeight / 2,
-        left: r.left + r.width / 2 - el.offsetWidth / 2,
-        width: el.offsetWidth
-      };
-      setMenu({ item, rect });
-    }, LONG_PRESS_MS);
-    press.current = start;
-  };
-  const handlePointerMove = (e) => {
-    const p = press.current;
-    if (p && !p.fired && Math.hypot(e.clientX - p.x, e.clientY - p.y) > LONG_PRESS_MOVE_PX) clearTimeout(p.timer);
-  };
-  const handlePointerEnd = () => clearTimeout(press.current?.timer);
-  const closeMenu = useCallback(() => setMenu(null), []);
-
-  useEffect(() => () => clearTimeout(press.current?.timer), []);
-
   return (
     <>
         <div className="card no-border">
@@ -299,16 +194,7 @@ export default function BookingListView({
                       id={`booking-card-${lead.id}`}
                       data-booking-ids={ids.join(' ')}
                       className={`booking-card-mobile${hasSpamWarning ? ' row-spam-warning' : ''}${isHold ? ' is-hold-disabled' : ''}${isGroup ? ' is-group' : ''}`}
-                      onPointerDown={handlePointerDown(item)}
-                      onPointerMove={handlePointerMove}
-                      onPointerUp={handlePointerEnd}
-                      onPointerCancel={handlePointerEnd}
-                      onContextMenu={e => e.preventDefault()}
-                      onClick={() => {
-                        // Click sinh ra ngay sau khi giữ lâu → đã mở menu, không mở chi tiết
-                        if (press.current?.fired) { press.current = null; return; }
-                        if (!isHold) handleOpenDetail(target, { groupMode: isGroup });
-                      }}
+                      onClick={() => { if (!isHold) handleOpenDetail(target, { groupMode: isGroup }); }}
                     >
                       <MobileCardContent {...item} />
                     </div>
@@ -318,16 +204,6 @@ export default function BookingListView({
             </div>
           )}
         </div>
-        {menu && (
-          <CardContextMenu
-            item={menu.item}
-            rect={menu.rect}
-            onClose={closeMenu}
-            onCheckIn={handleCheckInItem}
-            onCancel={handleCancelItem}
-            onAskAI={handleAskAIItem}
-          />
-        )}
     </>
   );
 }

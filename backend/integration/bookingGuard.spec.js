@@ -1827,3 +1827,49 @@ describe('AI nhiều dịch vụ (#42)', () => {
     await assertNoOverlaps();
   });
 });
+
+// ---------------------------------------------------------------------------
+// #53 — Hủy từ khay thao tác nhanh trên Home: không hỏi, toast có "Hoàn tác" → về đúng như trước khi hủy
+// docs/booking-rules.md › "Quick actions on Home"
+describe('Hủy lịch + Hoàn tác (#53)', () => {
+  const hhmm = (t) => String(t).slice(0, 5);
+
+  test('hủy 1 khách → trả kèm undo; Hoàn tác đưa lịch về đúng trạng thái, giờ, NV, giường cũ', T, async () => {
+    const emp = h.employee(0);
+    const b = await h.insertFixture({ employeeId: emp.id, bedId: h.ctx.beds[0].id, start: '10:00', end: '11:00', name: 'Cancel undo' });
+    const r = await h.staffCancel(b.id, { scope: 'booking' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal((await h.bookingRow(b.id)).status, 'cancelled');
+    assert.ok(r.data.undo, 'phải trả kèm undo đã ký');
+
+    const u = await h.undo([r.data.undo]);
+    assert.equal(u.status, 200, JSON.stringify(u.data));
+    const row = await h.bookingRow(b.id);
+    assert.equal(row.status, 'confirmed');
+    assert.equal(hhmm(row.start_time), '10:00');
+    assert.equal(row.employee_id, emp.id);
+    assert.equal(row.bed_id, h.ctx.beds[0].id);
+  });
+
+  test('hủy lịch "Đã tới" rồi Hoàn tác → về lại "Đã tới" (không phải "Đã đặt")', T, async () => {
+    const b = await h.insertFixture({ employeeId: h.employee(0).id, bedId: h.ctx.beds[0].id, start: '12:00', end: '13:00', status: 'arrived', name: 'Arrived undo' });
+    const r = await h.staffCancel(b.id, { scope: 'booking' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const u = await h.undo([r.data.undo]);
+    assert.equal(u.status, 200, JSON.stringify(u.data));
+    assert.equal((await h.bookingRow(b.id)).status, 'arrived');
+  });
+
+  test('"Hủy lịch nhóm" (scope group) → Hoàn tác đưa mọi khách vừa hủy về như cũ', T, async () => {
+    const groupId = crypto.randomUUID();
+    const at = { start: '15:00', end: '16:00', groupId };
+    const a = await h.insertFixture({ ...at, employeeId: h.employee(0).id, bedId: h.ctx.beds[0].id, name: 'Grp A' });
+    const b = await h.insertFixture({ ...at, employeeId: h.employee(1).id, bedId: h.ctx.beds[1].id, name: 'Grp B' });
+    const r = await h.staffCancel(a.id, { scope: 'group' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual([...r.data.cancelled_ids].sort(), [a.id, b.id].sort());
+    const u = await h.undo([r.data.undo]);
+    assert.equal(u.status, 200, JSON.stringify(u.data));
+    for (const id of [a.id, b.id]) assert.equal((await h.bookingRow(id)).status, 'confirmed');
+  });
+});
