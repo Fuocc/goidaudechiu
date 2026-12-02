@@ -85,6 +85,8 @@ function BookingRow({ row, done, onOpen, onCheckIn, onHold }) {
   const release = () => {
     const p = press.current;
     if (p && !p.fired) { clearTimeout(p.timer); press.current = null; }
+    // Đã giữ: chỉ chặn cú click ngay sau khi nhấc tay; không có click thì xóa dấu, tránh nuốt Enter lần sau
+    else if (p?.fired) setTimeout(() => { if (press.current === p) press.current = null; }, 400);
     setHeld(false);
   };
   const hold = onHold && !done ? {

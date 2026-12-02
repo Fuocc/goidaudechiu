@@ -1519,7 +1519,7 @@ function Bookings() {
     resolve?.(value);
   };
   // Mở Chỉnh lịch / Lịch nhóm, có thể kèm phần cần mở sẵn (intent: time / note / service / staff)
-  const openAfterCheckIn = (booking, group, intent = null) => {
+  const openDetail = (booking, group, intent = null) => {
     groupReturnRef.current = null;
     setDetailIntent(intent);
     handleOpenDetail(booking, { groupMode: group });
@@ -1532,10 +1532,10 @@ function Bookings() {
     setQuickRow(q => (q ? { ...q, open: false } : q));
     if (!row) return;
     const { group, cancel } = quickActions(row);
-    if (intent === 'detail') openAfterCheckIn(row.booking, group);
+    if (intent === 'detail') openDetail(row.booking, group);
     else if (intent === 'checkin') handleHomeCheckIn(row.booking, row.name, { groupChosen: group });
     else if (intent === 'cancel') handleQuickCancel(row, cancel.scope);
-    else openAfterCheckIn(row.booking, group, intent);
+    else openDetail(row.booking, group, intent);
   };
   // Hủy không hỏi lại (nút đã nói rõ hủy ai); toast có "Hoàn tác" → về đúng như trước khi hủy
   const handleQuickCancel = (row, scope) => run(`quickcancel:${row.booking.id}`, async () => {
@@ -1543,7 +1543,9 @@ function Bookings() {
       const res = await cancelBooking(row.booking.id, { scope });
       loadBookings();
       const count = res?.cancelled_ids?.length || 1;
-      undoToast(statusToast({ kind: 'cancel' }, row.booking.status, count), () => run(`undo:${row.booking.id}`, async () => {
+      const text = statusToast({ kind: 'cancel' }, row.booking.status, count);
+      if (!res?.undo) { phoneToast(text); return; } // máy chủ cũ chưa trả undo → không hiện nút Hoàn tác hỏng
+      undoToast(text, () => run(`undo:${row.booking.id}`, async () => {
         try {
           await undoBookingActions([res.undo]);
           await loadBookings();
@@ -1565,7 +1567,7 @@ function Bookings() {
     if (steps.includes('scope') && groupChosen) body.scope = 'group';
     else if (steps.includes('scope')) {
       const scope = await askCheckIn('scope', { booking, name, groupSize });
-      if (scope === 'booking') { openAfterCheckIn(booking, true); return; } // "Không, mở lịch nhóm" → Lịch nhóm, chưa check-in ai
+      if (scope === 'booking') { openDetail(booking, true); return; } // "Không, mở lịch nhóm" → Lịch nhóm, chưa check-in ai
       if (scope !== 'group') return;
       body.scope = 'group';
     }
@@ -1598,7 +1600,7 @@ function Bookings() {
     // Check-in xong → mở Chỉnh lịch của khách ("Đã tới"); cả nhóm → Lịch nhóm. Không toast.
     loadBookings();
     const updated = (result?.bookings || []).find(b => b.id === booking.id) || booking;
-    openAfterCheckIn(updated, body.scope === 'group');
+    openDetail(updated, body.scope === 'group');
   });
   const closePhoneDetail = () => {
     const groupId = groupReturnRef.current;
