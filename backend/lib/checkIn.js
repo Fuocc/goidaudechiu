@@ -20,9 +20,11 @@ function roundedVnTime(now = new Date()) {
  * @param opts.source   'staff' | 'ai'
  * @param opts.scope    'booking' | 'group' | undefined
  * @param opts.override true / (conflicts) => boolean — đã xác nhận "Vẫn lưu"
- * @returns { success: true, ... } | { scopeRequired: true, groupSize } | { blocked: true, conflicts } | { error }
+ * @param opts.serviceIds  (#52, check-in từ Home) danh sách dịch vụ vừa chọn cho khách này — ghi cùng lần với giờ
+ * @param opts.employeeId  (#52) nhân viên vừa chọn cho khách này; bận / ngoài ca → "Vẫn lưu?", không tự đổi người
+ * @returns { success: true, ... } | { scopeRequired: true, groupSize } | { blocked: true, conflicts } | { error } | { refused }
  */
-async function checkInBooking(bookingId, broadcast = () => { }, { source = 'staff', scope, override = false } = {}) {
+async function checkInBooking(bookingId, broadcast = () => { }, { source = 'staff', scope, override = false, serviceIds, employeeId } = {}) {
   if (scope !== undefined && scope !== 'booking' && scope !== 'group') throw new Error(`Scope không hợp lệ: ${scope}`);
   const supabase = require('../supabaseClient'); // require lười: test roundedVnTime không cần env Supabase
   const { placeBookings } = require('./bookingEngine');
@@ -47,8 +49,26 @@ async function checkInBooking(bookingId, broadcast = () => { }, { source = 'staf
     group = members || [];
   }
 
-  const plan = planCheckIn({ booking, group, scope, start: newStartTime });
+  // #52: thực đơn của các dịch vụ vừa chọn (dịch vụ lạ → bước lên kế hoạch từ chối)
+  let catalog = [];
+  if (serviceIds !== undefined) {
+    const ids = Array.isArray(serviceIds) ? [...new Set(serviceIds.filter(id => typeof id === 'string'))] : [];
+    if (ids.length) {
+      const { data: rows, error: catErr } = await supabase.from('services').select('id, name, duration_minutes, price').in('id', ids);
+      if (catErr) throw catErr;
+      catalog = rows || [];
+    }
+  }
+  if (employeeId) {
+    const { data: emp } = await supabase.from('employees').select('id, branch_id, is_active').eq('id', employeeId).maybeSingle();
+    if (!emp) return { refused: 'Không tìm thấy nhân viên.' };
+    if (!emp.is_active) return { refused: 'Nhân viên này đã nghỉ.' };
+    if (emp.branch_id !== booking.branch_id) return { refused: 'Nhân viên được chọn không làm ở chi nhánh này.' };
+  }
+
+  const plan = planCheckIn({ booking, group, scope, start: newStartTime, serviceIds, employeeId, catalog });
   if (plan.scopeRequired) return { scopeRequired: true, groupSize: plan.groupSize };
+  if (plan.refused) return { refused: plan.refused };
 
   const rowsById = new Map([booking, ...group].map(b => [b.id, b]));
   const bookingsToUpdate = plan.targets.map(t => rowsById.get(t.id));
@@ -62,7 +82,7 @@ async function checkInBooking(bookingId, broadcast = () => { }, { source = 'staf
       ref: t.id,
       start: t.start,
       end: t.end,
-      employeeId: b.employee_id,
+      employeeId: t.set && 'employee_id' in t.set ? t.set.employee_id : b.employee_id,
       bedId: b.bed_id,
       name: b.temporary_name,
       checkIn: true // giới hạn = Last booking time + Late arrival grace
@@ -80,7 +100,11 @@ async function checkInBooking(bookingId, broadcast = () => { }, { source = 'staf
     build: (assignments) => ({
       updates: assignments.map(a => {
         const it = items.find(i => i.ref === a.ref);
-        return { id: a.ref, set: { status: 'arrived', start_time: it.start, end_time: it.end, bed_id: a.bed_id } };
+        const { services, ...picked } = plan.targets.find(t => t.id === a.ref).set || {};
+        const row = { id: a.ref, set: { ...picked, status: 'arrived', start_time: it.start, end_time: it.end, bed_id: a.bed_id } };
+        // Danh sách dịch vụ mới đi cạnh set — booking_guard_write thay cả danh sách trong cùng transaction
+        if (services) row.services = services;
+        return row;
       })
     })
   });

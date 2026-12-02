@@ -753,6 +753,66 @@ describe('Check-in nhóm khách + Late arrival grace', () => {
     assert.equal((await rowOf(b.id)).status, 'confirmed');
   });
 
+  // --- #52: check-in từ Home kèm dịch vụ / nhân viên vừa chọn — ghi cùng 1 lần với giờ mới ---
+  async function serviceListOf(id) {
+    const { data, error } = await h.supabase.from('booking_services').select('service_id').eq('booking_id', id).order('position');
+    if (error) throw error;
+    return data.map(r => r.service_id);
+  }
+  const realService = () => h.service('Ý dễ chịu');
+
+  test('#52 check-in khách chỉ có "Giữ chỗ", chưa có NV + chọn dịch vụ và NV → lưu cả hai, arrived, bắt đầu mốc 5 phút', S, async () => {
+    const start = Math.floor((nowMin - 10) / 5) * 5;
+    const b = await h.insertFixture({ serviceName: 'Giữ chỗ', bedId: h.ctx.beds[0].id, date: h.TODAY, start: h.toHHMM(start), end: h.toHHMM(start + 75), name: 'Walk in' });
+    const svc = realService();
+    const emp = h.employee(0);
+    const r = await h.staffCheckIn(b.id, { serviceIds: [svc.id], employeeId: emp.id });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const row = await rowOf(b.id);
+    assert.equal(row.status, 'arrived');
+    assert.equal(hhmm(row.start_time), r.data.start_time);
+    assert.equal(h.toMin(r.data.start_time) % 5, 0, 'giờ bắt đầu làm tròn mốc 5 phút');
+    assert.equal(hhmm(row.end_time), h.toHHMM(h.toMin(r.data.start_time) + svc.duration_minutes), 'giờ kết thúc theo dịch vụ mới');
+    assert.equal(row.employee_id, emp.id);
+    assert.equal(row.service_id, svc.id);
+    assert.deepEqual(await serviceListOf(b.id), [svc.id], '"Giữ chỗ" được thay bằng dịch vụ đã chọn');
+  });
+
+  test('#52 Cả nhóm + chọn NV cho khách được chạm → cả nhóm arrived, chỉ khách đó đổi NV', S, async () => {
+    const { a, b } = await arrivingGroup();
+    const emp = h.employee(2) || h.employee(1);
+    const r = await h.staffCheckIn(a.id, { scope: 'group', employeeId: emp.id });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const [rowA, rowB] = [await rowOf(a.id), await rowOf(b.id)];
+    assert.equal(rowA.status, 'arrived');
+    assert.equal(rowB.status, 'arrived');
+    assert.equal(rowA.employee_id, emp.id);
+    assert.equal(rowB.employee_id, b.employee_id, 'khách khác giữ NV của mình');
+  });
+
+  test('#52 NV được chọn đang bận → hỏi "Vẫn lưu?", chưa lưu gì; allow_conflict → check-in với NV đó', S, async () => {
+    const emp = h.employee(0);
+    await h.insertFixture({ employeeId: emp.id, bedId: h.ctx.beds[1].id, date: h.TODAY, start: h.toHHMM(Math.floor((nowMin - 5) / 5) * 5), end: h.toHHMM(nowMin + 60), name: 'Busy' });
+    const start = Math.floor((nowMin - 10) / 5) * 5;
+    const b = await h.insertFixture({ serviceName: 'Giữ chỗ', bedId: h.ctx.beds[0].id, date: h.TODAY, start: h.toHHMM(start), end: h.toHHMM(start + 75), name: 'Walk in busy' });
+    const svc = realService();
+
+    const warn = await h.staffCheckIn(b.id, { serviceIds: [svc.id], employeeId: emp.id });
+    assert.equal(warn.status, 409, JSON.stringify(warn.data));
+    assert.equal(warn.data?.code, 'BOOKING_CONFLICT');
+    let row = await rowOf(b.id);
+    assert.equal(row.status, 'confirmed', 'chưa xác nhận thì chưa check-in');
+    assert.equal(row.employee_id, null, 'chưa xác nhận thì chưa gắn NV');
+    assert.equal(row.service_id, h.service('Giữ chỗ').id, 'chưa xác nhận thì chưa đổi dịch vụ');
+
+    const ok = await h.staffCheckIn(b.id, { serviceIds: [svc.id], employeeId: emp.id, allowConflict: true });
+    assert.equal(ok.status, 200, JSON.stringify(ok.data));
+    row = await rowOf(b.id);
+    assert.equal(row.status, 'arrived');
+    assert.equal(row.employee_id, emp.id);
+    assert.equal(row.service_id, svc.id);
+  });
+
   // Last booking time = 60 phút trước → check-in bây giờ trễ hơn grace 15 phút
   const closedAnHourAgo = (fn) => h.withHours(h.ctx.branch.id, { open: '06:00', close: h.toHHMM(Math.floor((nowMin - 60) / 5) * 5) }, fn);
   async function soloArrival(name) {

@@ -1092,7 +1092,8 @@ router.post('/:id/leave-group', async (req, res) => {
 
 /**
  * POST /api/bookings/:id/check-in — khách đã đến (dùng chung logic với AI check_in_booking)
- * Body: { allow_conflict?, scope? ('group' = Cả nhóm | 'booking' = Chỉ khách này) }
+ * Body: { allow_conflict?, scope? ('group' = Cả nhóm | 'booking' = Chỉ khách này),
+ *         service_ids?, employee_id? (#52: dịch vụ / NV chọn lúc check-in từ Home, chỉ cho khách này, ghi cùng lần với giờ) }
  * Lịch thuộc nhóm mà không gửi scope → 409 SCOPE_REQUIRED (kèm group_size).
  * Giờ mới chồng lên lịch kế tiếp của NV hoặc trễ hơn Last booking time + Late arrival grace → 409 BOOKING_CONFLICT;
  * gửi lại kèm allow_conflict: true sau "Vẫn lưu".
@@ -1102,9 +1103,12 @@ router.post('/:id/check-in', async (req, res) => {
     const result = await checkInBooking(req.params.id, getBroadcast(req), {
       source: 'staff',
       scope: scopeOf(req.body),
-      override: req.body?.allow_conflict === true
+      override: req.body?.allow_conflict === true,
+      serviceIds: Array.isArray(req.body?.service_ids) ? req.body.service_ids : undefined,
+      employeeId: typeof req.body?.employee_id === 'string' && req.body.employee_id ? req.body.employee_id : undefined
     });
     if (result.error) return res.status(404).json({ error: result.error });
+    if (result.refused) return res.status(400).json({ error: result.refused });
     if (result.scopeRequired) return respondScopeRequired(res, result.groupSize);
     if (result.blocked) return respondConflict(res, result);
     res.json(result);

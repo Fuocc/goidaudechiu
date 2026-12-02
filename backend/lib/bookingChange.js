@@ -181,13 +181,28 @@ function planChange({ booking, service, catalog = [], change, scope, group = [],
  * @param start    "HH:MM" giờ check-in (đã làm tròn)
  * @returns {{ targets: { id, start, end }[] } | { scopeRequired: true, groupSize }}
  */
-function planCheckIn({ booking, group = [], scope, start }) {
+function planCheckIn({ booking, group = [], scope, start, serviceIds, employeeId, catalog = [] }) {
   const others = group.filter(g => g.id !== booking.id && g.status !== 'cancelled');
   if (others.length && !scope) return { scopeRequired: true, groupSize: others.length + 1 };
 
+  // #52: dịch vụ / NV chọn lúc check-in từ Home → chỉ cho khách được chạm, ghi cùng lần với giờ mới
+  const set = {};
+  let length = bookingLength(booking);
+  if (serviceIds !== undefined) {
+    const list = planServiceList(booking, serviceIds, catalog);
+    if (list.refused) return { refused: list.refused };
+    if (list.changed) {
+      length = list.rows.reduce((sum, r) => sum + r.duration_minutes, 0);
+      Object.assign(set, { service_id: list.rows[0].service_id, total_price: totalPrice(list.rows), services: list.rows });
+    }
+  }
+  if (employeeId !== undefined) set.employee_id = employeeId;
+
   const arriving = scope === 'group' ? [booking, ...others] : [booking];
   return {
-    targets: arriving.map(b => ({ id: b.id, start, end: endTime(start, bookingLength(b)) }))
+    targets: arriving.map(b => (b.id === booking.id && Object.keys(set).length
+      ? { id: b.id, start, end: endTime(start, length), set }
+      : { id: b.id, start, end: endTime(start, bookingLength(b)) }))
   };
 }
 

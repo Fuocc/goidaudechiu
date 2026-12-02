@@ -61,6 +61,7 @@
 .ph-brow.two { align-items: flex-start; }
 .ph-check { flex: none; width: 24px; height: 24px; border: 1px dashed var(--ph-s300); border-radius: 8px; }
 /* Đã xong (Completed booking 58905:1492): ô xanh Illustration bo 8, dấu ✓ trắng 16 ở giữa */
+.ph-ckbtn { flex: none; display: grid; place-items: center; margin: -8px; padding: 8px; border: 0; border-radius: 12px; background: transparent; cursor: pointer; }
 .ph-check.done { display: grid; place-items: center; border: 0; background: var(--ph-teal); }
 .ph-bmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .ph-brow.two .ph-bmain { padding-top: 2px; }

@@ -30,7 +30,7 @@ import { serviceColor } from '../utils/serviceColor';
 import BookingListView from './bookings/BookingListView';
 import BookingDetailModal from './bookings/BookingDetailModal';
 import EditBookingScreen from './bookings/EditBookingScreen';
-import { runWithPrompts, screenStatus, statusChange } from './bookings/editBooking';
+import { runWithPrompts, screenStatus, statusChange, staffAvailability, conflictSheet } from './bookings/editBooking';
 import { contactSave, savedPayload } from './bookings/contactSave';
 import { placementToast, statusToast, undoPayload } from './bookings/autoSave';
 import { phoneToast, undoToast } from '../components/phoneToast';
@@ -40,6 +40,8 @@ import CreateBookingModal from './bookings/CreateBookingModal';
 import { formWithViewBranch } from './bookings/bookingBranch';
 import DragConfirmDialog from './bookings/DragConfirmDialog';
 import PhoneHome from './home/PhoneHome';
+import HomeCheckIn from './home/HomeCheckIn';
+import { checkInSteps } from './home/checkInSteps';
 import '../styles/bookings.css';
 
 function Bookings() {
@@ -1553,6 +1555,69 @@ function Bookings() {
     setDetailIntent(intent);
     handleOpenDetail(booking);
   };
+  // --- Check-in từ Home (#52, docs/booking-rules.md › "Check-in from Home") ---
+  // Mỗi bước là một khay / màn chọn; askCheckIn trả Promise với câu trả lời (đóng = null).
+  const [checkInStep, setCheckInStep] = useState(null);
+  const checkInAnswerRef = useRef(null);
+  const askCheckIn = (kind, data = {}) => new Promise(resolve => {
+    checkInAnswerRef.current = resolve;
+    setCheckInStep({ kind, open: true, ...data });
+  });
+  const answerCheckIn = (value) => {
+    const resolve = checkInAnswerRef.current;
+    checkInAnswerRef.current = null;
+    setCheckInStep(st => (st ? { ...st, open: false } : st)); // giữ nội dung tới khi trượt xuống xong
+    resolve?.(value);
+  };
+  const openAfterCheckIn = (booking, group) => {
+    groupReturnRef.current = null;
+    setDetailIntent(null);
+    handleOpenDetail(booking, { groupMode: group });
+  };
+  const handleHomeCheckIn = (booking, name) => run(`homecheckin:${booking.id}`, async () => {
+    const groupSize = getGroupMembers(booking).filter(m => m.status !== 'cancelled').length || 1;
+    const steps = checkInSteps({ booking, groupSize });
+    const body = {};
+    if (steps.includes('scope')) {
+      const scope = await askCheckIn('scope', { booking, name, groupSize });
+      if (scope === 'booking') { openAfterCheckIn(booking, true); return; } // "Không, mở lịch nhóm" → Lịch nhóm, chưa check-in ai
+      if (scope !== 'group') return;
+      body.scope = 'group';
+    }
+    if (steps.includes('service')) {
+      const ids = await askCheckIn('service', { booking });
+      if (ids) body.service_ids = ids;
+    }
+    if (steps.includes('staff')) {
+      // Người rảnh tính từ bây giờ (làm tròn 5 phút) theo thời lượng dịch vụ sẽ làm
+      const d = new Date();
+      const start = Math.min(Math.round((d.getHours() * 60 + d.getMinutes()) / 5) * 5, 23 * 60 + 55);
+      const mins = t => { const [h, m] = String(t || '0:0').split(':').map(Number); return h * 60 + m; };
+      const len = body.service_ids
+        ? summarize(body.service_ids, serviceLookup(services, booking)).minutes
+        : (mins(booking.end_time) - mins(booking.start_time)) || 60;
+      const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      const staffRows = staffAvailability({ employees, schedules: employeeSchedules, bookings, bookingId: booking.id, start: hhmm(start), end: hhmm(start + len) });
+      const id = await askCheckIn('staff', { booking, staffRows });
+      if (id) body.employee_id = id;
+    }
+    // Đóng bước nào cũng vẫn check-in với những gì đã chọn; trễ / chồng lịch → "Vẫn lưu?" như hiện nay
+    let result;
+    try {
+      result = await checkInBooking(booking.id, body);
+    } catch (err) {
+      if (err?.status !== 409 || err.data?.code !== 'BOOKING_CONFLICT') { toast.error(err.message); return; }
+      const sheet = conflictSheet(err.data.conflicts || [], { name, start: booking.start_time, end: booking.end_time });
+      if (!(await askCheckIn('conflict', { booking, sheet }))) return;
+      try {
+        result = await checkInBooking(booking.id, { ...body, allow_conflict: true });
+      } catch (err2) { toast.error(err2.message); return; }
+    }
+    // Check-in xong → mở Chỉnh lịch của khách ("Đã tới"); cả nhóm → Lịch nhóm. Không toast.
+    loadBookings();
+    const updated = (result?.bookings || []).find(b => b.id === booking.id) || booking;
+    openAfterCheckIn(updated, body.scope === 'group');
+  });
   const closePhoneDetail = () => {
     const groupId = groupReturnRef.current;
     groupReturnRef.current = null;
@@ -1767,7 +1832,7 @@ function Bookings() {
   return (
     <div className={isMobile ? 'full-view ph-page' : 'full-view full-view-bookings'} style={isMobile ? undefined : { '--staff-count': loading ? 3 : (calendarEmployees.length || 1) }}>
       {/* Điện thoại: Home (Figma H1–H5, #51) thay cho thanh công cụ + lịch / danh sách */}
-      {isMobile ? (
+      {isMobile ? (<>
         <PhoneHome
           branches={branches}
           filterBranch={filterBranch}
@@ -1784,9 +1849,11 @@ function Bookings() {
           onOpen={handleOpenDetail}
           onOpenIntent={openHomeIntent}
           onCreate={employee => openBookingModal(toDateStr(currentDate), employee)}
-          covered={modalOpen || !!detailModal}
+          onCheckIn={handleHomeCheckIn}
+          covered={modalOpen || !!detailModal || !!checkInStep?.open}
         />
-      ) : (<>
+        <HomeCheckIn step={checkInStep} services={services} staffRows={checkInStep?.staffRows} onAnswer={answerCheckIn} />
+      </>) : (<>
       {/* Calendar Toolbar */}
       <BookingToolbar
         branches={branches}

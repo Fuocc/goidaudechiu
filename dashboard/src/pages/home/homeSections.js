@@ -2,17 +2,13 @@
 // Logic thuần, không React. `now` = 'HH:MM' của hôm nay; ngày khác thì null (không có trạng thái "lúc này").
 import { isHoldBooking } from '../../utils/booking.js';
 import { hm12 } from '../bookings/editBooking.js';
-import { isPlaceholder } from '../bookings/serviceList.js';
+import { onlyHold } from './checkInSteps.js';
 import { groupGuests } from '../bookings/groupView.js';
 
 const hm = (t) => String(t || '').slice(0, 5);
 const byStart = (a, b) => hm(a.start_time).localeCompare(hm(b.start_time));
 const customerName = (b) => b.customers?.name || b.temporary_name || 'Khách';
 const keyOf = (b) => b.group_booking_id || b.id;
-const onlyHold = (b) => {
-  const list = b.service_list?.length ? b.service_list : (b.services ? [b.services] : []);
-  return list.length > 0 && list.every(isPlaceholder);
-};
 const codes = (b) => (b.service_list || []).map(s => s.shortcodes?.[0]).filter(Boolean).join(', ');
 
 const mins = (t) => { const [h, m] = hm(t).split(':').map(Number); return h * 60 + m; };

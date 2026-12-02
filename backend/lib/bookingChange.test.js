@@ -189,6 +189,50 @@ test('check-in: dịch vụ không có thời lượng → 60 phút', () => {
   assert.equal(plan.targets[0].end, '18:05');
 });
 
+// --- #52: check-in từ Home kèm dịch vụ / nhân viên vừa chọn, ghi cùng lần với giờ ---
+const checkInCatalog = [
+  { id: 'hold', name: 'Giữ chỗ', duration_minutes: 75, price: 0 },
+  { id: 'sv1', name: 'Gội dưỡng sinh', duration_minutes: 60, price: 300000 },
+  { id: 'sv2', name: 'Massage cổ vai', duration_minutes: 15, price: 150000 }
+];
+const holdOnly = (o = {}) => arriving({ service_id: 'hold', employee_id: null, services: { duration_minutes: 75 },
+  booking_services: [{ position: 0, service_id: 'hold', price: 0, duration_minutes: 75 }], ...o });
+
+test('#52 check-in kèm dịch vụ + nhân viên → khách này đổi danh sách, NV, giờ kết thúc theo tổng mới', () => {
+  const plan = planCheckIn({ booking: holdOnly(), scope: 'booking', start: '17:05',
+    serviceIds: ['sv1', 'sv2'], employeeId: 'e7', catalog: checkInCatalog });
+  assert.equal(plan.targets.length, 1);
+  const t = plan.targets[0];
+  assert.equal(t.start, '17:05');
+  assert.equal(t.end, '18:20', '60 + 15 phút');
+  assert.equal(t.set.employee_id, 'e7');
+  assert.equal(t.set.service_id, 'sv1', 'service_id = dịch vụ đầu tiên');
+  assert.equal(t.set.total_price, 450000);
+  assert.deepEqual(t.set.services.map(r => r.service_id), ['sv1', 'sv2'], '"Giữ chỗ" bị bỏ');
+});
+
+test('#52 chỉ chọn nhân viên → giữ danh sách + thời lượng cũ, không ghi lại dịch vụ', () => {
+  const t = planCheckIn({ booking: arriving({ employee_id: null }), start: '17:05', employeeId: 'e7' }).targets[0];
+  assert.equal(t.end, '18:05');
+  assert.deepEqual(t.set, { employee_id: 'e7' });
+});
+
+test('#52 Cả nhóm + chọn dịch vụ / NV → chỉ áp cho khách được chạm; khách khác check-in như đang có', () => {
+  const t = checkInTargets(planCheckIn({ booking: holdOnly(), group: [friend()], scope: 'group', start: '17:05',
+    serviceIds: ['sv1'], employeeId: 'e7', catalog: checkInCatalog }));
+  assert.equal(t.A.end, '18:05');
+  assert.equal(t.A.set.employee_id, 'e7');
+  assert.deepEqual(t.B, { id: 'B', start: '17:05', end: '18:35' }, 'khách B không bị đổi dịch vụ / NV');
+});
+
+test('#52 dịch vụ lạ / danh sách rỗng → từ chối, không có kế hoạch ghi', () => {
+  for (const serviceIds of [['nope'], []]) {
+    const plan = planCheckIn({ booking: holdOnly(), start: '17:05', serviceIds, catalog: checkInCatalog });
+    assert.ok(plan.refused, JSON.stringify(serviceIds));
+    assert.equal(plan.targets, undefined);
+  }
+});
+
 // --- #12: các field áp cho cả nhóm khác (dịch vụ, chi nhánh, ghi chú, ghi chú nội bộ, khách đặt) ---
 test('lịch thuộc nhóm đổi dịch vụ / chi nhánh / ghi chú / ghi chú nội bộ / khách đặt mà không gửi scope → hỏi', () => {
   const cases = [

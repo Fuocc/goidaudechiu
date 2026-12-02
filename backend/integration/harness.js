@@ -187,8 +187,10 @@ function staffUpdate(booking, changes, { allowConflict, role = 'admin' } = {}) {
   return http('PUT', `/${booking.id}`, { role, body });
 }
 
-function staffCheckIn(bookingId, { allowConflict, scope, role = 'admin' } = {}) {
+function staffCheckIn(bookingId, { allowConflict, scope, serviceIds, employeeId, role = 'admin' } = {}) {
   const body = {};
+  if (serviceIds !== undefined) body.service_ids = serviceIds; // #52: chọn lúc check-in từ Home
+  if (employeeId !== undefined) body.employee_id = employeeId;
   if (allowConflict !== undefined) body.allow_conflict = allowConflict;
   if (scope !== undefined) body.scope = scope;
   return http('POST', `/${bookingId}/check-in`, { role, body: Object.keys(body).length ? body : undefined });

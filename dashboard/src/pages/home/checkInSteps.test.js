@@ -1,0 +1,34 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { checkInSteps } from './checkInSteps.js';
+
+// Check-in từ Home (#52, docs/booking-rules.md › "Check-in from Home"): bước nào đã có thì bỏ qua
+const REAL = [{ service_id: 'y1', name: 'Ý dễ chịu' }];
+const HOLD = [{ service_id: 'gc', name: 'Giữ chỗ' }];
+const bk = (o = {}) => ({ id: 'b1', service_list: REAL, employee_id: 'e1', ...o });
+
+test('đủ dịch vụ thật + nhân viên → không bước nào, một chạm là check-in', () => {
+  assert.deepEqual(checkInSteps({ booking: bk(), groupSize: 1 }), []);
+});
+
+test('chỉ "Giữ chỗ", đã có nhân viên → chỉ hỏi dịch vụ, giữ nhân viên', () => {
+  assert.deepEqual(checkInSteps({ booking: bk({ service_list: HOLD }), groupSize: 1 }), ['service']);
+});
+
+test('dịch vụ thật, chưa có nhân viên → chỉ hỏi nhân viên', () => {
+  assert.deepEqual(checkInSteps({ booking: bk({ employee_id: null }), groupSize: 1 }), ['staff']);
+});
+
+test('"Giữ chỗ" + chưa có nhân viên → hỏi dịch vụ rồi nhân viên', () => {
+  assert.deepEqual(checkInSteps({ booking: bk({ service_list: HOLD, employee_id: null }), groupSize: 1 }), ['service', 'staff']);
+});
+
+test('lịch chưa có danh sách dịch vụ: đọc dịch vụ chính (services)', () => {
+  const old = bk({ service_list: undefined, services: { name: 'Giữ chỗ' } });
+  assert.deepEqual(checkInSteps({ booking: old, groupSize: 1 }), ['service']);
+});
+
+test('thuộc nhóm (2+ khách chưa hủy) → hỏi "Cả nhóm?" trước, rồi các bước của khách được chạm', () => {
+  assert.deepEqual(checkInSteps({ booking: bk(), groupSize: 3 }), ['scope']);
+  assert.deepEqual(checkInSteps({ booking: bk({ service_list: HOLD, employee_id: null }), groupSize: 2 }), ['scope', 'service', 'staff']);
+});
