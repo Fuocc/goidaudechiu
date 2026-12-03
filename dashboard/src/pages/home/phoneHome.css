@@ -12,13 +12,13 @@
 
 /* Đầu trang (Header 58703:787): đệm 12; ảnh chi nhánh 35 bo 8.75; nút chi nhánh cao 48, chữ 20/500 stone-800, CaretDown 16 trong ô 24 */
 .ph-top { display: flex; align-items: center; justify-content: space-between; padding: 12px; }
-/* Tên dài (CN 2 - Hoàng Hoa Thám) không xuống dòng: chữ nhỏ dần theo màn hình (20px ở máy rộng), quá nữa thì "…" */
 .ph-branch { display: flex; align-items: center; min-width: 0; height: 48px; border: 0; background: transparent; padding: 0 12px 0 0; gap: 16px; border-radius: 10px;
-  font: 500 clamp(15px, 4.3vw, 20px) var(--font-heading); color: var(--ph-s800); cursor: pointer; }
+  font: 500 20px var(--font-heading); color: var(--ph-s800); cursor: pointer; }
 .ph-branch img { flex: none; width: 35px; height: 35px; border-radius: 8.75px; object-fit: cover; }
-.ph-branch-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Tên dài: PhoneHome thu chữ cho vừa (tới 15px); vẫn không vừa thì "…", không xuống dòng */
+.ph-branch-name { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.ph-branch-name > span { overflow: hidden; text-overflow: ellipsis; }
 .ph-branch .ph-caret-slot { flex: none; }
-.ph-branch:focus-visible { outline: 2px solid #e6a02a; outline-offset: 2px; }
 
 /* Khay Chọn chi nhánh (B1 58755:1143): hai nhóm cách bằng viền stone-100, đệm 8; ảnh 24 bo 5 */
 .ph-bs { padding-bottom: 32px; }

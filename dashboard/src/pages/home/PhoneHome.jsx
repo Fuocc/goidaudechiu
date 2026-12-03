@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useUser } from '@clerk/clerk-react';
 import { Bell, Plus, ChatCircle, CalendarDots, CaretUp, ArrowClockwise, Star, CaretDown, Check } from '@phosphor-icons/react';
@@ -216,6 +216,20 @@ export default function PhoneHome({
   const [pickBranch, setPickBranch] = useState(false);
   const barVisible = showBar && !pickDate && !pickBranch;
   const branch = branches.find(b => b.id === filterBranch) || branches[0];
+  // Tên chi nhánh 20px như Figma; tên dài không vừa thì nhỏ dần (tới 15px) thay vì xuống dòng
+  const branchBtn = useRef(null);
+  useLayoutEffect(() => {
+    const el = branchBtn.current?.querySelector('.ph-branch-name');
+    if (!el) return;
+    const fit = () => {
+      let size = 20;
+      el.style.fontSize = '';
+      while (size > 15 && el.lastElementChild.scrollWidth > el.clientWidth) el.style.fontSize = `${--size}px`;
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [branch?.name]);
 
   // Rời Home sang Chat rồi quay lại → luôn mở hôm nay
   const wasChat = useRef(chatOpen);
@@ -295,9 +309,9 @@ export default function PhoneHome({
     <>
     <div className="ph-home" onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
       <header className="ph-top">
-        <button type="button" className="ph-branch tap" aria-haspopup="dialog" onClick={() => setPickBranch(true)}>
+        <button ref={branchBtn} type="button" className="ph-branch tap" aria-haspopup="dialog" onClick={() => setPickBranch(true)}>
           {branch && <img src={branchImage(branch, branches)} alt="" />}
-          <span className="ph-branch-name">{branch ? branch.name : 'Chọn chi nhánh'}</span>
+          <Roll className="ph-branch-name" text={branch ? branch.name : 'Chọn chi nhánh'} />
           <span className="ph-caret-slot"><CaretDown size={16} color="#44403C" /></span>
         </button>
         <div className="ph-icons">
