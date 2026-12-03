@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useUser } from '@clerk/clerk-react';
 import { Bell, Plus, ChatCircle, CalendarDots, CaretUp, ArrowClockwise, Star, CaretDown, Check } from '@phosphor-icons/react';
-import BranchDropdown from '../../components/BranchDropdown';
+import { branchImage } from '../../components/BranchDropdown';
+import BranchSheet from './BranchSheet';
 import DatePickerSheet from '../bookings/DatePickerSheet';
 import Roll from '../../components/motion/Roll';
 import { setCollapsed } from '../../components/motion/collapse';
@@ -211,7 +212,10 @@ export default function PhoneHome({
 
   // Bấm số ngày lớn → khay Chọn ngày (Figma S6, 58819:1657); ngày đã qua bấm được như thường
   const [pickDate, setPickDate] = useState(false);
-  const barVisible = showBar && !pickDate;
+  // Bấm tên chi nhánh → khay Chọn chi nhánh (Figma B1, #54)
+  const [pickBranch, setPickBranch] = useState(false);
+  const barVisible = showBar && !pickDate && !pickBranch;
+  const branch = branches.find(b => b.id === filterBranch) || branches[0];
 
   // Rời Home sang Chat rồi quay lại → luôn mở hôm nay
   const wasChat = useRef(chatOpen);
@@ -291,9 +295,11 @@ export default function PhoneHome({
     <>
     <div className="ph-home" onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
       <header className="ph-top">
-        {/* Chọn chi nhánh hiện có, tới khi #54 thay bằng sheet B1 */}
-        <div className="ph-branch"><BranchDropdown branches={branches} value={filterBranch} onChange={setFilterBranch}
-          caret={<span className="ph-caret-slot"><CaretDown size={16} color="#44403C" /></span>} /></div>
+        <button type="button" className="ph-branch tap" aria-haspopup="dialog" onClick={() => setPickBranch(true)}>
+          {branch && <img src={branchImage(branch, branches)} alt="" />}
+          <span className="ph-branch-name">{branch ? branch.name : 'Chọn chi nhánh'}</span>
+          <span className="ph-caret-slot"><CaretDown size={16} color="#44403C" /></span>
+        </button>
         <div className="ph-icons">
           <button type="button" className="ph-icon tap" aria-label="Thông báo"
             onClick={e => { e.stopPropagation(); phoneAction('notifications'); }}>
@@ -351,6 +357,7 @@ export default function PhoneHome({
     {/* Ngoài vùng vuốt của Home: vuốt ngang các lối tắt trong khay không mở Chat */}
     <DatePickerSheet open={pickDate} value={date} allowPast
       onClose={picked => { setPickDate(false); if (picked) { setWeekOf(picked); goDay(picked); } }} />
+    <BranchSheet open={pickBranch} branches={branches} value={branch?.id} onClose={() => setPickBranch(false)} onPick={setFilterBranch} />
     </>
   );
 }

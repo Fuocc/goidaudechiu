@@ -12,11 +12,21 @@
 
 /* Đầu trang (Header 58703:787): đệm 12; ảnh chi nhánh 35 bo 8.75; nút chi nhánh cao 48, chữ 20/500 stone-800, CaretDown 16 trong ô 24 */
 .ph-top { display: flex; align-items: center; justify-content: space-between; padding: 12px; }
-.ph-branch .branch-dropdown-trigger { height: 48px; border: 0; background: transparent; padding: 0 12px 0 0; gap: 16px; border-radius: 10px;
-  font: 500 20px var(--font-heading); color: var(--ph-s800); }
-.ph-branch .branch-dropdown-trigger img { width: 35px; height: 35px; border-radius: 8.75px; object-fit: cover; }
+/* Tên dài (CN 2 - Hoàng Hoa Thám) không xuống dòng: chữ nhỏ dần theo màn hình (20px ở máy rộng), quá nữa thì "…" */
+.ph-branch { display: flex; align-items: center; min-width: 0; height: 48px; border: 0; background: transparent; padding: 0 12px 0 0; gap: 16px; border-radius: 10px;
+  font: 500 clamp(15px, 4.3vw, 20px) var(--font-heading); color: var(--ph-s800); cursor: pointer; }
+.ph-branch img { flex: none; width: 35px; height: 35px; border-radius: 8.75px; object-fit: cover; }
+.ph-branch-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph-branch .ph-caret-slot { flex: none; }
+.ph-branch:focus-visible { outline: 2px solid #e6a02a; outline-offset: 2px; }
+
+/* Khay Chọn chi nhánh (B1 58755:1143): hai nhóm cách bằng viền stone-100, đệm 8; ảnh 24 bo 5 */
+.ph-bs { padding-bottom: 32px; }
+.ph-bs-grp { display: flex; flex-direction: column; padding: 8px; border-top: 1px solid var(--ph-s100, #f5f5f4); }
+.ph-bs-grp.manage { padding-bottom: 0; }
+.ph-bs-av { width: 24px; height: 24px; border-radius: 5px; object-fit: cover; flex: none; }
 .ph-caret-slot { width: 24px; height: 24px; display: grid; place-items: center; margin-left: -14px; }
-.ph-icons { display: flex; align-items: center; gap: 8px; }
+.ph-icons { display: flex; flex: none; align-items: center; gap: 8px; }
 .ph-icon { position: relative; width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--ph-s800); }
 /* Có thông báo chưa đọc: chấm vàng trên chuông (như thanh tab cũ) */
 .ph-unread { position: absolute; top: 12px; right: 13px; width: 8px; height: 8px; border-radius: 50%; background: #e6a02a; box-shadow: 0 0 0 2px var(--ph-s100); }
