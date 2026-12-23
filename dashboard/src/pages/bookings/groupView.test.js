@@ -58,3 +58,19 @@ test('Tách khỏi nhóm: toast nêu tên khách; nhóm kết thúc thì nói th
   assert.equal(leaveToast('Khách của Chị Lan', false), 'Đã tách Khách của Chị Lan khỏi nhóm');
   assert.equal(leaveToast('Khách của Chị Lan', true), 'Đã tách Khách của Chị Lan khỏi nhóm. Nhóm chỉ còn 1 khách nên thành lịch riêng');
 });
+
+// --- Thứ tự khách trong nhóm (#61): khách đặt không đổi khi server trả về thứ tự khác hay khi check-in đổi giờ ---
+import { groupOrder } from './groupView.js';
+
+test('Thứ tự khách: theo lúc tạo rồi id, không theo thứ tự server trả về hay giờ bắt đầu', () => {
+  const at = '2026-12-23T04:49:00+00:00';
+  const ti = { ...lead, id: '1a', created_at: at, employees: { name: 'Tí' } };
+  const dieu = { ...lead, id: '2b', created_at: at, employees: { name: 'Điệu' } };
+  const names = rows => groupGuests(groupOrder(rows)).map(g => [g.name, g.staff.name]);
+  const booked = [['Chị Group', 'Tí'], ['Khách của Chị Group', 'Điệu']];
+  assert.deepEqual(names([ti, dieu]), booked);
+  assert.deepEqual(names([dieu, ti]), booked, 'server trả ngược thứ tự');
+  assert.deepEqual(names([{ ...dieu, status: 'arrived', start_time: '11:50:00' }, ti]), booked, 'khách kia check-in trước');
+  // Khách thêm vào sau thì đứng sau, dù id nhỏ hơn
+  assert.deepEqual(groupOrder([{ id: '0', created_at: '2026-12-23T05:00:00+00:00' }, ti]).map(b => b.id), ['1a', '0']);
+});

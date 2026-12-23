@@ -3,10 +3,11 @@
 import { isHoldBooking } from '../../utils/booking.js';
 import { hm12 } from '../bookings/editBooking.js';
 import { onlyHold } from './checkInSteps.js';
-import { groupGuests } from '../bookings/groupView.js';
+import { byCreated, groupGuests, groupOrder } from '../bookings/groupView.js';
 
 const hm = (t) => String(t || '').slice(0, 5);
-const byStart = (a, b) => hm(a.start_time).localeCompare(hm(b.start_time));
+// Cùng giờ → theo thứ tự khách trong nhóm, không theo thứ tự server trả về (#61)
+const byStart = (a, b) => hm(a.start_time).localeCompare(hm(b.start_time)) || byCreated(a, b);
 const customerName = (b) => b.customers?.name || b.temporary_name || 'Khách';
 const keyOf = (b) => b.group_booking_id || b.id;
 const codes = (b) => (b.service_list || []).map(s => s.shortcodes?.[0]).filter(Boolean).join(', ');
@@ -53,7 +54,7 @@ export function homeSections({ bookings = [], employees = [], schedules = [], no
   // Tên khách trong nhóm ("Khách của …") tính trên cả nhóm trong ngày
   const guestName = new Map();
   for (const members of byCustomer(live)) {
-    groupGuests(members).forEach(g => guestName.set(g.id, g.name));
+    groupGuests(groupOrder(members)).forEach(g => guestName.set(g.id, g.name));
   }
 
   const unassigned = byCustomer(arrived.filter(needsWork)).map(members => ({

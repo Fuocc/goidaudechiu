@@ -147,3 +147,16 @@ test('Lịch chưa sắp xếp: mỗi hàng cho biết mở màn chọn nào (se
   ]);
   assert.deepEqual(s.unassigned.flatMap(g => g.rows.map(r => r.intent)), ['service', 'staff']);
 });
+
+test('#61: tên khách trong nhóm không đổi theo thứ tự server trả về hay giờ check-in', () => {
+  const at = '2026-12-23T04:49:00+00:00';
+  const g = (id, o = {}) => bk({ id, group_booking_id: 'g1', status: 'arrived', service_list: HOLD, created_at: at, ...o });
+  const names = rows => Object.fromEntries(run(rows).unassigned[0].rows.map(r => [r.booking.id, r.guest]));
+  const expected = { a: 'Chị Thúy', b: 'Khách của Chị Thúy' };
+  assert.deepEqual(names([g('a'), g('b')]), expected);
+  assert.deepEqual(names([g('b'), g('a')]), expected);
+  assert.deepEqual(names([g('b', { start_time: '10:00:00' }), g('a')]), expected);
+  // Dòng nhóm trên Home luôn mở cùng một lịch khi các khách cùng giờ
+  const lead = rows => run(rows.map(r => ({ ...r, status: 'confirmed' }))).upcoming[0].booking.id;
+  assert.equal(lead([g('b'), g('a')]), 'a');
+});

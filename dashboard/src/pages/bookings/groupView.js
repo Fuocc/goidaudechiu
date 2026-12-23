@@ -5,7 +5,13 @@ import { initialServiceIds, isPlaceholder, rowTimes, serviceLookup } from './ser
 
 const ownName = b => b.temporary_name || b.customers?.name || '';
 
-// Khách đầu là người đặt. Khách khác trùng tên người đặt (đặt chung một hồ sơ) hoặc không tên
+// Thứ tự khách trong nhóm: lúc tạo rồi id. Cả nhóm tạo cùng lúc và server chỉ xếp theo giờ bắt đầu, nên sau mỗi lần
+// lưu thứ tự trả về có thể đảo; check-in một khách cũng đổi giờ của khách đó. Khách đặt không được đổi theo (#61).
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+export const byCreated = (a, b) => cmp(a.created_at || '', b.created_at || '') || cmp(String(a.id), String(b.id));
+export const groupOrder = (members = []) => [...members].sort(byCreated);
+
+// members theo groupOrder. Khách đầu là người đặt. Khách khác trùng tên người đặt (đặt chung một hồ sơ) hoặc không tên
 // → "Khách của {người đặt}", nhiều khách như vậy thì đánh số theo thứ tự trong nhóm.
 export function groupGuests(members = [], services = []) {
   const contact = ownName(members[0] || {}) || 'Khách';

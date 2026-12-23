@@ -23,7 +23,7 @@ import {
   getLogicalDate, convertYToTime, calculateEndTime
 } from './bookings/helpers';
 import { initialServiceIds, sameList, serviceLookup, summarize, serviceNames as serviceNamesOf } from './bookings/serviceList';
-import { leaveToast } from './bookings/groupView';
+import { groupOrder, leaveToast } from './bookings/groupView';
 import BookingToolbar from './bookings/BookingToolbar';
 import CalendarView from './bookings/CalendarView';
 import { serviceColor } from '../utils/serviceColor';
@@ -490,9 +490,9 @@ function Bookings() {
     setCurrentDate(d);
   };
 
-  // Các lịch cùng nhóm khách (cùng group_booking_id) đang hiển thị trong ngày, kể cả chính lịch đó
+  // Các lịch cùng nhóm khách (cùng group_booking_id) đang hiển thị trong ngày, kể cả chính lịch đó; khách đặt đứng đầu
   const getGroupMembers = (booking) => (
-    booking?.group_booking_id ? bookings.filter(b => b.group_booking_id === booking.group_booking_id) : []
+    booking?.group_booking_id ? groupOrder(bookings.filter(b => b.group_booking_id === booking.group_booking_id)) : []
   );
 
   // Backend báo SCOPE_REQUIRED (lịch thuộc nhóm đổi field áp cho cả nhóm: ngày / giờ, chi nhánh, dịch vụ, ghi chú,
@@ -1606,7 +1606,7 @@ function Bookings() {
     const groupId = groupReturnRef.current;
     groupReturnRef.current = null;
     setDetailIntent(null);
-    const members = groupId ? bookings.filter(b => b.group_booking_id === groupId) : [];
+    const members = groupId ? getGroupMembers({ group_booking_id: groupId }) : [];
     const target = members.find(m => !isHoldBooking(m));
     if (members.length > 1 && target) handleOpenDetail(target, { groupMode: true });
     else setDetailModal(null);
