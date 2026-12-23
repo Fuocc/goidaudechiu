@@ -39,10 +39,10 @@ function byCustomer(list) {
   return [...groups.values()];
 }
 
-// Một dòng cho mỗi lịch / mỗi nhóm (đếm số khách trong danh sách đã lọc)
-const bookingRows = (list) => byCustomer(list).map(members => ({
+// Một dòng cho mỗi lịch / mỗi nhóm (đếm số khách trong danh sách đã lọc); nhóm luôn mang tên khách đặt
+const bookingRows = (list, contactName) => byCustomer(list).map(members => ({
   key: keyOf(members[0]), booking: members[0], members,
-  name: customerName(members[0]), guests: members.length,
+  name: contactName.get(keyOf(members[0])), guests: members.length,
   note: members[0].notes || '', time: hm12(hm(members[0].start_time))
 }));
 
@@ -51,14 +51,17 @@ export function homeSections({ bookings = [], employees = [], schedules = [], no
   const arrived = live.filter(b => b.status === 'arrived');
   const needsWork = (b) => onlyHold(b) || !b.employee_id;
 
-  // Tên khách trong nhóm ("Khách của …") tính trên cả nhóm trong ngày
+  // Tên khách đặt và tên từng khách ("Khách của …") tính trên cả nhóm trong ngày, không theo ai đã tới (#61)
+  const contactName = new Map();
   const guestName = new Map();
   for (const members of byCustomer(live)) {
-    groupGuests(groupOrder(members)).forEach(g => guestName.set(g.id, g.name));
+    const guests = groupOrder(members);
+    contactName.set(keyOf(guests[0]), customerName(guests[0]));
+    groupGuests(guests).forEach(g => guestName.set(g.id, g.name));
   }
 
   const unassigned = byCustomer(arrived.filter(needsWork)).map(members => ({
-    customer: customerName(members[0]),
+    customer: contactName.get(keyOf(members[0])),
     rows: members.map(b => (onlyHold(b)
       ? { booking: b, intent: 'service', label: 'Chọn dịch vụ', guest: guestName.get(b.id) }
       : { booking: b, intent: 'staff', label: 'Chọn nhân viên', guest: guestName.get(b.id) }))
@@ -72,7 +75,7 @@ export function homeSections({ bookings = [], employees = [], schedules = [], no
   const busy = new Set(servingList.map(b => b.employee_id));
   const empById = new Map(employees.map(e => [e.id, e]));
   const serving = byCustomer(servingList).map(members => ({
-    customer: customerName(members[0]),
+    customer: contactName.get(keyOf(members[0])),
     rows: members.map(b => ({
       booking: b, employee: empById.get(b.employee_id) || { id: b.employee_id, name: b.employees?.name || '' },
       codes: codes(b), until: hm12(hm(b.end_time)),
@@ -96,11 +99,11 @@ export function homeSections({ bookings = [], employees = [], schedules = [], no
   });
 
   return {
-    upcoming: bookingRows(live.filter(b => ['pending', 'confirmed'].includes(b.status))),
+    upcoming: bookingRows(live.filter(b => ['pending', 'confirmed'].includes(b.status)), contactName),
     unassigned,
     serving,
     free,
-    finished: bookingRows([...live.filter(b => b.status === 'completed'), ...overdue])
+    finished: bookingRows([...live.filter(b => b.status === 'completed'), ...overdue], contactName)
       .map(r => ({ ...r, unpaid: r.members.some(m => m.status === 'arrived') }))
   };
 }

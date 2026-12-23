@@ -693,7 +693,7 @@ async function executeTool(toolName, params, context) {
 
     case 'create_booking': {
       // Người dùng nhờ khôi phục mà model đi tạo lịch mới → từ chối: lịch cũ vẫn hủy, spa có thêm lịch trùng (#62)
-      if (asksToRestore(context.req?.body?.command)) {
+      if (asksToRestore(context.req?.body)) {
         return {
           success: false,
           error: 'Người dùng muốn KHÔI PHỤC lịch đã hủy, không tạo lịch mới. Gọi search_bookings với cancelled: true rồi restore_booking. Không tìm thấy lịch đã hủy → nói rõ là chưa khôi phục được. Nếu người dùng còn muốn tạo lịch khác → nhờ họ gửi lệnh tạo riêng.'

@@ -201,11 +201,26 @@ function aiChoices(result) {
 const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase().trim();
 
 /**
- * Lời người dùng nhờ khôi phục lịch đã hủy (#62): "khôi phục", "hoàn tác", "hủy nhầm", "bỏ hủy", "lấy lại lịch"…
- * → server không cho create_booking trong lệnh đó. "Phục hồi" không tính: là tên dịch vụ ("Ý phục hồi").
+ * Lệnh này là khôi phục lịch đã hủy (#62) → server không cho create_booking trong lệnh đó.
+ * Có dấu thì khớp đúng dấu (khách tên "Khôi Phúc", "Bố Huy" vẫn đặt lịch được); gõ không dấu thì phải đi kèm lịch / nhóm.
+ * "Phục hồi" một mình là tên dịch vụ ("Ý phục hồi") nên không tính. Nói rõ tạo lịch mới → không phải khôi phục.
+ * Đang trả lời câu AI hỏi lại cho lệnh khôi phục ở lượt trước → vẫn tính.
+ * @param body { command, conversation_history: [{ role: 'user' | 'model', text }] } như AI chat gửi lên
  */
-const RESTORE_PATTERN = /(?<![a-z])(khoi phuc|hoan tac|huy nham|bo huy|lay lai (lich|nhom)|restore|undo)(?![a-z])/;
-const asksToRestore = (text) => RESTORE_PATTERN.test(plain(text).replace(/\s+/g, ' '));
+const WORD = (list) => new RegExp(`(?<!\\p{L})(${list})(?!\\p{L})`, 'u');
+const RESTORE_WORDS = WORD('khôi phục|hoàn tác|hủy nhầm|huỷ nhầm|bỏ hủy|bỏ huỷ|restore|undo|hoan tac'
+  + '|(phục hồi|lấy lại|mở lại|đặt lại|khoi phuc|phuc hoi|lay lai|mo lai|bo huy|huy nham) (lại )?(lịch|lich|nhóm|nhom|booking)');
+const CREATE_WORDS = WORD('(lịch|lich|đặt|dat|tạo|tao) (mới|moi)|(tạo|tao|đặt|dat) lịch');
+const lower = (text) => String(text || '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ');
+const saysRestore = (text) => RESTORE_WORDS.test(lower(text)) && !CREATE_WORDS.test(lower(text));
+
+function asksToRestore({ command, conversation_history: history } = {}) {
+  if (saysRestore(command)) return true;
+  if (!Array.isArray(history) || CREATE_WORDS.test(lower(command))) return false;
+  const last = (role) => history.filter(m => m?.role === role).at(-1)?.text;
+  const reply = lower(last('model'));
+  return saysRestore(last('user')) && reply.includes('?') && !reply.includes('đã khôi phục');
+}
 
 const isPlaceholderService = (s) => plain(s.name) === 'giu cho';
 

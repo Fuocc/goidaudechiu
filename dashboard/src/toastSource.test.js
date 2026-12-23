@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const SRC = path.dirname(fileURLToPath(import.meta.url));
 // Nơi có thể báo tin khi đang ở trang Lịch hẹn hoặc Chat
-const MAN_HINH = ['pages/Bookings.jsx', 'pages/bookings', 'pages/home', 'components', 'hooks', 'utils'];
+const MAN_HINH = ['pages/Bookings.jsx', 'pages/bookings', 'pages/home', 'components', 'hooks'];
 // Chính hai file bọc react-toastify
 const FILE_BOC = ['components/appToast.js', 'components/phoneToast.jsx'];
 

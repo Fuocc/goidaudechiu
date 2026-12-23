@@ -160,3 +160,12 @@ test('#61: tên khách trong nhóm không đổi theo thứ tự server trả v�
   const lead = rows => run(rows.map(r => ({ ...r, status: 'confirmed' }))).upcoming[0].booking.id;
   assert.equal(lead([g('b'), g('a')]), 'a');
 });
+
+test('#61: dòng nhóm luôn mang tên khách đặt, dù khách có tên riêng tới giờ trước hay khách đặt đã check-in', () => {
+  const mia = o => bk({ id: 'a', group_booking_id: 'g', customer_id: 'c1', customers: { name: 'Chị Mia' }, ...o });
+  const lan = o => bk({ id: 'b', group_booking_id: 'g', customers: null, temporary_name: 'Lan', ...o });
+  assert.equal(run([mia({ start_time: '14:00:00' }), lan({ start_time: '13:00:00' })]).upcoming[0].name, 'Chị Mia');
+  const s = run([mia({ status: 'arrived', service_list: HOLD }), lan()]);
+  assert.equal(s.upcoming[0].name, 'Chị Mia');
+  assert.equal(s.unassigned[0].customer, 'Chị Mia');
+});

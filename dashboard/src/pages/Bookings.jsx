@@ -1674,7 +1674,7 @@ function Bookings() {
       detailEdit.booking_date !== detailModal.booking_date ||
       detailEdit.start_time !== (detailModal.start_time || '').substring(0, 5) ||
       detailEdit.end_time !== (detailModal.end_time || '').substring(0, 5) ||
-      detailEdit.employee_id !== (detailModal.employee_id || detailModal.employees?.id)
+      (detailEdit.employee_id || '') !== (detailModal.employee_id || detailModal.employees?.id || '') // chưa có NV: '' và null là một
     );
   }, [detailModal, detailEdit]);
 

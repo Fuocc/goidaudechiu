@@ -74,3 +74,13 @@ test('Thứ tự khách: theo lúc tạo rồi id, không theo thứ tự server
   // Khách thêm vào sau thì đứng sau, dù id nhỏ hơn
   assert.deepEqual(groupOrder([{ id: '0', created_at: '2026-12-23T05:00:00+00:00' }, ti]).map(b => b.id), ['1a', '0']);
 });
+
+test('Khách đặt là người còn mang tên khách đặt, không phải khách có tên riêng (dù khách đó đứng trước)', () => {
+  const at = '2026-12-23T04:49:00+00:00';
+  const lan = { ...lead, id: '1', created_at: at, customers: null, customer_id: null, temporary_name: 'Lan' };
+  const mia = { ...lead, id: '2', created_at: at, customers: { name: 'Chị Mia' }, customer_id: 'c1' };
+  assert.deepEqual(groupGuests(groupOrder([lan, mia])).map(g => g.name), ['Chị Mia', 'Lan']);
+  // Nhóm tạo qua Chat, không có hồ sơ: tên chung của nhiều khách là khách đặt
+  const kl = id => ({ ...lan, id, temporary_name: 'Khách Lạ' });
+  assert.deepEqual(groupGuests(groupOrder([lan, kl('2'), kl('3')])).map(g => g.name), ['Khách Lạ', 'Lan', 'Khách của Khách Lạ']);
+});

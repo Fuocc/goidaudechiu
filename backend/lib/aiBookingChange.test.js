@@ -312,15 +312,27 @@ test('gợi ý dịch vụ: khớp mã hoặc một phần tên; không dấu v�
 const { asksToRestore } = require('./aiBookingChange');
 
 test('lời nhờ khôi phục lịch đã hủy → true, có dấu hay không dấu', () => {
-  for (const text of ['Khôi phục nhóm chị Mia', 'khoi phuc lich vua huy', 'hủy nhầm rồi, lấy lại lịch chị Vy giúp em', 'Hoàn tác', 'bỏ hủy nhóm chị Mia', 'restore chị Mia']) {
-    assert.equal(asksToRestore(text), true, text);
+  for (const command of ['Khôi phục nhóm chị Mia', 'khoi phuc lich vua huy', 'hủy nhầm rồi, lấy lại lịch chị Vy giúp em', 'huỷ nhầm chị Vy',
+    'Hoàn tác', 'bỏ hủy nhóm chị Mia', 'restore chị Mia', 'Phục hồi lịch chị Mia vừa hủy', 'mở lại lịch chị Mia', 'lấy lại booking chị Mia']) {
+    assert.equal(asksToRestore({ command }), true, command);
   }
 });
 
-test('lệnh đặt / hủy bình thường, kể cả dịch vụ "Ý phục hồi" → false', () => {
-  for (const text of ['Chị Mia 3h 2ng ydc', 'Chị Vy 5h Ý phục hồi', 'combo phục hồi cho anh Nam 18h', 'Hủy lịch chị Mia', 'tạo lịch mới 4h', '', undefined]) {
-    assert.equal(asksToRestore(text), false, String(text));
+test('lệnh đặt / hủy bình thường → false, kể cả dịch vụ "Ý phục hồi" và khách tên Khôi Phúc, Huy', () => {
+  for (const command of ['Chị Mia 3h 2ng ydc', 'Chị Vy 5h Ý phục hồi', 'combo phục hồi cho anh Nam 18h', 'Hủy lịch chị Mia', 'tạo lịch mới 4h', '', undefined,
+    'Đặt lịch anh Khôi Phúc 5h ydc', 'Bố Huy 3h 2ng', 'anh Huy Nhâm 4h', 'anh khoi phuc 5h ydc', 'chị Vy hủy nhầm hôm qua, đặt lịch mới 5h']) {
+    assert.equal(asksToRestore({ command }), false, String(command));
   }
+  assert.equal(asksToRestore(undefined), false);
+});
+
+test('trả lời câu AI hỏi lại khi đang khôi phục → vẫn là khôi phục; khôi phục xong hoặc đặt lịch khác → không', () => {
+  const after = (reply, command) => asksToRestore({ command, conversation_history: [
+    { role: 'user', text: 'khôi phục nhóm chị Mia' }, { role: 'model', text: reply }
+  ] });
+  assert.equal(after('Có 2 nhóm chị Mia, anh/chị muốn khôi phục nhóm nào?', 'nhóm 3h chiều'), true);
+  assert.equal(after('Đã khôi phục nhóm chị Mia. Anh/chị cần gì thêm không?', 'chị Lan 5h ydc'), false);
+  assert.equal(after('Em không tìm thấy lịch đã hủy. Anh/chị có muốn tạo lịch mới không?', 'tạo lịch mới 5h cho chị Mia'), false);
 });
 
 test('khôi phục "chỉ khách này" mà nhóm có khách đã hủy trùng tên → hỏi giữa các khách đã hủy', () => {
