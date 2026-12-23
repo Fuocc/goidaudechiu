@@ -57,15 +57,17 @@ function policyFor(source, settings = {}) {
  * @param day   { now, bookings, employees:[{id,name}], employeeNames:{id:name}, schedules: Map id→ca, beds:[{id,name}], tourOrder }
  *              bookings = mọi lịch trong NGÀY (mọi chi nhánh — NV bận ở chi nhánh khác vẫn là bận)
  *              lastBookingTime: "HH:MM" giờ nhận khách muộn nhất của chi nhánh ngày đó (null = không giới hạn)
- * @param items [{ ref, start, end, employeeId?, autoEmployee?, fallbackAuto?, excludeEmployeeIds?, bedId?, name?, skipStartLimit?, checkIn? }]
+ * @param items [{ ref, start, end, employeeId?, autoEmployee?, fallbackAuto?, employeePicked?, excludeEmployeeIds?, bedId?, name?, skipStartLimit?, checkIn? }]
  *   - skipStartLimit: không áp Last booking time (đặt lại lịch ở đúng giờ bắt đầu cũ)
  *   - checkIn: giờ check-in → giới hạn là Last booking time + Late arrival grace (policy.lateArrivalGrace)
  *   - employeeId: NV được chỉ định → giữ đúng người, bận / ngoài ca thì báo vướng mắc
  *     (fallbackAuto: bận / ngoài ca thì tự lấy người khác thay vì báo)
+ *   - employeePicked: employeeId do nhân viên / admin chọn → assignment.employee_picked = true nếu giữ đúng người đó;
+ *     tự xếp người khác hoặc không có NV → false (docs/booking-rules.md › "Who picked the therapist")
  *   - không chỉ định + autoEmployee → người rảnh đầu tiên theo tour; không ai rảnh → no_employee
  *   - bedId: giường đang dùng → giữ nếu còn trống, không thì tự lấy giường trống khác; hết giường → no_bed
  * @param excludeIds lịch đang được dời / chốt (không tính trùng với chính nó)
- * @returns {{ assignments: {ref, employee_id, bed_id}[], conflicts: object[], refusal?: { code, message } }}
+ * @returns {{ assignments: {ref, employee_id, employee_picked, bed_id}[], conflicts: object[], refusal?: { code, message } }}
  *   refusal: không lưu được dù đã xác nhận (VD vượt qua nửa đêm)
  */
 function planPlacements({ day, policy, items, excludeIds = [] }) {
@@ -163,7 +165,8 @@ function planPlacements({ day, policy, items, excludeIds = [] }) {
       start_time: it.start, end_time: it.end, temporary_name: it.name || 'khách cùng nhóm'
     });
     if (bedId) bedUse[bedId] = (bedUse[bedId] || 0) + 1;
-    assignments.push({ ref, employee_id: employeeId, bed_id: bedId });
+    const employeePicked = !!it.employeePicked && !!employeeId && employeeId === it.employeeId;
+    assignments.push({ ref, employee_id: employeeId, employee_picked: employeePicked, bed_id: bedId });
   }
 
   return { assignments, conflicts };
@@ -236,6 +239,20 @@ async function loadDay(supabase, { branchId, date }) {
 // Lên kế hoạch + ghi
 
 /**
+ * Ghi qua booking_guard_write. Database chưa có cột bookings.employee_picked (chưa chạy
+ * sql/2026-12-23_employee_picked.sql) → lệnh bị hủy cả gói, ghi lại không kèm cột đó: lịch vẫn lưu như trước,
+ * check-in từ Home chỉ hỏi nhân viên nhiều hơn. Đã chạy SQL thì nhánh này không bao giờ dùng tới.
+ */
+async function guardWrite(supabase, p) {
+  const res = await supabase.rpc('booking_guard_write', { p });
+  if (res.error?.code !== '42703' || !String(res.error.message).includes('employee_picked')) return res;
+  const strip = ({ employee_picked: _missing, ...columns }) => columns;
+  return supabase.rpc('booking_guard_write', {
+    p: { ...p, inserts: p.inserts.map(strip), updates: p.updates.map(u => ({ ...u, set: strip(u.set) })) }
+  });
+}
+
+/**
  * @param opts.source    'web' | 'ai' | 'staff'
  * @param opts.branchId  chi nhánh ĐÍCH (NV tự xếp + giường lấy theo chi nhánh này)
  * @param opts.date      ngày ĐÍCH của các items
@@ -271,8 +288,8 @@ async function placeBookings(supabase, { source, branchId, date, items, excludeI
       employee_id: a.employee_id, employee_buffer: policy.employeeBuffer, bed_id: a.bed_id
     }));
 
-    const { data, error } = await supabase.rpc('booking_guard_write', {
-      p: { lock_dates: [...new Set([date, ...lockDates])], exclude_ids: excludeIds, checks, inserts, updates }
+    const { data, error } = await guardWrite(supabase, {
+      lock_dates: [...new Set([date, ...lockDates])], exclude_ids: excludeIds, checks, inserts, updates
     });
     if (error) throw error;
     if (data.ok) return { ok: true, ids: data.ids, assignments: plan.assignments, accepted: accepted ? plan.conflicts : [] };

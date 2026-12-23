@@ -243,7 +243,7 @@ function planStatusChange({ booking, status, scope, group = [] }) {
 
 // Field được khôi phục khi hoàn tác (cũng là field tính dấu vân tay — lib/undoToken.js)
 const RESTORE_FIELDS = [
-  'service_id', 'employee_id', 'bed_id', 'branch_id', 'customer_id', 'temporary_name',
+  'service_id', 'employee_id', 'employee_picked', 'bed_id', 'branch_id', 'customer_id', 'temporary_name',
   'num_guests', 'booking_date', 'start_time', 'end_time', 'status', 'total_price',
   'notes', 'internal_note', 'group_booking_id'
 ];
@@ -477,8 +477,10 @@ async function changeBooking(supabase, { source, bookingId, scope, change, confi
         const employee = !branchMoved || chosen
           ? { employeeId: eff.employee_id }
           : { employeeId: kept, fallbackAuto: true, autoEmployee: true };
+        // Nhân viên vừa chọn trong lần sửa này → "đã chọn"; không thì giữ ghi nhận cũ (tự xếp người khác → engine bỏ)
+        const employeePicked = r.id === booking.id && employeeChosen ? true : !!from.employee_picked;
         return {
-          ref: r.id, start: eff.start_time, end: eff.end_time, ...employee,
+          ref: r.id, start: eff.start_time, end: eff.end_time, ...employee, employeePicked,
           bedId: branchMoved ? null : from.bed_id, name: eff.temporary_name, skipStartLimit: !startMoved
         };
       });
@@ -497,7 +499,7 @@ async function changeBooking(supabase, { source, bookingId, scope, change, confi
             updates: rows.map(r => {
               const a = byRef.get(r.id);
               const row = guardUpdate(r.id, r.from, r.set);
-              if (a) row.set = { ...row.set, employee_id: a.employee_id, bed_id: a.bed_id };
+              if (a) row.set = { ...row.set, employee_id: a.employee_id, employee_picked: a.employee_picked, bed_id: a.bed_id };
               return row;
             })
           };
@@ -716,10 +718,10 @@ async function reassignEmployee(supabase, { source, fromEmployeeId, toEmployeeId
       source,
       branchId,
       date: day,
-      items: [item],
+      items: [{ ...item, employeePicked: !!toEmployeeId }], // người nhận được nêu tên = nhân viên chọn
       excludeIds: [item.ref],
       build: (assignments) => ({
-        updates: assignments.map(a => ({ id: a.ref, set: { employee_id: a.employee_id, bed_id: a.bed_id } }))
+        updates: assignments.map(a => ({ id: a.ref, set: { employee_id: a.employee_id, employee_picked: a.employee_picked, bed_id: a.bed_id } }))
       })
     });
     if (!result.ok) {

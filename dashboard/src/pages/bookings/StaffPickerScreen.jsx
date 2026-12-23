@@ -8,8 +8,9 @@ import art from '../../assets/edit-booking/sheet-staff.webp';
 
 // Màn "Chọn nhân viên" (Figma Select S2): tìm theo tên, người bận ghi "Bận tới …".
 // Bấm một người: chọn rồi đóng. Người đang được gán có dấu tích xanh; bấm lại thì bỏ gán (về Nhân viên trống).
+// confirm (check-in): app đang hỏi ai phục vụ → bấm người có dấu tích là xác nhận người đó, không bỏ gán.
 // onClose(undefined) = đóng không đổi; onClose(id | '') = gán nhân viên mới.
-export default function StaffPickerScreen({ open, rows, current, onClose }) {
+export default function StaffPickerScreen({ open, rows, current, confirm = false, onClose }) {
   const [q, setQ] = useState('');
   const scrollRef = useRef(null);
 
@@ -21,7 +22,7 @@ export default function StaffPickerScreen({ open, rows, current, onClose }) {
 
   const needle = normalize(q).trim();
   const list = staffPickerRows(rows).filter(r => !needle || normalize(r.name).includes(needle));
-  const choose = id => onClose(id === current ? '' : id);
+  const choose = id => onClose(id === current && !confirm ? '' : id);
 
   return (
     <SelectScreen open={open} art={art} title="Chọn nhân viên" onBack={() => onClose(undefined)} scrollRef={scrollRef}

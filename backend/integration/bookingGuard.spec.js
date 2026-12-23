@@ -1947,3 +1947,44 @@ describe('AI khôi phục lịch đã hủy (#62)', () => {
     assert.equal(aiOk(again), false, 'lịch đang có hiệu lực thì không có gì để khôi phục');
   });
 });
+
+// ---------------------------------------------------------------------------
+// #52 — docs/booking-rules.md › "Who picked the therapist": lịch nhớ NV do nhân viên / admin chọn.
+// Chưa chạy sql/2026-12-23_employee_picked.sql → các test này bỏ qua (mọi test khác vẫn phải qua như trước).
+describe('Ai chọn nhân viên (employee_picked)', () => {
+  let hasColumn = false;
+  before(async () => {
+    const { error } = await h.supabase.from('bookings').select('employee_picked').limit(1);
+    hasColumn = !error;
+  });
+  const needsColumn = (fn) => async (t) => (hasColumn ? fn(t) : t.skip('database chưa có cột employee_picked'));
+  const pickedOf = async (id) => { const r = await h.bookingRow(id); return [r.employee_id, r.employee_picked]; };
+
+  test('tạo trên dashboard: chọn NV → true; để trống → app tự xếp, false; khách online → false', T, needsColumn(async () => {
+    const emp = h.employee(1);
+    const chosen = await h.staffBook({ start: '15:00', employeeId: emp.id, name: 'Picked' });
+    assert.deepEqual(await pickedOf(chosen.data[0]?.id || chosen.data.id), [emp.id, true]);
+    const auto = await h.staffBook({ start: '17:00', name: 'Auto' });
+    assert.equal((await pickedOf(auto.data[0]?.id || auto.data.id))[1], false);
+    const web = await h.onlineBook({ start: '19:00', name: 'Web' });
+    assert.ok(ok(web), JSON.stringify(web.data));
+    const [row] = (await h.activeBookings()).filter(b => String(b.start_time).startsWith('19:00'));
+    assert.equal(row.employee_picked, false);
+  }));
+
+  test('AI: nêu tên NV → true; không nêu → false', T, needsColumn(async () => {
+    const emp = h.employee(0);
+    const named = await h.aiCreate({ start: '15:00', employeeId: emp.id, name: 'AI named' });
+    assert.deepEqual(await pickedOf(named.bookings[0].id), [emp.id, true]);
+    const auto = await h.aiCreate({ start: '17:00', name: 'AI auto' });
+    assert.equal((await pickedOf(auto.bookings[0].id))[1], false);
+  }));
+
+  test('đổi NV → true; dời giờ giữ nguyên ghi nhận', T, needsColumn(async () => {
+    const b = await h.insertFixture({ employeeId: h.employee(0).id, bedId: h.ctx.beds[0].id, start: '15:00', end: '16:00', name: 'Edit' });
+    await h.staffUpdate(b, { start_time: '16:00', end_time: '17:00' });
+    assert.deepEqual(await pickedOf(b.id), [h.employee(0).id, false]);
+    await h.staffUpdate(await h.bookingRow(b.id), { employee_id: h.employee(1).id });
+    assert.deepEqual(await pickedOf(b.id), [h.employee(1).id, true]);
+  }));
+});

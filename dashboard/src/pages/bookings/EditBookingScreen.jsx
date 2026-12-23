@@ -51,7 +51,7 @@ export default function EditBookingScreen({
   const [picker, setPicker] = useState({ open: intent === 'service' || intent === 'service+staff', focusId: null });
   const [guestPicker, setGuestPicker] = useState({ open: false, member: null, focusId: null }); // Lịch nhóm: dịch vụ của một khách
   const [guestStaff, setGuestStaff] = useState({ open: false, member: null }); // Lịch nhóm: nhân viên của một khách
-  const [staffPicker, setStaffPicker] = useState(intent === 'staff');
+  const [staffPicker, setStaffPicker] = useState(intent === 'staff'); // 'confirm' = hỏi tiếp sau khi chọn dịch vụ (service+staff)
   const staffNextRef = useRef(intent === 'service+staff'); // chọn dịch vụ xong thì hỏi luôn nhân viên, lưu một lần
   const [timePicker, setTimePicker] = useState(intent === 'time');
   const [custPicker, setCustPicker] = useState(false);
@@ -404,7 +404,7 @@ export default function EditBookingScreen({
           const askStaff = !!next && staffNextRef.current;
           staffNextRef.current = false;
           if (next) onServiceIds(next);
-          if (askStaff) setStaffPicker(true);
+          if (askStaff) setStaffPicker('confirm');
           else if (next) markSave();
         }}
         onPlaceholder={() => {
@@ -460,7 +460,7 @@ export default function EditBookingScreen({
       </EditSheet>
 
       {/* Chọn nhân viên (Figma S2) */}
-      <StaffPickerScreen open={staffPicker} rows={staffRows} current={edit.employee_id || ''} onClose={closeStaffPicker} />
+      <StaffPickerScreen open={!!staffPicker} confirm={staffPicker === 'confirm'} rows={staffRows} current={edit.employee_id || ''} onClose={closeStaffPicker} />
       {/* Lịch nhóm: chọn nhân viên cho một khách, lưu ngay cho khách đó */}
       {group && (
         <StaffPickerScreen open={guestStaff.open} rows={guestStaffRows} current={gm?.employee_id || ''}

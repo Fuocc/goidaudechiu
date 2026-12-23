@@ -1,5 +1,5 @@
 // Check-in từ Home (#52, docs/booking-rules.md › "Check-in from Home"): các bước cần hỏi, theo thứ tự.
-// Bước nào đã có sẵn thì bỏ qua → khách đặt đủ dịch vụ thật + nhân viên chỉ cần một chạm.
+// Bước nào đã có sẵn thì bỏ qua → khách có dịch vụ thật + nhân viên do staff chọn chỉ cần một chạm.
 import { isPlaceholder } from '../bookings/serviceList.js';
 
 // Lịch chỉ có "Giữ chỗ" (chưa có dịch vụ thật)
@@ -8,16 +8,20 @@ export const onlyHold = (b) => {
   return list.length > 0 && list.every(isPlaceholder);
 };
 
+// Nhân viên: luôn hỏi, trừ khi nhân viên / admin đã chọn người đó (employee_picked). App tự xếp, hoặc lịch cũ
+// chưa có ghi nhận → vẫn hỏi (owner 23/12, docs/booking-rules.md › "Who picked the therapist").
+const staffPicked = (b) => !!b.employee_id && b.employee_picked === true;
+
 // groupSize = số khách chưa hủy trong nhóm (1 = lịch lẻ). Dịch vụ / nhân viên chỉ hỏi cho khách được chạm.
 export function checkInSteps({ booking, groupSize = 1 }) {
   return [
     groupSize > 1 && 'scope',
     onlyHold(booking) && 'service',
-    !booking.employee_id && 'staff'
+    !staffPicked(booking) && 'staff'
   ].filter(Boolean);
 }
 
-// Dòng trong "Lịch chưa sắp xếp": khách đã tới, mở thẳng màn chọn còn thiếu. Thiếu cả hai → 'service+staff':
+// Dòng trong "Lịch chưa sắp xếp": khách đã tới, mở thẳng màn chọn còn thiếu. Cần hỏi cả hai → 'service+staff':
 // chọn dịch vụ xong hỏi luôn nhân viên, lưu một lần (owner 23/12)
 export const unassignedIntent = (booking) => checkInSteps({ booking }).join('+');
 

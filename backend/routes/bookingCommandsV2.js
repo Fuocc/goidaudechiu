@@ -787,6 +787,7 @@ async function executeTool(toolName, params, context) {
         start: bookingParams.start_time,
         end: bookingParams.end_time,
         employeeId: requestedIds[i] || null,
+        employeePicked: !!requestedIds[i], // nhân viên nêu tên trong chat = nhân viên chọn (#52)
         autoEmployee: true,
         name: bookingParams.temporary_name
       }));
@@ -798,7 +799,7 @@ async function executeTool(toolName, params, context) {
         items,
         override: aiOverride(context, 'create_booking', params),
         build: (assignments) => ({
-          inserts: assignments.map(({ employee_id, bed_id }) => ({
+          inserts: assignments.map(({ employee_id, employee_picked, bed_id }) => ({
             customer_id: bookingParams.customer_id || null,
             temporary_name: bookingParams.temporary_name || null,
             service_id: bookingParams.service_id || null,
@@ -811,6 +812,7 @@ async function executeTool(toolName, params, context) {
             num_guests,
             group_booking_id,
             employee_id,
+            employee_picked,
             bed_id,
             _services: serviceRows
           }))

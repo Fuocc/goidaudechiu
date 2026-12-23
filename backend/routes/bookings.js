@@ -994,6 +994,7 @@ router.post('/', bookingRateLimiter, async (req, res) => {
       start: start_time,
       end: end_time,
       employeeId: ref === 0 && !isPublic ? req.body.employee_id || null : null,
+      employeePicked: ref === 0 && !isPublic && !!req.body.employee_id, // để check-in từ Home biết có cần hỏi lại NV (#52)
       autoEmployee: true,
       name: finalTemporaryName || customer_name
     }));
@@ -1005,11 +1006,12 @@ router.post('/', bookingRateLimiter, async (req, res) => {
       items,
       override: !isPublic && req.body.allow_conflict === true,
       build: (assignments) => ({
-        inserts: assignments.map(({ employee_id, bed_id }) => ({
+        inserts: assignments.map(({ employee_id, employee_picked, bed_id }) => ({
           customer_id: isTemporary ? null : customer.id,
           temporary_name: isTemporary ? finalTemporaryName : null,
           service_id: firstServiceId,
           employee_id,
+          employee_picked,
           bed_id,
           branch_id,
           num_guests: guestCount,

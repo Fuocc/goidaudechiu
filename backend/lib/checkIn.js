@@ -79,11 +79,13 @@ async function checkInBooking(bookingId, broadcast = () => { }, { source = 'staf
 
   const items = plan.targets.map(t => {
     const b = rowsById.get(t.id);
+    const chosen = !!t.set && 'employee_id' in t.set;
     return {
       ref: t.id,
       start: t.start,
       end: t.end,
-      employeeId: t.set && 'employee_id' in t.set ? t.set.employee_id : b.employee_id,
+      employeeId: chosen ? t.set.employee_id : b.employee_id,
+      employeePicked: chosen || !!b.employee_picked, // chọn (hoặc xác nhận) lúc check-in = nhân viên chọn
       bedId: b.bed_id,
       name: b.temporary_name,
       checkIn: true // giới hạn = Last booking time + Late arrival grace
@@ -102,7 +104,7 @@ async function checkInBooking(bookingId, broadcast = () => { }, { source = 'staf
       updates: assignments.map(a => {
         const it = items.find(i => i.ref === a.ref);
         const { services, ...picked } = plan.targets.find(t => t.id === a.ref).set || {};
-        const row = { id: a.ref, set: { ...picked, status: 'arrived', start_time: it.start, end_time: it.end, bed_id: a.bed_id } };
+        const row = { id: a.ref, set: { ...picked, status: 'arrived', start_time: it.start, end_time: it.end, employee_picked: a.employee_picked, bed_id: a.bed_id } };
         // Danh sách dịch vụ mới đi cạnh set — booking_guard_write thay cả danh sách trong cùng transaction
         if (services) row.services = services;
         return row;

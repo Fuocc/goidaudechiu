@@ -35,8 +35,8 @@ export default function HomeCheckIn({ step, services = [], staffRows = [], onAns
           onPlaceholder={() => onAnswer(null)} />
       )}
 
-      {/* Chọn nhân viên (S2); đóng không chọn = vẫn check-in, chưa có nhân viên */}
-      <StaffPickerScreen open={open && kind === 'staff'} rows={staffRows} current=""
+      {/* Chọn nhân viên (S2); người đang xếp có dấu tích, bấm lại là xác nhận; đóng = vẫn check-in với người đang xếp (nếu có) */}
+      <StaffPickerScreen open={open && kind === 'staff'} rows={staffRows} current={b?.employee_id || ''} confirm
         onClose={chosen => onAnswer(chosen || null)} />
 
       {/* Khách trễ / chồng lịch kế tiếp / NV bận → "Vẫn lưu?" như hiện nay (khay Figma D3) */}

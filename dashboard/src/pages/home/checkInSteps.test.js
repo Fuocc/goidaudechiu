@@ -2,16 +2,23 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkInSteps } from './checkInSteps.js';
 
-// Check-in từ Home (#52, docs/booking-rules.md › "Check-in from Home"): bước nào đã có thì bỏ qua
+// Check-in từ Home (#52, docs/booking-rules.md › "Check-in from Home"): bước nào đã có thì bỏ qua.
+// Nhân viên: luôn hỏi, trừ khi nhân viên / admin đã chọn (employee_picked, owner 23/12)
 const REAL = [{ service_id: 'y1', name: 'Ý dễ chịu' }];
 const HOLD = [{ service_id: 'gc', name: 'Giữ chỗ' }];
-const bk = (o = {}) => ({ id: 'b1', service_list: REAL, employee_id: 'e1', ...o });
+const bk = (o = {}) => ({ id: 'b1', service_list: REAL, employee_id: 'e1', employee_picked: true, ...o });
 
-test('đủ dịch vụ thật + nhân viên → không bước nào, một chạm là check-in', () => {
+test('đủ dịch vụ thật + nhân viên do staff chọn → không bước nào, một chạm là check-in', () => {
   assert.deepEqual(checkInSteps({ booking: bk(), groupSize: 1 }), []);
 });
 
-test('chỉ "Giữ chỗ", đã có nhân viên → chỉ hỏi dịch vụ, giữ nhân viên', () => {
+test('nhân viên do app tự xếp, hoặc lịch cũ chưa có ghi nhận → vẫn hỏi nhân viên', () => {
+  assert.deepEqual(checkInSteps({ booking: bk({ employee_picked: false }), groupSize: 1 }), ['staff']);
+  assert.deepEqual(checkInSteps({ booking: bk({ employee_picked: undefined }), groupSize: 1 }), ['staff']);
+  assert.deepEqual(checkInSteps({ booking: bk({ service_list: HOLD, employee_picked: false }), groupSize: 2 }), ['scope', 'service', 'staff']);
+});
+
+test('chỉ "Giữ chỗ", staff đã chọn nhân viên → chỉ hỏi dịch vụ, giữ nhân viên', () => {
   assert.deepEqual(checkInSteps({ booking: bk({ service_list: HOLD }), groupSize: 1 }), ['service']);
 });
 
@@ -52,5 +59,6 @@ import { unassignedIntent } from './checkInSteps.js';
 test('Lịch chưa sắp xếp: thiếu dịch vụ + nhân viên → hỏi dịch vụ rồi nhân viên; thiếu một thứ → chỉ hỏi thứ đó', () => {
   assert.equal(unassignedIntent(bk({ service_list: HOLD, employee_id: null })), 'service+staff');
   assert.equal(unassignedIntent(bk({ service_list: HOLD })), 'service');
+  assert.equal(unassignedIntent(bk({ service_list: HOLD, employee_picked: false })), 'service+staff');
   assert.equal(unassignedIntent(bk({ employee_id: null })), 'staff');
 });
