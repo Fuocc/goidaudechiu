@@ -45,3 +45,12 @@ test('khung check-in theo giờ VN, làm tròn mốc 5 phút gần nhất (4:01 
 test('khung check-in không phụ thuộc múi giờ của điện thoại; không vượt 23:55', () => {
   assert.equal(checkInWindow(at('2026-12-02T16:58:00Z'), 30).start, '23:55');
 });
+
+// Dòng trong "Lịch chưa sắp xếp" mở thẳng màn chọn còn thiếu; thiếu cả hai thì chọn dịch vụ xong hỏi luôn nhân viên (owner 23/12)
+import { unassignedIntent } from './checkInSteps.js';
+
+test('Lịch chưa sắp xếp: thiếu dịch vụ + nhân viên → hỏi dịch vụ rồi nhân viên; thiếu một thứ → chỉ hỏi thứ đó', () => {
+  assert.equal(unassignedIntent(bk({ service_list: HOLD, employee_id: null })), 'service+staff');
+  assert.equal(unassignedIntent(bk({ service_list: HOLD })), 'service');
+  assert.equal(unassignedIntent(bk({ employee_id: null })), 'staff');
+});

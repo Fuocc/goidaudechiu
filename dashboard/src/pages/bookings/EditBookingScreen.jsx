@@ -46,11 +46,14 @@ export default function EditBookingScreen({
   onGuestStaff = async () => true,
   onLeaveGroup = async () => true
 }) {
-  const [picker, setPicker] = useState({ open: false, focusId: null });
+  // Mở kèm một việc (intent, từ khay thao tác nhanh hoặc "Lịch chưa sắp xếp"): màn chọn mở sẵn ngay từ đầu và trượt vào
+  // cùng màn này, nên người dùng thấy thẳng màn chọn, không thấy Chỉnh lịch lướt qua trước (#53)
+  const [picker, setPicker] = useState({ open: intent === 'service' || intent === 'service+staff', focusId: null });
   const [guestPicker, setGuestPicker] = useState({ open: false, member: null, focusId: null }); // Lịch nhóm: dịch vụ của một khách
   const [guestStaff, setGuestStaff] = useState({ open: false, member: null }); // Lịch nhóm: nhân viên của một khách
-  const [staffPicker, setStaffPicker] = useState(false);
-  const [timePicker, setTimePicker] = useState(false);
+  const [staffPicker, setStaffPicker] = useState(intent === 'staff');
+  const staffNextRef = useRef(intent === 'service+staff'); // chọn dịch vụ xong thì hỏi luôn nhân viên, lưu một lần
+  const [timePicker, setTimePicker] = useState(intent === 'time');
   const [custPicker, setCustPicker] = useState(false);
   const [sheet, setSheet] = useState(null); // { type, data, closing }
   const answerRef = useRef(null); // resolve của khay đang mở
@@ -188,10 +191,10 @@ export default function EditBookingScreen({
   const openStaffSheet = () => { if (!busy) setStaffPicker(true); };
   const closeStaffPicker = (chosen) => {
     setStaffPicker(false);
-    if (chosen !== undefined && chosen !== (edit.employee_id || '')) {
-      onEditChange({ employee_id: chosen, employee_search: employeeName(chosen) });
-      markSave();
-    }
+    const changed = chosen !== undefined && chosen !== (edit.employee_id || '');
+    if (changed) onEditChange({ employee_id: chosen, employee_search: employeeName(chosen) });
+    // Dịch vụ vừa chọn ở bước trước (service+staff) còn chờ lưu → đóng không chọn nhân viên vẫn lưu dịch vụ
+    if (changed || isModified) markSave();
   };
 
   // Màn Chọn ngày và giờ (Figma S5)
@@ -255,15 +258,12 @@ export default function EditBookingScreen({
     el.style.height = `${el.scrollHeight}px`;
   }, [edit.notes, noteFocus]);
 
-  // Mở từ khay thao tác nhanh của Lịch nhóm (B4): đi thẳng tới việc đã chọn sau khi màn trượt vào
+  // Ghi chú và trạng thái sửa ngay trên màn này → làm sau khi màn trượt vào (các màn chọn đã mở sẵn từ đầu, xem intent ở trên)
   useEffect(() => {
-    if (!intent || intent === 'details') return undefined;
+    if (intent !== 'note' && !intent?.startsWith('status:')) return undefined;
     const t = setTimeout(() => {
-      if (intent === 'time') openDateSheet();
-      else if (intent === 'service') setPicker({ open: true, focusId: null });
-      else if (intent === 'staff') openStaffSheet();
-      else if (intent === 'note') noteRef.current?.focus();
-      else if (intent.startsWith('status:')) changeStatus(intent.slice(7));
+      if (intent === 'note') noteRef.current?.focus();
+      else changeStatus(intent.slice(7));
     }, 380);
     return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -401,10 +401,15 @@ export default function EditBookingScreen({
         onClose={picked => {
           setPicker(p => ({ ...p, open: false }));
           const next = picked && applyPicks(ids, picked, lookup);
-          if (next) { onServiceIds(next); markSave(); }
+          const askStaff = !!next && staffNextRef.current;
+          staffNextRef.current = false;
+          if (next) onServiceIds(next);
+          if (askStaff) setStaffPicker(true);
+          else if (next) markSave();
         }}
         onPlaceholder={() => {
           setPicker(p => ({ ...p, open: false }));
+          staffNextRef.current = false;
           const hold = resetToPlaceholder(services);
           if (hold) { onServiceIds(hold); markSave(); }
         }}

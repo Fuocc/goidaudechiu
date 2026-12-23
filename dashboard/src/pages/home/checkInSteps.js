@@ -17,6 +17,10 @@ export function checkInSteps({ booking, groupSize = 1 }) {
   ].filter(Boolean);
 }
 
+// Dòng trong "Lịch chưa sắp xếp": khách đã tới, mở thẳng màn chọn còn thiếu. Thiếu cả hai → 'service+staff':
+// chọn dịch vụ xong hỏi luôn nhân viên, lưu một lần (owner 23/12)
+export const unassignedIntent = (booking) => checkInSteps({ booking }).join('+');
+
 // Khung giờ của lần check-in: bắt đầu = giờ VN lúc này làm tròn mốc 5 phút (như roundedVnTime ở backend, tối đa 23:55),
 // kết thúc = bắt đầu + thời lượng. Dùng để tìm NV rảnh và ghi giờ trong khay "Vẫn lưu?".
 const VN_OFFSET_MIN = 7 * 60;

@@ -41,7 +41,7 @@ import { formWithViewBranch } from './bookings/bookingBranch';
 import DragConfirmDialog from './bookings/DragConfirmDialog';
 import PhoneHome from './home/PhoneHome';
 import HomeCheckIn from './home/HomeCheckIn';
-import { checkInSteps, checkInWindow } from './home/checkInSteps';
+import { checkInSteps, checkInWindow, unassignedIntent } from './home/checkInSteps';
 import QuickActionsSheet from './home/QuickActionsSheet';
 import { quickActions } from './home/quickActions';
 import '../styles/bookings.css';
@@ -1498,12 +1498,8 @@ function Bookings() {
     setDetailIntent(intent && intent !== 'details' ? intent : null);
     handleOpenDetail(member);
   };
-  // Home (H1) "Lịch chưa sắp xếp": mở lịch của khách và mở luôn màn chọn dịch vụ / nhân viên
-  const openHomeIntent = (booking, intent) => {
-    groupReturnRef.current = null;
-    setDetailIntent(intent);
-    handleOpenDetail(booking);
-  };
+  // Home (H1) "Lịch chưa sắp xếp": mở thẳng màn chọn còn thiếu (dịch vụ, nhân viên), nằm trên lịch của khách
+  const openHomeIntent = (booking) => openDetail(booking, false, unassignedIntent(booking));
   // --- Check-in từ Home (#52, docs/booking-rules.md › "Check-in from Home") ---
   // Mỗi bước là một khay / màn chọn; askCheckIn trả Promise với câu trả lời (đóng = null).
   const [checkInStep, setCheckInStep] = useState(null);
@@ -1518,7 +1514,7 @@ function Bookings() {
     setCheckInStep(st => (st ? { ...st, open: false } : st)); // giữ nội dung tới khi trượt xuống xong
     resolve?.(value);
   };
-  // Mở Chỉnh lịch / Lịch nhóm, có thể kèm phần cần mở sẵn (intent: time / note / service / staff)
+  // Mở Chỉnh lịch / Lịch nhóm, có thể kèm phần cần mở sẵn (intent: time / note / service / staff / service+staff)
   const openDetail = (booking, group, intent = null) => {
     groupReturnRef.current = null;
     setDetailIntent(intent);

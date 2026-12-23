@@ -284,7 +284,7 @@ export default function PhoneHome({
               <div className="ph-cust">{g.customer}</div>
               {g.rows.map(r => (
                 <div key={r.booking.id} className="ph-prow svc tap" data-booking-ids={r.booking.id}
-                  {...tapProps(() => onOpenIntent(r.booking, r.intent), `${r.label} cho ${r.guest}`)}>
+                  {...tapProps(() => onOpenIntent(r.booking), `${r.label} cho ${r.guest}`)}>
                   <span className="ph-star"><Star size={16} weight="fill" color="#fff" /></span>
                   <span className="ph-pname">{r.label}</span>
                   <span className="ph-pright">{r.guest}</span>
