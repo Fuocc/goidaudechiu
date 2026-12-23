@@ -16,6 +16,7 @@ import { getLogicalDate } from '../bookings/helpers';
 import { homeSections } from './homeSections';
 import { weekDays, shiftWeek, isOtherDay } from './weekStrip';
 import { ringEnd } from './ring';
+import { createSwipe } from './homeSwipe';
 import emptyArt from '../../assets/home/empty-state.png';
 import errorArt from '../../assets/home/error-state.png';
 import '../../styles/service-editor.css';
@@ -24,8 +25,6 @@ import './phoneHome.css';
 // Home trên điện thoại (Figma H1–H5, #51): ngày + dải tuần, Chưa tới, Lịch chưa sắp xếp, Nhân viên, Đã hoàn thành,
 // thanh nổi + / chat. Dữ liệu và các màn mở ra (Chỉnh lịch, Lịch nhóm, Lịch mới) vẫn ở Bookings.jsx.
 const WEEKDAY = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
-const SWIPE = 60;
-const isSwipe = (dx, dy) => Math.abs(dx) >= SWIPE && Math.abs(dx) > Math.abs(dy) * 1.5;
 const hmNow = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 const onKey = (fn) => (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e); } };
 const tapProps = (fn, label) => ({ role: 'button', tabIndex: 0, onClick: fn, onKeyDown: onKey(fn), 'aria-label': label });
@@ -245,17 +244,16 @@ export default function PhoneHome({
   );
   const empty = !sections.upcoming.length && !sections.unassigned.length && !sections.serving.length && !sections.finished.length;
 
-  // Vuốt: trên dải tuần = một tuần; chỗ khác của Home, vuốt trái = sang Chat
-  const start = useRef(null);
-  const onPointerDown = (e) => { start.current = { x: e.clientX, y: e.clientY, week: !!e.target.closest('.ph-week') }; };
+  // Vuốt: trên dải tuần = một tuần; chỗ khác của Home, vuốt trái = sang Chat (homeSwipe.js).
+  // Nghe ở pha capture: ô check-in chặn pointerdown của nó, nhưng mỗi lần đặt tay đều phải tính lại từ đầu (#60)
+  const [swipe] = useState(createSwipe);
+  const point = (e) => ({ x: e.clientX, y: e.clientY, id: e.pointerId, week: !!e.target.closest('.ph-week') });
   const onPointerUp = (e) => {
-    const s = start.current; start.current = null;
-    if (!s) return;
-    const dx = e.clientX - s.x, dy = e.clientY - s.y;
-    if (!isSwipe(dx, dy)) return;
-    if (s.week) setWeekOf(w => shiftWeek(w, dx < 0 ? 1 : -1));
-    else if (dx < 0) setChatOpen(true);
+    const to = swipe.up(point(e));
+    if (to === 'chat') setChatOpen(true);
+    else if (to) setWeekOf(w => shiftWeek(w, to === 'nextWeek' ? 1 : -1));
   };
+  const swipeProps = { onPointerDownCapture: e => swipe.down(point(e)), onPointerUp, onPointerCancel: swipe.cancel };
 
   const d = new Date(`${date}T00:00:00`);
   const staffSection = (
@@ -307,7 +305,7 @@ export default function PhoneHome({
 
   return (
     <>
-    <div className="ph-home" onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
+    <div className="ph-home" {...swipeProps}>
       <header className="ph-top">
         <button ref={branchBtn} type="button" className="ph-branch tap" aria-haspopup="dialog" onClick={() => setPickBranch(true)}>
           {branch && <img src={branchImage(branch, branches)} alt="" />}
