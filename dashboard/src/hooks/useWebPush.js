@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '../components/appToast';
 import { request } from '../api';
 
 // Sau khi đăng ký thất bại, không tự động thử lại trong khoảng thời gian này

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '../components/appToast';
 
 import {
   getBookingsRange, createBooking, updateBooking, updateBookingStatus, cancelBooking, checkInBooking,

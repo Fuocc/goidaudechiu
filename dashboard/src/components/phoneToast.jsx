@@ -80,12 +80,13 @@ function B2Toast({ text, onAction, actionLabel, closeToast }) {
   );
 }
 
-export function phoneToast(text, { onAction, actionLabel = 'Hoàn tác' } = {}) {
+// toastId: cùng một lỗi lặp lại chỉ hiện một lần; autoClose: thời gian hiện riêng (ms)
+export function phoneToast(text, { onAction, actionLabel = 'Hoàn tác', toastId, autoClose } = {}) {
   const action = typeof onAction === 'function';
   return toast(({ closeToast }) => (
     <B2Toast text={text} onAction={onAction} actionLabel={actionLabel} closeToast={closeToast} />
   ), { position: 'top-center', transition: slide, className: 'b2-toast', icon: false, closeButton: false,
-       hideProgressBar: true, draggable: false, closeOnClick: !action, autoClose: toastDuration(text, { action }) });
+       hideProgressBar: true, draggable: false, closeOnClick: !action, autoClose: autoClose ?? toastDuration(text, { action }), ...(toastId ? { toastId } : {}) });
 }
 
 export const undoToast = (text, onUndo) => phoneToast(text, { onAction: onUndo });

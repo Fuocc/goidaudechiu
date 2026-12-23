@@ -8,7 +8,7 @@ import { PLACEHOLDER_SERVICE_NAME } from '../config/business';
 import { clickableProps } from '../utils/a11y';
 import { useConfirm } from './ConfirmDialog';
 import { useAppUI } from '../context/AppUIContext';
-import { toast } from 'react-toastify';
+import { toast } from './appToast';
 import { useBusy } from '../hooks/useBusy';
 import BusyLabel from './BusyLabel';
 import { shownChoices, choiceSend } from './aiChat/choices';

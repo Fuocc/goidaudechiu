@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { toast } from 'react-toastify';
+import { toast } from './appToast';
 import { subscribeRealtime, REALTIME_RECONNECTED } from '../realtime';
 import { useWebPush } from '../hooks/useWebPush';
 import { getMutedBranchIds, getCurrentPushEndpoint } from '../utils/notificationPrefs';

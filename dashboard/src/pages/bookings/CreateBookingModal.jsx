@@ -2,7 +2,7 @@ import { getInitial } from '../../utils/format';
 import { clickableProps } from '../../utils/a11y';
 import { DatePicker, parseDate } from '@chakra-ui/react';
 import { Plus, X, Clock, User, Storefront, Note } from '@phosphor-icons/react';
-import { toast } from 'react-toastify';
+import { toast } from '../../components/appToast';
 import { formatPrice, calculateEndTime } from './helpers';
 import TimePickerInput from '../../components/TimePickerInput';
 import BusyLabel from '../../components/BusyLabel';
