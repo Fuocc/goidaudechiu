@@ -307,3 +307,26 @@ test('gợi ý dịch vụ: khớp mã hoặc một phần tên; không dấu v�
   assert.deepEqual(closestServices('massage', spaMenu).map(s => s.id), ['m1']);
   assert.deepEqual(closestServices('goi', spaMenu).map(s => s.id), ['y1', 'y2']);
 });
+
+// --- Khôi phục lịch đã hủy qua AI (#62) ---
+const { asksToRestore } = require('./aiBookingChange');
+
+test('lời nhờ khôi phục lịch đã hủy → true, có dấu hay không dấu', () => {
+  for (const text of ['Khôi phục nhóm chị Mia', 'khoi phuc lich vua huy', 'hủy nhầm rồi, lấy lại lịch chị Vy giúp em', 'Hoàn tác', 'bỏ hủy nhóm chị Mia', 'restore chị Mia']) {
+    assert.equal(asksToRestore(text), true, text);
+  }
+});
+
+test('lệnh đặt / hủy bình thường, kể cả dịch vụ "Ý phục hồi" → false', () => {
+  for (const text of ['Chị Mia 3h 2ng ydc', 'Chị Vy 5h Ý phục hồi', 'combo phục hồi cho anh Nam 18h', 'Hủy lịch chị Mia', 'tạo lịch mới 4h', '', undefined]) {
+    assert.equal(asksToRestore(text), false, String(text));
+  }
+});
+
+test('khôi phục "chỉ khách này" mà nhóm có khách đã hủy trùng tên → hỏi giữa các khách đã hủy', () => {
+  const a = guest('a', { status: 'cancelled' });
+  const b = guest('b', { status: 'cancelled' });
+  const on = guest('c');
+  assert.deepEqual(guestChoice({ booking: a, group: [b, on], scope: 'booking', cancelled: true }).map(g => g.booking_id), ['a', 'b']);
+  assert.equal(guestChoice({ booking: a, group: [on], scope: 'booking', cancelled: true }), null, 'khách kia không bị hủy');
+});

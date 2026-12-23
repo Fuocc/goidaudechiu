@@ -29,6 +29,7 @@ function getActionTitle(actions) {
   if (count('update')) parts.push(`Đã cập nhật ${count('update')} lịch`);
   if (count('check_in')) parts.push(`Đã báo khách tới`);
   if (count('cancel')) parts.push(`Đã hủy ${count('cancel')} lịch`);
+  if (count('restore')) parts.push(`Đã khôi phục ${count('restore')} lịch`);
   return parts.join(' · ') || 'Đã thực hiện';
 }
 

@@ -1873,3 +1873,77 @@ describe('Hủy lịch + Hoàn tác (#53)', () => {
     for (const id of [a.id, b.id]) assert.equal((await h.bookingRow(id)).status, 'confirmed');
   });
 });
+
+// ---------------------------------------------------------------------------
+// #62 — AI khôi phục lịch đã hủy (docs/booking-rules.md › "Leaving cancelled": AI restore)
+describe('AI khôi phục lịch đã hủy (#62)', () => {
+  async function cancelledGroup() {
+    const groupId = crypto.randomUUID();
+    const a = await h.insertFixture({ employeeId: h.employee(0).id, bedId: h.ctx.beds[0].id, start: '14:00', end: '15:00', name: 'Restore', groupId, status: 'cancelled' });
+    const b = await h.insertFixture({ employeeId: h.employee(1).id, bedId: h.ctx.beds[1].id, start: '14:00', end: '15:00', name: 'Restore', groupId, status: 'cancelled' });
+    return { a, b };
+  }
+  const restoreRows = async () => rowsNamed(await h.activeBookings(), 'Restore');
+
+  test('tìm được lịch đã hủy khi muốn khôi phục; tìm thường thì không thấy', T, async () => {
+    const { a, b } = await cancelledGroup();
+    const found = await h.aiTool('search_bookings', { name: `${h.TEST_PREFIX}Restore`, date: h.TEST_DATE, cancelled: true });
+    assert.deepEqual(found.bookings.map(x => x.id).sort(), [a.id, b.id].sort());
+    const normal = await h.aiTool('search_bookings', { name: `${h.TEST_PREFIX}Restore`, date: h.TEST_DATE });
+    assert.equal(normal.found, 0);
+  });
+
+  test('khôi phục nhóm → đúng các lịch cũ về "Đã đặt", không thêm lịch; Hoàn tác → hủy lại', T, async () => {
+    const { a, b } = await cancelledGroup();
+    const { result, action } = await h.aiAction('restore_booking', { booking_id: a.id });
+    assert.equal(aiOk(result), true, JSON.stringify(result));
+    const rows = await restoreRows();
+    assert.deepEqual(rows.map(r => r.id).sort(), [a.id, b.id].sort(), 'vẫn là 2 lịch cũ');
+    for (const from of [a, b]) {
+      const row = rows.find(r => r.id === from.id);
+      assert.equal(row.status, 'confirmed');
+      assert.equal(row.employee_id, from.employee_id);
+      assert.equal(String(row.start_time).slice(0, 5), '14:00');
+    }
+    await assertNoOverlaps();
+
+    const r = await h.undo([action]);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal((await restoreRows()).length, 0);
+  });
+
+  test('chỉ khách này: trùng tên → hỏi khách nào; đã chọn → chỉ khôi phục khách đó', T, async () => {
+    const { a, b } = await cancelledGroup();
+    const ask = await h.aiTool('restore_booking', { booking_id: b.id, scope: 'booking' });
+    assert.equal(ask.needs_guest_choice, true, JSON.stringify(ask));
+    assert.equal((await restoreRows()).length, 0);
+    const r = await h.aiTool('restore_booking', { booking_id: b.id, scope: 'booking', guest_confirmed: true });
+    assert.equal(aiOk(r), true, JSON.stringify(r));
+    assert.deepEqual((await restoreRows()).map(x => x.id), [b.id]);
+    assert.equal((await h.bookingRow(a.id)).status, 'cancelled');
+  });
+
+  test('NV đã có lịch khác → chặn + token, chưa lưu ai; "Vẫn lưu" thì khôi phục cả nhóm', T, async () => {
+    const { a, b } = await cancelledGroup();
+    await h.insertFixture({ employeeId: h.employee(0).id, bedId: h.ctx.beds[2].id, start: '14:00', end: '15:00', name: 'Taken' });
+    const blocked = await h.aiTool('restore_booking', { booking_id: a.id });
+    assert.equal(blocked.blocked, true, JSON.stringify(blocked));
+    assert.equal(typeof blocked.confirm_token, 'string');
+    assert.equal((await restoreRows()).length, 0);
+    const saved = await h.aiTool('restore_booking', { booking_id: a.id, confirm_token: blocked.confirm_token });
+    assert.equal(aiOk(saved), true, JSON.stringify(saved));
+    assert.deepEqual((await restoreRows()).map(x => x.id).sort(), [a.id, b.id].sort());
+  });
+
+  test('người dùng nhờ khôi phục mà model gọi create_booking → từ chối, không tạo lịch', T, async () => {
+    const { a } = await cancelledGroup();
+    const params = { temporary_name: `${h.TEST_PREFIX}Restore`, booking_date: h.TEST_DATE, start_time: '14:00', num_guests: 2, service_id: h.service('Ý dễ chịu').id };
+    const r = await h.aiTool('create_booking', params, { command: 'khôi phục nhóm vừa hủy' });
+    assert.equal(aiOk(r), false, JSON.stringify(r));
+    assert.equal((await restoreRows()).length, 0);
+    const live = await h.aiTool('restore_booking', { booking_id: a.id });
+    assert.equal(aiOk(live), true);
+    const again = await h.aiTool('restore_booking', { booking_id: a.id });
+    assert.equal(aiOk(again), false, 'lịch đang có hiệu lực thì không có gì để khôi phục');
+  });
+});

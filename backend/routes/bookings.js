@@ -529,7 +529,7 @@ router.delete('/hold', async (req, res) => {
  * Hoàn tác các thao tác của AI chat. Body: { actions: [{ type, booking_ids, snapshot?, after, iat, uid, sig }] }
  * Action phải do chính server ký lúc AI thực hiện (xem lib/undoToken.js) — client không tự tạo/sửa được.
  *  - type 'create'                      → xóa các lịch vừa tạo (chỉ lịch tạo trong 24h và chưa hoàn thành)
- *  - type 'update' | 'check_in' | 'cancel' → khôi phục các trường từ snapshot (kể cả status) qua Booking change:
+ *  - type 'update' | 'check_in' | 'cancel' | 'restore' → khôi phục các trường từ snapshot (kể cả status) qua Booking change:
  *    booking engine, không hỏi "Vẫn lưu?", giường cũ đã có người → giường trống khác
  * Lịch đã bị thay đổi sau thao tác của AI (dấu vân tay khác `after`) sẽ bị bỏ qua, không ghi đè.
  * Các action được hoàn tác theo thứ tự ngược (thao tác sau cùng hoàn tác trước).
@@ -586,7 +586,7 @@ router.post('/undo', async (req, res) => {
           deletable.forEach(id => broadcast('booking.deleted', { id }));
           deleted.push(...deletable);
         }
-      } else if (['update', 'check_in', 'cancel'].includes(action.type)) {
+      } else if (['update', 'check_in', 'cancel', 'restore'].includes(action.type)) {
         const snapshot = Array.isArray(action.snapshot) ? action.snapshot : [];
         const rows = [];
         for (const row of snapshot) {

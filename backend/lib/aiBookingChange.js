@@ -72,11 +72,12 @@ const sameName = (x, y) => x.trim().replace(/\s+/g, ' ').toLowerCase() === y.tri
  * @param booking        lịch model chọn, kèm employees(name), services(name), customers(name)
  * @param group          các khách khác trong nhóm (cùng dạng, có thể gồm khách đã hủy)
  * @param guestConfirmed model đã hỏi và người dùng đã chọn đúng khách này
+ * @param cancelled      khôi phục (#62): chọn giữa các khách ĐÃ hủy thay vì khách chưa hủy
  * @returns danh sách khách để hỏi, hoặc null = không cần hỏi
  */
-function guestChoice({ booking, group = [], scope, guestConfirmed = false }) {
+function guestChoice({ booking, group = [], scope, guestConfirmed = false, cancelled = false }) {
   if (scope !== 'booking' || guestConfirmed === true) return null;
-  const others = group.filter(g => g.id !== booking.id && g.status !== 'cancelled');
+  const others = group.filter(g => g.id !== booking.id && (g.status === 'cancelled') === cancelled);
   if (!others.some(g => sameName(displayName(g), displayName(booking)))) return null;
   return [booking, ...others].map(g => ({
     booking_id: g.id,
@@ -198,6 +199,14 @@ function aiChoices(result) {
 }
 
 const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase().trim();
+
+/**
+ * Lời người dùng nhờ khôi phục lịch đã hủy (#62): "khôi phục", "hoàn tác", "hủy nhầm", "bỏ hủy", "lấy lại lịch"…
+ * → server không cho create_booking trong lệnh đó. "Phục hồi" không tính: là tên dịch vụ ("Ý phục hồi").
+ */
+const RESTORE_PATTERN = /(?<![a-z])(khoi phuc|hoan tac|huy nham|bo huy|lay lai (lich|nhom)|restore|undo)(?![a-z])/;
+const asksToRestore = (text) => RESTORE_PATTERN.test(plain(text).replace(/\s+/g, ' '));
+
 const isPlaceholderService = (s) => plain(s.name) === 'giu cho';
 
 /**
@@ -214,4 +223,4 @@ function closestServices(query, services = []) {
   return list.filter(s => plain(s.name).includes(q) || plain(s.category).includes(q) || codes(s).some(c => c.startsWith(q))).slice(0, 6);
 }
 
-module.exports = { serviceGuestChoice, aiChoices, closestServices, toCreateServices, toBookingChange, normalizeScope, guestChoice, matchContact, bareName };
+module.exports = { asksToRestore, serviceGuestChoice, aiChoices, closestServices, toCreateServices, toBookingChange, normalizeScope, guestChoice, matchContact, bareName };

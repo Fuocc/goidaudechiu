@@ -552,7 +552,7 @@ async function changeBooking(supabase, { source, bookingId, scope, change, confi
  * @param opts.source  'staff' | 'ai'
  * @param opts.scope   'booking' | 'group' | undefined (lịch thuộc nhóm mà không gửi → SCOPE_REQUIRED)
  * @param opts.status  'pending' | 'confirmed' | 'completed' | 'cancelled'
- * @param opts.confirm true = đã bấm "Vẫn lưu" cho vướng mắc khi khôi phục
+ * @param opts.confirm true = đã bấm "Vẫn lưu" cho vướng mắc khi khôi phục; AI: hàm (conflicts) → true khi token xác nhận khớp
  * @returns { ok: true, booking, before, updatedIds, skippedIds, snapshot } | { ok: false, code: 'SCOPE_REQUIRED', groupSize }
  *        | { ok: false, code: 'BOOKING_CONFLICT', conflicts } | { ok: false, status, error }
  */
@@ -598,7 +598,7 @@ async function changeStatus(supabase, { source, bookingId, scope, status, confir
       date: booking.booking_date,
       items,
       excludeIds: ids,
-      override: confirm === true,
+      override: typeof confirm === 'function' ? confirm : confirm === true,
       build: (assignments) => ({ updates: assignments.map(a => ({ id: a.ref, set: { status, bed_id: a.bed_id } })) })
     });
     if (!result.ok) {
