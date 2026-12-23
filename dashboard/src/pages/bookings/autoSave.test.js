@@ -22,6 +22,13 @@ test('hoàn tác đổi giờ: trả giờ / ngày / nhân viên cũ, giữ ghi 
   assert.equal(p.service_ids, undefined); // danh sách dịch vụ không đổi → không gửi
 });
 
+test('hoàn tác đổi nhân viên: trả cả ghi nhận ai đã chọn (app tự xếp → vẫn là tự xếp)', () => {
+  const after = { ...saved, employee_id: 'e2', employee_picked: true };
+  assert.equal(undoPayload({ ...saved, employee_picked: false }, after, after).employee_picked, false);
+  assert.equal(undoPayload(saved, after, after).employee_picked, false); // lịch chưa có ghi nhận
+  assert.equal(undoPayload({ ...saved, employee_picked: true }, after, after).employee_picked, true);
+});
+
 test('hoàn tác đổi dịch vụ: gửi lại danh sách cũ theo thứ tự', () => {
   const after = { ...saved, service_id: 's2', service_list: [{ service_id: 's2' }], end_time: '16:20:00' };
   const p = undoPayload(saved, after, after);

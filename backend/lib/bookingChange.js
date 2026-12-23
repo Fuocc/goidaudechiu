@@ -2,7 +2,7 @@
  * Booking change: MỌI thay đổi trên lịch đã có (từ nhân viên, AI) đi qua module này — xem spec #8.
  */
 const { toMinutes, toHHMM, endTime } = require('./timeOfDay');
-const { placeBookings } = require('./bookingEngine');
+const { placeBookings, guardWrite } = require('./bookingEngine');
 const { isHoldBooking } = require('./holds');
 const { bookingLength, buildServiceRows, guardRows, totalPrice, sameServiceList, SERVICE_LIST_SELECT, withServiceList } = require('./serviceList');
 
@@ -348,7 +348,7 @@ function guardUpdate(id, from, set) {
  * @param opts.source   'staff' | 'ai'
  * @param opts.scope    'booking' | 'group' | undefined (lịch thuộc nhóm đổi field áp cho cả nhóm mà không gửi → SCOPE_REQUIRED)
  * @param opts.change   service_id | service_ids (danh sách có thứ tự, #38), branch_id, employee_id, booking_date, start_time, end_time, notes,
- *                      internal_note, customer_id, temporary_name, customer_update ({ name, phone, email, habits })
+ *                      employee_picked (true / false = nói rõ ai chọn NV; không gửi → tự suy ra), internal_note, customer_id, temporary_name, customer_update ({ name, phone, email, habits })
  * @param opts.confirm  true = đã bấm "Vẫn lưu" cho vướng mắc; hoặc (conflicts) => boolean (token xác nhận của AI)
  * @returns { ok: true, booking, before, groupUpdatedIds, groupBookings, snapshot } | { ok: false, code: 'SCOPE_REQUIRED', groupSize }
  *        | { ok: false, code: 'BOOKING_CONFLICT', conflicts } | { ok: false, status, error }
@@ -370,6 +370,9 @@ async function changeBooking(supabase, { source, bookingId, scope, change, confi
   const employeeId = pick(change, booking, 'employee_id');
   // NV được CHỌN trong lần sửa này (khác NV đang xếp) → giữ đúng người cho khách này, bận / ngoài ca thì hỏi "Vẫn lưu?"
   const employeeChosen = change.employee_id !== undefined && (change.employee_id || null) !== (booking.employee_id || null);
+  // "Ai chọn NV" (docs/booking-rules.md › "Who picked the therapist"): người gọi nói rõ thì theo đó (Hoàn tác trả ghi nhận cũ;
+  // Chat nêu đúng tên người đang xếp); không thì đổi người = nhân viên chọn, còn lại giữ ghi nhận cũ
+  const employeePicked = change.employee_picked ?? (employeeChosen || !!booking.employee_picked);
 
   // Danh sách dịch vụ (#38): đọc thực đơn của các dịch vụ được chọn; dịch vụ lạ / danh sách rỗng → bước lên kế hoạch từ chối
   let catalog = [];
@@ -429,6 +432,10 @@ async function changeBooking(supabase, { source, bookingId, scope, change, confi
   const [target] = rows;
   const siblings = rows.slice(1);
   const placed = rows.filter(r => r.placementChanged);
+  // Vị trí không đổi nhưng người đang xếp vừa được xác nhận (Chat nêu tên) → chỉ ghi lại ghi nhận
+  if (!target.placementChanged && booking.employee_id && employeePicked !== !!booking.employee_picked) {
+    target.set.employee_picked = employeePicked;
+  }
   // Booking engine xếp NV + giường theo 1 chi nhánh, 1 ngày → nhóm ở nhiều chi nhánh / ngày không đổi vị trí chung được
   if (placed.some(r => r.eff.branch_id !== target.eff.branch_id || r.eff.booking_date !== target.eff.booking_date)) {
     return fail(409, 'Nhóm đang ở nhiều chi nhánh / ngày, hãy đổi từng khách ("Chỉ khách này").');
@@ -477,10 +484,9 @@ async function changeBooking(supabase, { source, bookingId, scope, change, confi
         const employee = !branchMoved || chosen
           ? { employeeId: eff.employee_id }
           : { employeeId: kept, fallbackAuto: true, autoEmployee: true };
-        // Nhân viên vừa chọn trong lần sửa này → "đã chọn"; không thì giữ ghi nhận cũ (tự xếp người khác → engine bỏ)
-        const employeePicked = r.id === booking.id && employeeChosen ? true : !!from.employee_picked;
         return {
-          ref: r.id, start: eff.start_time, end: eff.end_time, ...employee, employeePicked,
+          ref: r.id, start: eff.start_time, end: eff.end_time, ...employee,
+          employeePicked: r.id === booking.id ? employeePicked : !!from.employee_picked, // tự xếp người khác → engine bỏ
           bedId: branchMoved ? null : from.bed_id, name: eff.temporary_name, skipStartLimit: !startMoved
         };
       });
@@ -518,9 +524,7 @@ async function changeBooking(supabase, { source, bookingId, scope, change, confi
     } else {
       // Vị trí KHÔNG đổi (NV / chi nhánh / ngày / giờ ghi lại đúng giá trị cũ) và chỉ 1 lịch → không cần khóa
       // + kiểm tra trùng; vẫn ghi qua booking_guard_write để danh sách dịch vụ đổi cùng service_id (1 transaction)
-      const { data: written, error: upErr } = await supabase.rpc('booking_guard_write', {
-        p: { updates: [guardUpdate(booking.id, booking, target.set)] }
-      });
+      const { data: written, error: upErr } = await guardWrite(supabase, { updates: [guardUpdate(booking.id, booking, target.set)] });
       if (upErr) throw upErr;
       if (!written?.ok) throw new Error('booking_guard_write không ghi được lịch');
     }

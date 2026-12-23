@@ -908,7 +908,7 @@ async function executeTool(toolName, params, context) {
         source: 'ai',
         bookingId: booking.id,
         scope,
-        change,
+        change: change.employee_id ? { ...change, employee_picked: true } : change, // nêu tên NV trong chat = nhân viên chọn
         confirm: aiOverride(context, 'update_booking', tokenParams),
         broadcast
       });

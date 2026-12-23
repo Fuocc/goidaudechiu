@@ -1986,5 +1986,7 @@ describe('Ai chọn nhân viên (employee_picked)', () => {
     assert.deepEqual(await pickedOf(b.id), [h.employee(0).id, false]);
     await h.staffUpdate(await h.bookingRow(b.id), { employee_id: h.employee(1).id });
     assert.deepEqual(await pickedOf(b.id), [h.employee(1).id, true]);
+    await h.staffUpdate(await h.bookingRow(b.id), { employee_id: h.employee(0).id, employee_picked: false });
+    assert.deepEqual(await pickedOf(b.id), [h.employee(0).id, false], '"Hoàn tác" trên điện thoại trả lại ghi nhận cũ');
   }));
 });

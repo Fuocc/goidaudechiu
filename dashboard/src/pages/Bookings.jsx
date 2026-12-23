@@ -768,6 +768,8 @@ function Bookings() {
       service_search: service?.name || '',
       employee_search: '',
       employee_id: detailEdit.employee_id,
+      // Nhân viên chép theo lịch cũ: app tự xếp thì vẫn là tự xếp, tới khi chọn người trong form (#52)
+      employee_picked: detailModal.employee_picked === true || detailEdit.employee_id !== detailModal.employee_id,
       booking_date: detailEdit.booking_date,
       start_time: detailEdit.start_time,
       end_time: detailEdit.end_time,
@@ -997,6 +999,7 @@ function Bookings() {
       setter(prev => ({
         ...prev,
         employee_id: item.id,
+        employee_picked: true,
         employee_search: item.name
       }));
     }

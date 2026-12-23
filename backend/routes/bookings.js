@@ -671,7 +671,9 @@ router.put('/:id', async (req, res) => {
         ...(service_ids !== undefined ? { service_ids } : { service_id }),
         branch_id, start_time, end_time, notes, customer_id, booking_date, internal_note, temporary_name, customer_update,
         // employee_id rỗng / null = lịch chưa xếp nhân viên (cột "Chưa xếp NV")
-        employee_id: req.body.employee_id || null
+        employee_id: req.body.employee_id || null,
+        // "Hoàn tác" trên điện thoại trả luôn ghi nhận ai đã chọn NV; các lần sửa khác không gửi
+        ...(typeof req.body.employee_picked === 'boolean' ? { employee_picked: req.body.employee_picked } : {})
       },
       confirm: req.body.allow_conflict === true,
       broadcast: getBroadcast(req)
@@ -994,7 +996,8 @@ router.post('/', bookingRateLimiter, async (req, res) => {
       start: start_time,
       end: end_time,
       employeeId: ref === 0 && !isPublic ? req.body.employee_id || null : null,
-      employeePicked: ref === 0 && !isPublic && !!req.body.employee_id, // để check-in từ Home biết có cần hỏi lại NV (#52)
+      // Để check-in từ Home biết có cần hỏi lại NV (#52). Nhân bản lịch gửi false khi NV chép theo là do app tự xếp
+      employeePicked: ref === 0 && !isPublic && !!req.body.employee_id && req.body.employee_picked !== false,
       autoEmployee: true,
       name: finalTemporaryName || customer_name
     }));

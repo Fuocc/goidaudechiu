@@ -167,3 +167,29 @@ test('check-in Cả nhóm: chỉ khách được chạm được ghi nhận "đ�
   assert.equal((await checkIn(db, { scope: 'group', employeeId: 'e4' })).success, true);
   assert.deepEqual(db.all().map(b => [b.employee_id, b.employee_picked]), [['e4', true], ['e2', false]]);
 });
+
+test('sửa lịch kèm employee_picked rõ ràng: "Hoàn tác" trên điện thoại (false) không biến người tự xếp thành "đã chọn"', async () => {
+  const db = fakeDb({ bookings: [bk({ employee_id: 'e2', employee_picked: true })] });
+  await change(db, { employee_id: 'e1', employee_picked: false });
+  assert.deepEqual([db.row('b1').employee_id, db.row('b1').employee_picked], ['e1', false]);
+});
+
+test('Chat nêu đúng tên người đang được xếp (không đổi gì khác) → "đã chọn"; chưa có cột thì vẫn lưu', async () => {
+  let db = fakeDb({ bookings: [bk()] });
+  assert.equal((await change(db, { employee_id: 'e1', employee_picked: true })).ok, true);
+  assert.equal(db.row('b1').employee_picked, true);
+
+  const { employee_picked: _none, ...old } = bk();
+  db = fakeDb({ bookings: [old], column: false });
+  assert.equal((await change(db, { employee_id: 'e1', employee_picked: true, notes: 'x' })).ok, true);
+  assert.deepEqual([db.row('b1').notes, 'employee_picked' in db.row('b1')], ['x', false]);
+});
+
+test('dấu vân tay hoàn tác không tính employee_picked → thêm cột không làm hỏng nút Hoàn tác đã phát ra', () => {
+  const path = require.resolve('../supabaseClient');
+  require.cache[path] ||= { id: path, filename: path, loaded: true, exports: {} };
+  const { fingerprintRow } = require('./undoToken');
+  const { employee_picked: _none, ...old } = bk();
+  assert.equal(fingerprintRow(old), fingerprintRow(bk({ employee_picked: false })));
+  assert.notEqual(fingerprintRow(old), fingerprintRow({ ...old, employee_id: 'e2' }));
+});

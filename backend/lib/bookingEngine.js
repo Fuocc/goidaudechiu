@@ -241,14 +241,14 @@ async function loadDay(supabase, { branchId, date }) {
 /**
  * Ghi qua booking_guard_write. Database chưa có cột bookings.employee_picked (chưa chạy
  * sql/2026-12-23_employee_picked.sql) → lệnh bị hủy cả gói, ghi lại không kèm cột đó: lịch vẫn lưu như trước,
- * check-in từ Home chỉ hỏi nhân viên nhiều hơn. Đã chạy SQL thì nhánh này không bao giờ dùng tới.
+ * check-in từ Home chỉ hỏi nhân viên nhiều hơn. Đã chạy SQL ở mọi nơi thì gỡ được nhánh này.
  */
 async function guardWrite(supabase, p) {
   const res = await supabase.rpc('booking_guard_write', { p });
   if (res.error?.code !== '42703' || !String(res.error.message).includes('employee_picked')) return res;
   const strip = ({ employee_picked: _missing, ...columns }) => columns;
   return supabase.rpc('booking_guard_write', {
-    p: { ...p, inserts: p.inserts.map(strip), updates: p.updates.map(u => ({ ...u, set: strip(u.set) })) }
+    p: { ...p, inserts: (p.inserts || []).map(strip), updates: (p.updates || []).map(u => ({ ...u, set: strip(u.set) })) }
   });
 }
 
@@ -301,5 +301,5 @@ async function placeBookings(supabase, { source, branchId, date, items, excludeI
 
 module.exports = {
   policyFor, planPlacements, describeConflict, withMessages, summarizeConflicts, publicConflicts,
-  loadSettings, loadDay, placeBookings, toMin
+  loadSettings, loadDay, placeBookings, guardWrite, toMin
 };

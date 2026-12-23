@@ -12,8 +12,10 @@
 const crypto = require('crypto');
 const supabase = require('../supabaseClient');
 
-// Các trường được khôi phục khi hoàn tác (cũng là các trường dùng để tính dấu vân tay)
-const { RESTORE_FIELDS: UNDO_RESTORE_FIELDS } = require('./bookingChange');
+// Các trường được khôi phục khi hoàn tác (cũng là các trường dùng để tính dấu vân tay). Trừ employee_picked: chỉ là
+// ghi nhận ai chọn NV, và tính vào thì nút Hoàn tác phát ra trước khi thêm cột sẽ bị từ chối
+const { RESTORE_FIELDS } = require('./bookingChange');
+const UNDO_FINGERPRINT_FIELDS = RESTORE_FIELDS.filter(f => f !== 'employee_picked');
 const UNDO_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 let cachedKey = null;
@@ -45,7 +47,7 @@ function stableStringify(value) {
 function fingerprintRow(row) {
   if (!row) return null;
   const picked = {};
-  for (const field of UNDO_RESTORE_FIELDS) picked[field] = row[field] ?? null;
+  for (const field of UNDO_FINGERPRINT_FIELDS) picked[field] = row[field] ?? null;
   return crypto.createHash('sha256').update(stableStringify(picked)).digest('base64url');
 }
 

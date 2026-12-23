@@ -32,7 +32,8 @@ export function undoPayload(before, after, current, { scope } = {}) {
     if (!sameList(ids, serviceIds(current))) p.service_ids = ids;
     Object.assign(p, {
       branch_id: old.branch_id, booking_date: old.booking_date,
-      start_time: old.start_time, end_time: old.end_time, employee_id: old.employee_id
+      start_time: old.start_time, end_time: old.end_time, employee_id: old.employee_id,
+      employee_picked: before.employee_picked === true // app tự xếp thì hoàn tác xong vẫn là tự xếp (#52)
     });
     changed = true;
   }
