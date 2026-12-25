@@ -10,6 +10,7 @@ import { serviceColor } from '../../utils/serviceColor';
 import { useState } from 'react';
 import ServicePickerSheet from './ServicePickerSheet';
 import { newBookingMinutes } from './createServices';
+import { typeStaff } from './staffField';
 
 // Modal tạo lịch hẹn mới (Dịch vụ, Ngày & giờ, Khách, Chi nhánh, Nhân viên, Ghi chú)
 // Component trình bày: state + handler vẫn nằm ở Bookings.jsx, truyền vào qua props.
@@ -300,7 +301,11 @@ export default function CreateBookingModal({
                           type="text"
                           className="form-input form-input-clean"
                           value={bookForm.employee_search}
-                          onChange={e => handleGenericSearch('employee', e.target.value)}
+                          onChange={e => {
+                            const text = e.target.value;
+                            setBookForm(prev => typeStaff(prev, text)); // chữ đổi → bỏ nhân viên đã chọn
+                            handleGenericSearch('employee', text);
+                          }}
                           onFocus={e => handleGenericSearch('employee', e.target.value)}
                           onBlur={() => setTimeout(() => setSearchSuggestions({ type: null, data: [], loading: false }), 200)}
                           placeholder="Nhân Viên"

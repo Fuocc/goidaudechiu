@@ -38,6 +38,7 @@ import { dayHours } from './bookings/timeOptions';
 import { pickNewServices } from './bookings/createServices';
 import CreateBookingModal from './bookings/CreateBookingModal';
 import { formWithViewBranch } from './bookings/bookingBranch';
+import { copiedStaffName } from './bookings/staffField';
 import DragConfirmDialog from './bookings/DragConfirmDialog';
 import PhoneHome from './home/PhoneHome';
 import HomeCheckIn from './home/HomeCheckIn';
@@ -766,7 +767,7 @@ function Bookings() {
       customer_email: detailEdit.customer_email,
       customer_habits: detailEdit.customer_habits,
       service_search: service?.name || '',
-      employee_search: '',
+      employee_search: copiedStaffName(detailEdit),
       employee_id: detailEdit.employee_id,
       // Nhân viên chép theo lịch cũ: app tự xếp thì vẫn là tự xếp, tới khi chọn người trong form (#52)
       employee_picked: detailModal.employee_picked === true || detailEdit.employee_id !== detailModal.employee_id,
