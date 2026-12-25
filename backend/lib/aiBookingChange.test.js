@@ -335,6 +335,32 @@ test('trả lời câu AI hỏi lại khi đang khôi phục → vẫn là khôi
   assert.equal(after('Em không tìm thấy lịch đã hủy. Anh/chị có muốn tạo lịch mới không?', 'tạo lịch mới 5h cho chị Mia'), false);
 });
 
+test('các cách nhờ khôi phục khác (#62): "lịch mới hủy", "hủy lộn", "đặt lại lịch", "lấy lại… vừa hủy" → true', () => {
+  for (const command of ['khôi phục lịch mới hủy của chị Mia', 'khoi phuc lich moi huy cua chi Mia', 'hủy lộn lịch chị Mia rồi', 'hủy lầm lịch chị Mia',
+    'xóa nhầm lịch chị Mia', 'đặt lại lịch chị Mia 5h', 'dat lai lich chi Mia 5h', 'hủy nhầm rồi, đặt lịch lại cho chị Mia 5h',
+    'lỡ hủy chị Mia, lấy lại giúp em', 'lo huy chi Mia, lay lai giup em', 'tạo lại lịch vừa hủy', 'tao lai lich vua huy',
+    'khoi phuc chi Mia', 'huy nham roi']) {
+    assert.equal(asksToRestore({ command }), true, command);
+  }
+});
+
+test('đặt lịch mới, hoặc khách tên Huy, Khôi Phúc, Đạt (#62) → không phải khôi phục', () => {
+  for (const command of ['lịch mới anh Huy 5h', 'lich moi Huy 5h ydc', 'hủy nhầm rồi, lịch mới Huy 5h', 'đặt lịch mới, hủy lịch cũ chị Mia',
+    'hủy lịch mới của chị Mia', 'hủy nhầm hôm qua, đặt lịch 5h', 'đặt lại chị Mia 5h', 'anh khoi phuc 5h ydc', 'anh huy nham 4h',
+    'anh Dat lai 5h', 'anh Dat lich lai 5h', 'anh Huy lay lai 5h', 'dat lich moi chi Mia 5h']) {
+    assert.equal(asksToRestore({ command }), false, command);
+  }
+});
+
+test('AI hỏi khôi phục lịch nào (#62): khách mới + giờ → lịch mới; nhóm, giờ hoặc khách đã nhắc → vẫn là khôi phục', () => {
+  const after = (user, model) => (command) => asksToRestore({ command, conversation_history: [{ role: 'user', text: user }, { role: 'model', text: model }] });
+  const mia = after('khôi phục nhóm chị Mia', 'Có 2 nhóm đã hủy: chị Mia 3h (NV chị Hoa), chị Vy 5h. Anh/chị muốn khôi phục nhóm nào?');
+  for (const c of ['chị Lan 3h 2ng ydc', 'anh Huy 4h ydc', 'anh Đạt 4h ydc', 'anh Khôi Phúc 4h ydc']) assert.equal(mia(c), false, c);
+  for (const c of ['nhóm 3h chiều', '3h', 'chị Mia 3h', 'chị Vy 5h', 'chi Hoa 3h', 'chị lấy 3h']) assert.equal(mia(c), true, c);
+  const huy = after('khôi phục lịch anh Huy', 'Anh Huy có 2 lịch đã hủy, khôi phục lịch nào?');
+  assert.equal(huy('anh Huy 4h'), true);
+});
+
 test('khôi phục "chỉ khách này" mà nhóm có khách đã hủy trùng tên → hỏi giữa các khách đã hủy', () => {
   const a = guest('a', { status: 'cancelled' });
   const b = guest('b', { status: 'cancelled' });

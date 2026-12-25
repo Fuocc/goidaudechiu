@@ -204,20 +204,58 @@ const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g
  * Lệnh này là khôi phục lịch đã hủy (#62) → server không cho create_booking trong lệnh đó.
  * Có dấu thì khớp đúng dấu (khách tên "Khôi Phúc", "Bố Huy" vẫn đặt lịch được); gõ không dấu thì phải đi kèm lịch / nhóm.
  * "Phục hồi" một mình là tên dịch vụ ("Ý phục hồi") nên không tính. Nói rõ tạo lịch mới → không phải khôi phục.
- * Đang trả lời câu AI hỏi lại cho lệnh khôi phục ở lượt trước → vẫn tính.
+ * Đang trả lời câu AI hỏi lại cho lệnh khôi phục ở lượt trước → vẫn tính, trừ khi đặt cho khách khác.
  * @param body { command, conversation_history: [{ role: 'user' | 'model', text }] } như AI chat gửi lên
  */
 const WORD = (list) => new RegExp(`(?<!\\p{L})(${list})(?!\\p{L})`, 'u');
-const RESTORE_WORDS = WORD('khôi phục|hoàn tác|hủy nhầm|huỷ nhầm|bỏ hủy|bỏ huỷ|restore|undo|hoan tac'
-  + '|(phục hồi|lấy lại|mở lại|đặt lại|khoi phuc|phuc hoi|lay lai|mo lai|bo huy|huy nham) (lại )?(lịch|lich|nhóm|nhom|booking)');
-const CREATE_WORDS = WORD('(lịch|lich|đặt|dat|tạo|tao) (mới|moi)|(tạo|tao|đặt|dat) lịch');
+const RESTORE_WORDS = WORD('khôi phục|hoàn tác|(hủy|huỷ|xóa|xoá|cancel) (nhầm|lầm|lộn)|bỏ hủy|bỏ huỷ|đặt lịch lại|restore|undo|hoan tac'
+  + '|(phục hồi|lấy lại|mở lại|đặt lại|khoi phuc|phuc hoi|lay lai|mo lai|bo huy|huy nham) (lại |lai )?(lịch|lich|nhóm|nhom|booking)');
+// "lịch mới hủy" = lịch vừa bị hủy, không phải lịch mới. Không dấu thì "huy" + giờ là khách tên Huy ("lich moi Huy 5h").
+const CREATE_WORDS = WORD('(lịch|đặt|tạo) mới(?! (bị |vừa |được )?(hủy|huỷ|xóa|xoá|cancel)(?!\\p{L}))'
+  + '|(lich|dat|tao) moi(?! (bi |vua |duoc )?(huy|xoa|cancel)(?!\\p{L})(?! \\d))'
+  + '|(tạo|tao|đặt|dat) lịch(?! lại)|(tao|dat) lich(?! lai)');
 const lower = (text) => String(text || '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ');
-const saysRestore = (text) => RESTORE_WORDS.test(lower(text)) && !CREATE_WORDS.test(lower(text));
+// Có giờ (5h, 18h30, 6 giờ) thường là đặt lịch → các cách nói mơ hồ bên dưới chỉ tính là khôi phục khi không có giờ.
+const CLOCK_TIME = /(?<![\d\p{L}])\d{1,2} ?(h|g|giờ|gio|:)(?!\p{L})/u;
+// "lấy lại giúp em … vừa hủy", "tạo lại lịch vừa hủy": nhờ làm lại + nhắc lịch đã hủy
+const REDO_WORDS = WORD('(lấy|mở|cho|tạo|đặt) lại');
+const CANCELLED_WORDS = WORD('(vừa|mới|đã|bị|lỡ|lỡ tay) (bị )?(hủy|huỷ|xóa|xoá)|(hủy|huỷ|xóa|xoá|cancel) (nhầm|lầm|lộn)');
+// Không dấu mà không có lịch / nhóm: đứng sau "anh", "chị"… là tên khách ("anh khoi phuc", "anh huy nham", "anh Dat lai") → không tính
+const TITLES = 'chị|chi|anh|cô|co|chú|chu|bạn|ban|bác|bac';
+const PLAIN_RESTORE = new RegExp(`(?<!(${TITLES}) )(?<!\\p{L})khoi phuc (lai )?(chi|anh|co|chu|ban|bac) \\p{L}`, 'u');
+const PLAIN_REBOOK = new RegExp(`(?<!(${TITLES}) )(?<!\\p{L})(dat lai (lich|nhom|booking)|dat lich lai)(?!\\p{L})`, 'u');
+// Bản không dấu của REDO_WORDS + CANCELLED_WORDS
+const PLAIN_REDO = new RegExp(`(?<!(${TITLES}) )(?<!\\p{L})(lay|mo|cho|tao|dat) lai(?!\\p{L})`, 'u');
+const PLAIN_CANCELLED = new RegExp(`(?<!(${TITLES}) )(?<!\\p{L})((vua|moi|da|bi|lo|lo tay) (bi )?(huy|xoa)|(huy|xoa) (nham|lam|lon))(?!\\p{L})`, 'u');
+const PLAIN_MISTAKE = new RegExp(`(?<!(${TITLES}) )(?<!\\p{L})huy nham(?!\\p{L})`, 'u');
+
+function saysRestore(text) {
+  const t = lower(text);
+  if (CREATE_WORDS.test(t)) return false;
+  if (RESTORE_WORDS.test(t) || PLAIN_RESTORE.test(t) || PLAIN_REBOOK.test(t)) return true;
+  return !CLOCK_TIME.test(t) && (PLAIN_MISTAKE.test(t) || (REDO_WORDS.test(t) && CANCELLED_WORDS.test(t))
+    || (PLAIN_REDO.test(t) && PLAIN_CANCELLED.test(t)));
+}
+
+// "chị lấy 3h", "chị ơi": chữ sau "chị" không phải tên khách. So đúng dấu để khách tên Huy, Đạt không bị coi là "hủy", "đặt".
+const NOT_A_NAME = new Set(['ơi', 'oi', 'lấy', 'lay', 'chọn', 'chon', 'muốn', 'muon', 'cần', 'nói', 'bảo', 'đó', 'này', 'ấy', 'kia', 'đặt', 'hủy', 'huỷ', 'chị', 'chi', 'anh']);
+// Chữ của lệnh khôi phục / hủy ở lượt trước, bỏ đi trước khi tìm tên khách. Không dấu mà đứng sau "anh", "chị"… là tên khách → giữ.
+const COMMAND_WORDS = new RegExp('(?<!\\p{L})(khôi phục|hủy|huỷ|đặt)(?!\\p{L})'
+  + `|(?<!(${TITLES}) )(?<!\\p{L})(khoi phuc|(vua|moi|da|bi|lo|lo tay) huy|huy (?=(nham|lam|lon|lich|nhom|${TITLES})(?!\\p{L}))|dat (?=(lai|lich)(?!\\p{L})))`, 'gu');
+/** Có giờ + tên khách chưa ai nhắc ở lượt trước ("chị Lan 3h 2ng") → lịch mới, không phải câu trả lời. Không chắc → coi là trả lời. */
+function booksAnotherGuest(command, previousTexts) {
+  const t = lower(command);
+  if (!CLOCK_TIME.test(t) || WORD('nhom|lich|cai').test(plain(t))) return false;
+  const names = [...t.matchAll(new RegExp(`(?<!\\p{L})(${TITLES}) (\\p{L}+)`, 'gu'))].map(m => m[2]).filter(n => !NOT_A_NAME.has(n)).map(plain);
+  const mentioned = new Set(lower(previousTexts.join(' ')).replace(COMMAND_WORDS, ' ').split(/[^\p{L}]+/u).filter(w => !NOT_A_NAME.has(w)).map(plain));
+  return names.length > 0 && names.every(n => !mentioned.has(n));
+}
 
 function asksToRestore({ command, conversation_history: history } = {}) {
   if (saysRestore(command)) return true;
   if (!Array.isArray(history) || CREATE_WORDS.test(lower(command))) return false;
   const last = (role) => history.filter(m => m?.role === role).at(-1)?.text;
+  if (booksAnotherGuest(command, [last('user'), last('model')])) return false;
   const reply = lower(last('model'));
   return saysRestore(last('user')) && reply.includes('?') && !reply.includes('đã khôi phục');
 }
