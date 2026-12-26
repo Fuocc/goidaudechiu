@@ -15,7 +15,7 @@ const AppUIContext = createContext(null);
 
 export function AppUIProvider({ children }) {
   const [bookingsRefreshKey, setBookingsRefreshKey] = useState(0);
-  const [gotoTarget, setGotoTarget] = useState(null); // { bookingId, bookingDate, branchId, branchName? }
+  const [gotoTarget, setGotoTarget] = useState(null); // { bookingId, bookingDate, branchId, branchName?, groupId? }
   const [aiReplyTarget, setAiReplyTarget] = useState(null); // { bookingIds, label }
   const [chatOpen, setChatOpen] = useState(false);
   const [phoneOverlay, setPhoneOverlay] = useState(false);

@@ -503,7 +503,7 @@ function renderServices(params) {
   $serviceCategories.innerHTML = '';
 
   // Define the desired category order
-  const CATEGORY_ORDER = ['Gội Đầu', 'Massage', 'Combo', '4 Tay'];
+  const CATEGORY_ORDER = ['Gội Đầu', 'Massage', 'Combo'];
   const HIDDEN_CATEGORIES = ['Khác'];
 
   const categories = {};

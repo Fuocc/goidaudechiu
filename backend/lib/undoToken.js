@@ -52,9 +52,9 @@ function fingerprintRow(row) {
 }
 
 function computeSig(action) {
-  const { type, booking_ids, snapshot, after, iat, uid } = action;
+  const { type, booking_ids, snapshot, after, iat, uid, all_or_nothing } = action; // không có all_or_nothing → chữ ký như trước
   return crypto.createHmac('sha256', signingKey())
-    .update(stableStringify({ type, booking_ids, snapshot, after, iat, uid }))
+    .update(stableStringify({ type, booking_ids, snapshot, after, iat, uid, all_or_nothing }))
     .digest('base64url');
 }
 
@@ -73,17 +73,47 @@ async function fingerprintsFor(ids) {
  * tiếp) để `after` là trạng thái sau đúng thao tác này — nếu 1 lệnh sửa cùng lịch 2 lần, hoàn tác theo
  * thứ tự ngược vẫn khớp từng bước. Lỗi khi ký → trả action chưa ký (hoàn tác sẽ bị từ chối), không làm
  * hỏng lệnh AI.
+ * @param rows các lịch thao tác đó vừa đọc lại sau khi ghi (check-in). Có thì `after` lấy từ đây, không đọc lần nữa:
+ *             người khác sửa sau lần đọc đó → dấu vân tay khác → hoàn tác bị từ chối, không đè phần họ sửa.
  */
-async function signUndoAction(action, userId) {
+async function signUndoAction(action, userId, rows) {
   try {
     const ids = Array.isArray(action.booking_ids) ? action.booking_ids : [];
-    const signed = { ...action, after: await fingerprintsFor(ids), iat: Date.now(), uid: userId || null };
+    const signed = { ...action, after: rows ? Object.fromEntries(ids.map(id => [id, fingerprintRow(rows.find(r => r.id === id))])) : await fingerprintsFor(ids), iat: Date.now(), uid: userId || null };
     signed.sig = computeSig(signed);
     return signed;
   } catch (err) {
     console.error('[undo] Không ký được dữ liệu hoàn tác:', err.message);
     return action;
   }
+}
+
+/**
+ * Undo cho một lần check-in từ dashboard (checkInBooking thành công): mọi khách của lần đó về đúng như trước,
+ * hoặc không khách nào (all_or_nothing) — khác undo của AI, vốn bỏ qua từng lịch đã đổi.
+ * Không có gì hoàn tác được (snapshot rỗng) → undefined, dashboard không hiện nút.
+ */
+const checkInUndo = async (result, userId) => (result.snapshot.length ? signUndoAction({
+  type: 'check_in', booking_ids: result.snapshot.map(b => b.id), snapshot: result.snapshot, all_or_nothing: true
+}, userId, result.bookings) : undefined);
+
+/**
+ * Chọn lịch khôi phục được từ snapshot của action. Lịch đã đổi sau thao tác (dấu vân tay khác `after`), đã hoàn tác rồi
+ * hoặc đã bị xóa → bỏ qua, không ghi đè. all_or_nothing: một lịch bị bỏ qua thì bỏ qua hết.
+ * @param currentById Map(id → dòng hiện tại trong DB)
+ */
+function pickRestorable(action, currentById) {
+  const ids = action.booking_ids;
+  const rows = [];
+  const skipped = [];
+  for (const row of Array.isArray(action.snapshot) ? action.snapshot : []) {
+    if (!row || typeof row.id !== 'string' || !ids.includes(row.id)) continue; // chỉ lịch thuộc đúng action này
+    const current = currentById.get(row.id);
+    if (current && fingerprintRow(current) === action.after[row.id]) rows.push({ current, snapshot: row });
+    else skipped.push(row.id);
+  }
+  if (action.all_or_nothing && skipped.length) return { rows: [], skipped: [...rows.map(r => r.current.id), ...skipped] };
+  return { rows, skipped };
 }
 
 /** Kiểm tra chữ ký + hạn + người tạo. Trả { ok: true } hoặc { ok: false, error } */
@@ -115,6 +145,8 @@ module.exports = {
   UNDO_MAX_AGE_MS,
   fingerprintRow,
   signUndoAction,
+  checkInUndo,
+  pickRestorable,
   verifyUndoAction,
   signingKey,       // dùng chung cho token xác nhận của AI (lib/confirmToken.js)
   stableStringify

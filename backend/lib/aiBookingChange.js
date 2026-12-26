@@ -276,4 +276,16 @@ function closestServices(query, services = []) {
   return list.filter(s => plain(s.name).includes(q) || plain(s.category).includes(q) || codes(s).some(c => c.startsWith(q))).slice(0, 6);
 }
 
-module.exports = { asksToRestore, serviceGuestChoice, aiChoices, closestServices, toCreateServices, toBookingChange, normalizeScope, guestChoice, matchContact, bareName };
+/**
+ * Ngày của các lịch Chat đã thấy trong một lệnh ({ id: ngày }), để check-in dừng khi lịch vừa bị dời ngày.
+ * Lần tìm đầu tiên được giữ: tìm lại sau khi bị báo "vừa thay đổi" không được tính là nhân viên đã thấy ngày mới.
+ * Tool tự đổi lịch (VD "dời sang hôm nay rồi check in") → theo ngày vừa ghi.
+ */
+function daysSeen(seen, tool, result) {
+  const rows = [result?.bookings, result?.booking, result?.group_siblings].flat().filter(b => b?.id && b.booking_date);
+  const found = Object.fromEntries(rows.map(b => [b.id, b.booking_date]));
+  return tool === 'search_bookings' ? { ...found, ...seen } : { ...seen, ...found };
+}
+
+module.exports = {
+  daysSeen, asksToRestore, serviceGuestChoice, aiChoices, closestServices, toCreateServices, toBookingChange, normalizeScope, guestChoice, matchContact, bareName };

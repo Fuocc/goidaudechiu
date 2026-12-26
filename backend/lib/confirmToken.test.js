@@ -1,7 +1,7 @@
 process.env.UNDO_SIGNING_SECRET = process.env.UNDO_SIGNING_SECRET || 'test-secret';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { CONFIRM_TTL_MS, issueConfirmToken, consumeConfirmToken, rememberPending, peekPending } = require('./confirmToken');
+const { CONFIRM_TTL_MS, issueConfirmToken, consumeConfirmToken, rememberPending, peekPending, seenInToken } = require('./confirmToken');
 
 const base = {
   uid: 'user-1',
@@ -69,4 +69,14 @@ test('lời xác nhận đang chờ: nhớ, hết hạn, xóa khi đã dùng', (
   rememberPending('user-1', { tool: 'create_booking', args: base.params, token, now });
   consumeConfirmToken(token, { ...base, now });
   assert.equal(peekPending('user-1', now), null);
+});
+
+test('token mang theo ngày của các lịch lúc hỏi "Vẫn lưu?"; hết hạn vẫn đọc được, bị sửa thì không', () => {
+  const token = issueConfirmToken({ ...base, seen: { b1: '2027-03-01' }, now: Date.now() - CONFIRM_TTL_MS - 1 });
+  assert.deepEqual(seenInToken(token), { b1: '2027-03-01' });
+  const [body, sig] = token.split('.');
+  assert.deepEqual(seenInToken(`${body}x.${sig}`), {});
+  assert.deepEqual(seenInToken(issueConfirmToken(base)), {});
+  assert.deepEqual(seenInToken(undefined), {});
+  assert.deepEqual(consumeConfirmToken(issueConfirmToken({ ...base, seen: { b1: '2027-03-01' } }), base), { ok: true });
 });

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { backSupported, useBackClose } from '../../hooks/useBackClose';
+import { LEVEL } from '../../utils/backLayers';
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // Khay dưới cùng theo Figma (khung "Action bar"): tay kéo, biểu tượng + tiêu đề, nội dung, các nút.
-// Kéo tay kéo / tiêu đề xuống để đóng. open = đang mở; onClose() khi bấm nền, kéo xuống hoặc Esc.
+// Kéo tay kéo / tiêu đề xuống để đóng. open = đang mở; onClose() khi bấm nền, kéo xuống, Esc hoặc quay lại (Android).
 // actions: [{ key, label, primary, disabled }]; bấm → onAction(key).
 export default function EditSheet({ open, onClose, icon, title, subtitle, children, actions = [], onAction, label }) {
   const [mounted, setMounted] = useState(open);
@@ -23,8 +25,9 @@ export default function EditSheet({ open, onClose, icon, title, subtitle, childr
     return () => clearTimeout(t);
   }, [open]);
 
+  useBackClose(open, onClose, LEVEL.sheet);
   useEffect(() => {
-    if (!open) return;
+    if (!open || backSupported()) return;
     const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose?.(); } };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);

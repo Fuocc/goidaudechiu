@@ -6,9 +6,12 @@
 
 .dps-grip { flex-shrink: 0; display: flex; justify-content: center; touch-action: none; cursor: grab; }
 .dps-grip span { width: 48px; height: 5px; border-radius: 500px; background: #d6d3d1; }
-.dps-head { flex-shrink: 0; display: flex; align-items: center; height: 72px; box-sizing: border-box; padding: 16px 12px 8px 24px; touch-action: none; }
+.dps-head { position: relative; flex-shrink: 0; display: flex; align-items: center; height: 72px; box-sizing: border-box; padding: 16px 24px 8px; touch-action: none; cursor: grab; }
 .dps-title { flex: 1; margin: 0; font-size: 24px; font-weight: 500; line-height: 29px; color: #1c1a17; }
-.dps-x { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 12px; background: none; cursor: pointer; }
+/* Ẩn khỏi màn hình, không nhận chạm; không chiếm chỗ kể cả lúc hiện */
+.dps-close { position: absolute; top: 16px; right: 12px; height: 48px; padding: 0 12px; border: 0; border-radius: 12px; background: #fff; font: inherit; font-size: 16px; font-weight: 500; color: #1c1a17; cursor: pointer; }
+.dps-close:not(:focus-visible) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.dps-close:focus-visible { outline: 2px solid #25836b; outline-offset: -2px; }
 
 /* Lối tắt: chip cao 40 (vùng chạm 48), cách nhau 8, cách mép 24; cả hàng cuộn ngang */
 .dps-quick { flex-shrink: 0; display: flex; gap: 8px; padding: 8px 24px 16px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }

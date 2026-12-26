@@ -252,6 +252,20 @@ async function guardWrite(supabase, p) {
   });
 }
 
+const DB_OUTDATED = { code: 'DB_OUTDATED', message: 'Chưa check-in được ai: hệ thống thiếu một bản cập nhật cơ sở dữ liệu. Báo quản lý giúp nhé.' };
+
+/**
+ * Hàm ghi lịch trong database có so đủ "expect" chưa (trạng thái, ngày, NV, chi nhánh, giờ)? Bản cũ lặng lẽ bỏ qua phần nó
+ * không hiểu và vẫn ghi → phải hỏi trước mỗi lần cần. Hỏi bằng một lệnh không ghi gì: bản mới trả guard_version, bản cũ thì không.
+ */
+async function guardKnowsExpect(supabase) {
+  const { data, error } = await supabase.rpc('booking_guard_write', { p: { guard_version: true } });
+  if (error) throw error;
+  if (data?.guard_version >= 2) return true;
+  console.error('[booking] Chưa chạy backend/sql/2026-12-25_booking_guard_expect.sql — từ chối mọi check-in cho tới khi chạy.');
+  return false;
+}
+
 /**
  * @param opts.source    'web' | 'ai' | 'staff'
  * @param opts.branchId  chi nhánh ĐÍCH (NV tự xếp + giường lấy theo chi nhánh này)
@@ -260,13 +274,16 @@ async function guardWrite(supabase, p) {
  * @param opts.excludeIds lịch đang được dời / chốt
  * @param opts.lockDates ngày khác cũng bị ghi (VD ngày cũ khi dời lịch sang ngày mới)
  * @param opts.override  true / (conflicts) => boolean — người dùng đã xác nhận "Vẫn lưu" cho ĐÚNG các vướng mắc này
+ * @param opts.expect    [{ id, statuses, booking_date, employee_id, branch_id, start_time, end_time }] — các lịch phải còn đúng như vậy lúc ghi, nếu không thì không ghi gì
  * @param opts.build     (assignments) => ({ inserts, updates }) — dòng cần ghi, đã gắn NV + giường
  * @returns { ok: true, ids, assignments, accepted } | { ok: false, conflicts, policy }
+ *        | { ok: false, stale: [{ id, status }], conflicts: [] } — lịch trong expect vừa đổi, người gọi đọc lại rồi quyết định
  *        | { ok: false, refused: { code, message }, conflicts: [] } — từ chối hẳn, xác nhận cũng không lưu
  */
-async function placeBookings(supabase, { source, branchId, date, items, excludeIds = [], lockDates = [], override = false, settings, build }) {
+async function placeBookings(supabase, { source, branchId, date, items, excludeIds = [], lockDates = [], override = false, settings, expect, build }) {
   settings = settings || await loadSettings(supabase);
   const policy = policyFor(source, settings);
+  if (expect && !(await guardKnowsExpect(supabase))) return { ok: false, refused: DB_OUTDATED, conflicts: [], policy };
 
   for (let attempt = 1; ; attempt++) {
     const day = await loadDay(supabase, { branchId, date });
@@ -289,10 +306,12 @@ async function placeBookings(supabase, { source, branchId, date, items, excludeI
     }));
 
     const { data, error } = await guardWrite(supabase, {
-      lock_dates: [...new Set([date, ...lockDates])], exclude_ids: excludeIds, checks, inserts, updates
+      lock_dates: [...new Set([date, ...lockDates])], exclude_ids: excludeIds, checks, inserts, updates, ...(expect && { expect })
     });
     if (error) throw error;
     if (data.ok) return { ok: true, ids: data.ids, assignments: plan.assignments, accepted: accepted ? plan.conflicts : [] };
+
+    if (data.stale) return { ok: false, stale: data.stale, conflicts: [], policy };
 
     // Thua tranh chấp (request khác vừa ghi trước) → lên kế hoạch lại 1 lần với dữ liệu mới
     if (attempt >= 2) return { ok: false, conflicts: data.conflicts, policy };

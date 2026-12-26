@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Plus, PersonSimpleRun } from '@phosphor-icons/react';
 import SelectScreen from './SelectScreen';
+import { useBackClose } from '../../hooks/useBackClose';
+import { LEVEL } from '../../utils/backLayers';
 import { staffTone } from './editBooking';
 import { getCustomersPage } from '../../api';
 import { getInitial } from '../../utils/format';
@@ -10,7 +12,7 @@ const findCustomers = q => getCustomersPage({ page: 1, pageSize: 20, search: q |
 
 // Màn "Chọn khách hàng" (Figma Select S1), mở từ dòng khách trong Chỉnh lịch.
 // Ô tìm điền sẵn tên đang có. Bấm một khách: gắn lịch với hồ sơ đó rồi đóng (tự lưu, có thông báo).
-// "Thêm khách hàng mới" → C1 (chưa làm); "Không hẹn trước" → lịch thành khách lạ.
+// "Thêm khách hàng mới" → onNew(chữ đang tìm), mở C1 đè lên; "Không hẹn trước" → lịch thành khách lạ.
 export default function CustomerPickerScreen({ open, query = '', currentId = null, onClose, onPick, onWalkIn, onNew, search = findCustomers }) {
   const [q, setQ] = useState('');
   const [rows, setRows] = useState([]);
@@ -37,6 +39,7 @@ export default function CustomerPickerScreen({ open, query = '', currentId = nul
     return () => clearTimeout(t);
   }, [q, open, search]);
 
+  useBackClose(open, () => onClose(), LEVEL.picker);
   return (
     <SelectScreen open={open} art={art} title="Chọn khách hàng" className="ss-cust" onBack={() => onClose()} scrollRef={scrollRef}
       search={{ value: q, onChange: setQ, placeholder: 'Tìm kiếm tên khách hàng hoặc SĐT' }}

@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Check } from '@phosphor-icons/react';
 import SelectScreen from './SelectScreen';
+import { useBackClose } from '../../hooks/useBackClose';
+import { LEVEL } from '../../utils/backLayers';
 import DatePickerSheet from './DatePickerSheet';
 import { DownChevron } from './figmaIcons';
 import Roll from '../../components/motion/Roll';
@@ -79,6 +81,7 @@ export default function TimePickerScreen({ open, date, start, duration, employee
     onClose({ date: today, start: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` });
   };
 
+  useBackClose(open, () => onClose(undefined), LEVEL.picker);
   return (
     <SelectScreen open={open} art={art} label="Chọn ngày và giờ" onBack={() => onClose(undefined)} scrollRef={scrollRef}
       head={(

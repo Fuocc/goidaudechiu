@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  screenStatus, statusChange, primaryAction, vnd, hm12, range12, dateLabel, guestLine,
+  screenStatus, statusChange, primaryAction, vnd, hm12, range12, dateLabel, guestLine, contactName,
   staffAvailability, conflictSheet, editChangeLines, runWithPrompts, staffPickerRows, staffTone, busyStaffSheet
 } from './editBooking.js';
 
@@ -55,6 +55,16 @@ test('dòng khách: nhóm, khách lạ, khách quen', () => {
   assert.equal(guestLine({ temporary_name: 'Chị Single' }, []), 'Khách lạ');
   assert.equal(guestLine({ customers: { name: 'Lan', phone: '0909123456' } }, []), '0909123456');
   assert.equal(guestLine({ customers: { name: 'Lan' } }, []), 'Khách quen');
+});
+
+test('khách đặt online bằng SĐT có hồ sơ: hiện tên khách gõ, vẫn hiện SĐT', () => {
+  const online = { id: 'a', temporary_name: 'Chị Vy', customers: { name: 'Lan', phone: '0909123456' } };
+  assert.equal(guestLine(online, []), '0909123456');
+  assert.equal(guestLine(online, [online, { ...online, id: 'b' }]), 'Nhóm của Chị Vy (2 người)');
+  assert.equal(contactName([online, { id: 'c', customers: { name: 'Lan' } }]), 'Lan', 'khách mang tên hồ sơ là khách đặt');
+  const s = busyStaffSheet({ employees: [{ id: 'vy', name: 'Vy' }], employeeId: 'vy', start: '11:00', end: '12:00',
+    bookings: [{ ...online, employee_id: 'vy', status: 'confirmed', start_time: '11:00', end_time: '12:00' }] });
+  assert.match(s.subtitle, /^Chị Vy/);
 });
 
 const emps = [{ id: 'vy', name: 'Vy' }, { id: 'mi', name: 'Mì' }, { id: 'nh', name: 'Nhung' }, { id: 'di', name: 'Điệu' }];

@@ -4,8 +4,8 @@
   "description": "Bảng điều khiển quản lý spa Ý Ơi",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f7f7f7",
-  "theme_color": "#333333",
+  "background_color": "#f5f5f4",
+  "theme_color": "#f5f5f4",
   "orientation": "any",
   "icons": [
     {

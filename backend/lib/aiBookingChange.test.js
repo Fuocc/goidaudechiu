@@ -368,3 +368,14 @@ test('khôi phục "chỉ khách này" mà nhóm có khách đã hủy trùng t�
   assert.deepEqual(guestChoice({ booking: a, group: [b, on], scope: 'booking', cancelled: true }).map(g => g.booking_id), ['a', 'b']);
   assert.equal(guestChoice({ booking: a, group: [on], scope: 'booking', cancelled: true }), null, 'khách kia không bị hủy');
 });
+
+test('ngày của các lịch Chat đã thấy trong một lệnh: lần tìm đầu tiên được giữ, tool tự đổi lịch thì theo ngày mới', () => {
+  const { daysSeen } = require('./aiBookingChange');
+  const row = (id, booking_date) => ({ id, booking_date });
+  let seen = daysSeen({}, 'search_bookings', { bookings: [row('a', 'D1')], group_siblings: [row('b', 'D1'), { id: 'c' }] });
+  assert.deepEqual(seen, { a: 'D1', b: 'D1' });
+  assert.deepEqual(daysSeen(seen, 'search_bookings', { bookings: [row('a', 'D2')] }), seen, 'tìm lại sau khi bị báo "vừa thay đổi" không làm quên ngày cũ');
+  assert.deepEqual(daysSeen(seen, 'update_booking', { booking: row('a', 'D2') }), { a: 'D2', b: 'D1' });
+  assert.deepEqual(daysSeen(seen, 'update_booking', { error: 'x' }), seen);
+  assert.deepEqual(daysSeen(seen, 'check_in_booking', undefined), seen);
+});

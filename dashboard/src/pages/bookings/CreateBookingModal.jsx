@@ -262,7 +262,7 @@ export default function CreateBookingModal({
                       {customerView === 'selected' && (
                         <div className="customer-info py-0" onClick={() => setCustomerView('searching')} {...clickableProps(() => setCustomerView('searching'))}>
                           <div className="booking-row-title">{bookForm.customer_name}</div>
-                          <div className="customer-phone">{bookForm.customer_phone}</div>
+                          <div className="customer-phone copyable">{bookForm.customer_phone}</div>
                         </div>
                       )}
 

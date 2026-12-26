@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Check } from '@phosphor-icons/react';
 import SelectScreen from './SelectScreen';
+import { useBackClose } from '../../hooks/useBackClose';
+import { LEVEL } from '../../utils/backLayers';
 import { staffPickerRows, staffTone } from './editBooking';
 import { normalize } from './serviceList';
 import { getInitial } from '../../utils/format';
@@ -24,6 +26,7 @@ export default function StaffPickerScreen({ open, rows, current, confirm = false
   const list = staffPickerRows(rows).filter(r => !needle || normalize(r.name).includes(needle));
   const choose = id => onClose(id === current && !confirm ? '' : id);
 
+  useBackClose(open, () => onClose(undefined), LEVEL.picker);
   return (
     <SelectScreen open={open} art={art} title="Chọn nhân viên" onBack={() => onClose(undefined)} scrollRef={scrollRef}
       search={{ value: q, onChange: setQ, placeholder: 'Tìm kiếm tên nhân viên' }}

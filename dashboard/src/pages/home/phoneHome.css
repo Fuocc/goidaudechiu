@@ -10,11 +10,14 @@
   touch-action: pan-y;
 }
 
-/* Đầu trang (Header 58703:787): đệm 12; ảnh chi nhánh 35 bo 8.75; nút chi nhánh cao 48, chữ 20/500 stone-800, CaretDown 16 trong ô 24 */
+/* Đầu trang (Header 58703:787): đệm 12; ảnh chi nhánh 35 bo 8.75, đứng ngoài nút;
+   nút chi nhánh (Branch switcher 58703:646) cao 48, đệm 16 trái / 12 phải, cách 2, bo 10, chữ 20/500 stone-800, CaretDown 16 trong ô 24 */
 .ph-top { display: flex; align-items: center; justify-content: space-between; padding: 12px; }
-.ph-branch { display: flex; align-items: center; min-width: 0; height: 48px; border: 0; background: transparent; padding: 0 12px 0 0; gap: 16px; border-radius: 10px;
+.ph-account { display: flex; align-items: center; min-width: 0; }
+.ph-branch { display: flex; align-items: center; min-width: 0; height: 48px; border: 0; background: transparent; padding: 0 12px 0 16px; gap: 2px; border-radius: 10px;
   font: 500 20px var(--font-heading); color: var(--ph-s800); cursor: pointer; }
-.ph-branch img { flex: none; width: 35px; height: 35px; border-radius: 8.75px; object-fit: cover; }
+.ph-branch-img { flex: none; width: 35px; height: 35px; border-radius: 8.75px; cursor: pointer; }
+.ph-branch-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
 /* Tên dài: PhoneHome thu chữ cho vừa (tới 15px); vẫn không vừa thì "…", không xuống dòng */
 .ph-branch-name { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .ph-branch-name > span { overflow: hidden; text-overflow: ellipsis; }
@@ -25,17 +28,19 @@
 .ph-bs-grp { display: flex; flex-direction: column; padding: 8px; border-top: 1px solid var(--ph-s100, #f5f5f4); }
 .ph-bs-grp.manage { padding-bottom: 0; }
 .ph-bs-av { width: 24px; height: 24px; border-radius: 5px; object-fit: cover; flex: none; }
-.ph-caret-slot { width: 24px; height: 24px; display: grid; place-items: center; margin-left: -14px; }
+.ph-caret-slot { width: 24px; height: 24px; display: grid; place-items: center; }
 .ph-icons { display: flex; flex: none; align-items: center; gap: 8px; }
 .ph-icon { position: relative; width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--ph-s800); }
 /* Có thông báo chưa đọc: chấm vàng trên chuông (như thanh tab cũ) */
 .ph-unread { position: absolute; top: 12px; right: 13px; width: 8px; height: 8px; border-radius: 50%; background: #e6a02a; box-shadow: 0 0 0 2px var(--ph-s100); }
 /* Tài khoản: bo 8px (chủ chốt 1/12), cả ảnh bên trong */
-.ph-acct { width: 35px; height: 35px; border-radius: 8px; background: #fde7dc; font: 700 20px Georgia, 'Times New Roman', serif; overflow: hidden; }
+/* Ô ảnh 35 như Figma, vùng chạm 48: nút lấn ra 6.5 mỗi bên nên ảnh đứng đúng chỗ cũ */
+.ph-acct-btn { margin: 0 -6.5px; padding: 0; cursor: pointer; }
+.ph-acct { display: grid; place-items: center; width: 35px; height: 35px; color: var(--ph-s800); border-radius: 8px; background: #fde7dc; font: 700 20px Georgia, 'Times New Roman', serif; overflow: hidden; }
 .ph-acct img { width: 100%; height: 100%; border-radius: 8px; object-fit: cover; }
 
 /* Thân (Body 58703:790): nền trắng, viền 1px stone-200, bo trên 20 */
-.ph-sheet { flex: 1; background: #fff; border: 1px solid var(--ph-s200); border-bottom: 0; border-radius: 20px 20px 0 0;
+.ph-sheet { position: relative; flex: 1; background: #fff; border: 1px solid var(--ph-s200); border-bottom: 0; border-radius: 20px 20px 0 0;
   padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); overflow-x: hidden; }
 
 /* Ngày (Date header 58703:791): đệm 24/12/8; khối ngày và khối thứ/ngày cao 68, đệm ngang 12, bo 15, cùng mở Chọn ngày */
@@ -49,17 +54,39 @@
 .ph-wd b { font-size: 20px; font-weight: 500; color: var(--ph-s800); }
 .ph-wd span { font-size: 16px; color: var(--ph-s400); }
 
-/* Dải tuần (Week strip 58703:675): đệm ngang 12, các ngày dàn đều; mỗi ngày đệm 14/12, bo 12; số 22, thứ 10 */
-.ph-week { padding: 0 12px; overflow: hidden; touch-action: pan-y; }
-.ph-weekrow { display: flex; justify-content: space-between; animation: ph-week-in .45s var(--ph-ease); }
-@keyframes ph-week-in { from { opacity: 0; transform: translateX(12%); } }
+/* Dải ngày (Week strip 58703:675): 7 ô đều nhau một màn, đệm ngang 12 nằm trong vùng cuộn; cuộn tự do và dừng đúng mép một ô.
+   Hai bên mờ dần 28px để biết là còn kéo được (chủ chốt 25/12). Mỗi ngày đệm 14/12, bo 12; số 22, thứ 10 */
+.ph-week { display: flex; padding: 0 12px; scroll-padding: 0 12px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scrollbar-width: none;
+  overscroll-behavior-x: contain; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+.ph-week::-webkit-scrollbar { display: none; }
+/* Các tuần chồng chung một ô lưới, mỗi tuần tự lùi vào đúng chỗ (WeekStrip): thêm tuần không làm tuần khác xê dịch */
+.ph-weeks { flex: none; display: grid; grid-template-columns: 100%; }
+.ph-weekrow { grid-area: 1 / 1; display: flex; }
+.ph-wcell { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; scroll-snap-align: start; }
+/* Mốc tháng: một ô trước ngày 1; vạch mảnh ngang tầm số ngày, chữ ngang hàng thứ (chủ chốt 25/12) */
+.ph-wmark { flex-direction: column; align-items: center; justify-content: space-between; padding: 14px 0; font-weight: 500; line-height: normal; white-space: nowrap; }
+.ph-wmark i { width: 1px; height: 20px; margin-top: 3px; background: var(--ph-s200); }
 .ph-wday { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 14px 12px; border: 0; border-radius: 12px;
-  background: transparent; font-family: inherit; font-weight: 500; line-height: normal; transition: background-color .15s, color .15s; }
+  max-width: 100%; background: transparent; font-family: inherit; font-weight: 500; line-height: normal; transition: background-color .15s, color .15s; }
 .ph-wday b { font-size: 22px; font-weight: 500; color: var(--ph-s400); }
-.ph-wday small { font-size: 10px; color: var(--ph-s500); }
+.ph-wday small, .ph-wmark small { font-size: 10px; color: var(--ph-s500); }
 .ph-wday.sel { background: var(--ph-s100); }
 .ph-wday.sel b { color: var(--ph-s900); }
 .ph-wday.sel small { color: var(--ph-teal); }
+
+/* Lớp phủ của Home: mèo check-in và các dòng đang rời đi (checkInFlight.js, listMotion.js) */
+.ph-fx { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.ph-cat { position: absolute; left: 0; top: 0; will-change: transform; }
+.ph-cat-box { position: relative; width: 24px; height: 24px; transform-origin: 12px 24px; }
+.ph-cat-body { position: absolute; left: 0; top: -8px; width: 24px; height: 32px; background: #25836b; }
+.ph-cat-eye { position: absolute; border-radius: 50%; background: #fff; }
+/* Dấu ✓ (7,12.5) → (10.5,16) → (17,8.8), nét 2 đầu tròn; khung rộng dần ra = quét từ trái */
+.ph-cat-check { position: absolute; left: 4px; top: 5px; width: 0; height: 15px; overflow: hidden; }
+.ph-cat-check > div { position: absolute; height: 2px; border-radius: 1px; background: #fff; transform-origin: 1px 1px; }
+.ph-cat-check > .a { left: 2px; top: 6.5px; width: 6.95px; transform: rotate(45deg); }
+.ph-cat-check > .b { left: 5.5px; top: 10px; width: 11.7px; transform: rotate(-47.93deg); }
 
 /* Danh sách lịch (Bookings 58703:794): đệm 16/8/32, cách nhau 8 */
 .ph-upcoming { padding: 16px 8px 32px; }
@@ -84,6 +111,8 @@
 /* Mục (Unscheduled / Staff 58703:808): viền trên 1px stone-100, đệm 16/8/32, cách nhau 8; tiêu đề cao 48 */
 .ph-sec { display: flex; flex-direction: column; gap: 8px; padding: 16px 8px 32px; border-top: 1px solid var(--ph-s100); }
 .ph-sec.closed { padding-bottom: 16px; }
+/* Không có lịch sắp tới: mục đầu tiên nằm ngay dưới dải ngày → chừa 16 để ô ngày đang chọn không chạm vạch */
+.ph-week + .ph-sec { margin-top: 16px; }
 .ph-sechead { display: flex; justify-content: space-between; align-items: center; height: 48px; padding: 0 16px; border-radius: 12px;
   font-size: 16px; font-weight: 500; line-height: normal; color: var(--ph-s900); cursor: pointer; }
 .ph-count { margin-left: 8px; font-size: 14px; font-weight: 400; color: var(--ph-s600); }
@@ -91,14 +120,20 @@
 .ph-sec.closed .ph-caret { transform: rotate(180deg); }
 .ph-secbody { display: flex; flex-direction: column; gap: 4px; }
 .ph-secbody[hidden] { display: none; }
-/* Nhóm khách (Customer group): nhãn đệm 4/16, các hàng cách nhau 4 */
-.ph-group { display: flex; flex-direction: column; gap: 4px; }
-.ph-cust { padding: 4px 16px; font-size: 14px; line-height: 1.35; color: var(--ph-s600); }
+/* Nhóm khách (Customer group), mục "Nhân viên" và "Lịch chưa sắp xếp" (chủ chốt 25/12):
+   tên khách tới hàng đầu 12, giữa hai khách 32 (tính cả đệm 12 của hàng); các hàng cách nhau 4 */
+.ph-group { display: flex; flex-direction: column; }
+.ph-cust { padding: 4px 16px 0; font-size: 14px; line-height: 1.35; color: var(--ph-s600); overflow-wrap: anywhere; }
+.ph-group .ph-prow + .ph-prow { margin-top: 4px; }
+.ph-group + .ph-group { margin-top: 12px; }
 /* Hàng người / dịch vụ (Person row 58712:814, Service row 58703:812): đệm 12/16, cách 10 */
 .ph-prow { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 12px; cursor: pointer; }
 .ph-pname { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; line-height: normal; color: var(--ph-s900); }
 .ph-pname small { margin-left: 8px; font-size: 14px; font-weight: 400; line-height: 1.35; color: var(--ph-s600); }
 .ph-pright { flex: none; font-size: 14px; line-height: 1.35; color: var(--ph-s600); font-variant-numeric: tabular-nums; text-align: right; }
+/* Tên khách rất dài: tối đa nửa hàng rồi xuống dòng, không ép chữ bên trái thành từng chữ một */
+.ph-prow.svc .ph-pright { max-width: 50%; overflow-wrap: anywhere; }
+.ph-prow.svc .ph-pname { overflow-wrap: normal; word-break: normal; }
 .ph-pright.strong { font-size: 16px; font-weight: 500; line-height: normal; color: var(--ph-s900); }
 /* Ô sao "Chọn dịch vụ" (Service icon 58703:813): 24×24, bo 8, nền stone-300, sao đặc 16 trắng ở giữa */
 .ph-star { flex: none; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--ph-s300); }
@@ -143,14 +178,34 @@
   border: 1px solid var(--ph-s300); border-radius: 50%; color: var(--ph-s800); }
 .ph-card-art { display: block; width: 100%; height: auto; margin-top: 14px; }
 
-/* Đang tải (H4, Skeleton row 58712:820): ô 24 + tên 164 + phụ 57, cao 24, bo 6, nền stone-100 */
-.ph-sk { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; }
-.ph-sk i { display: block; height: 24px; border-radius: 6px; background: var(--ph-s100); animation: ph-pulse 1.4s ease-in-out infinite; }
+/* Đang tải (H4, Skeleton row 58712:820): ô 24 + tên 164 + phụ 57, cao 24, bo 6, nền stone-100.
+   Mỗi vạch chiếm đúng chỗ một dòng thật: hàng lịch 56 (đệm 16) có vạch chấm, hàng người 48 (đệm 12/16, cách 4) */
+.ph-bars { animation: ph-appear .2s ease backwards; } /* bắt đầu sau 150ms (HomeFrame) */
+.ph-bars.ph-upcoming { display: flex; flex-direction: column; gap: 8px; }
+.ph-bars.staff { display: flex; flex-direction: column; gap: 4px; }
+.ph-baritem { display: flex; flex-direction: column; gap: 8px; }
+.ph-sk { display: flex; justify-content: space-between; align-items: center; padding: 16px; }
+.staff .ph-sk { padding: 12px 16px; }
+.ph-sk i { display: block; height: 24px; border-radius: 6px; background: var(--ph-s100); animation: ph-pulse 1.4s ease-in-out var(--pulse, 0s) infinite; }
 .ph-sk i:nth-child(1) { width: 24px; }
-.ph-sk i:nth-child(2) { width: 164px; margin: 0 auto 0 10px; }
+.ph-sk i:nth-child(2) { width: 164px; margin: 0 auto 0 12px; }
+.staff .ph-sk i:nth-child(2) { margin-left: 10px; }
 .ph-sk i:nth-child(3) { width: 57px; }
+/* Vạch tên khách trên các hàng người, đúng chỗ .ph-cust (cao 23), để hàng thật không lệch so với vạch */
+.staff .ph-skname { box-sizing: border-box; height: 23px; padding: 4px 16px 0; margin-bottom: -4px; }
+.staff .ph-skname i:nth-child(1) { width: 72px; height: 14px; }
+.ph-bars.still .ph-sk i { animation: none; }
+/* Đã bấm ô check-in, đang chờ máy chủ: ô nhấp nháy nhẹ (mạng chậm vẫn biết là đã nhận) */
+.ph-check.wait { border-style: solid; background: var(--ph-s100); animation: ph-pulse 1.4s ease-in-out infinite; }
 @keyframes ph-pulse { 50% { opacity: .55; } }
-.ph-gap { height: 20px; }
+@keyframes ph-appear { from { opacity: 0; } }
+/* Dòng của ngày / chi nhánh cũ đang mờ đi (homeReveal.js) */
+.ph-old { position: absolute; pointer-events: none; }
+/* Vạch xám đang mờ đi trong lớp phủ (homeReveal.js) */
+.ph-bars-gone { position: absolute; left: 0; right: 0; overflow: hidden; }
+/* Đầu trang: ảnh, tên chi nhánh và tài khoản mờ dần vào khi đã biết */
+.ph-branch-img, .ph-branch, .ph-acct { animation: ph-appear .32s ease backwards; }
+.ph-acct-gap { width: 35px; }
 
 /* Thanh dưới (Bottom bar 58821:6704): dải kính mờ cao 80 phủ đáy màn (mờ dần lên trên) + cụm nút kính 96×48 bo 15 */
 .ph-bottom { --ph-s400: #a8a29e; --ph-s900: #1c1a17;
@@ -174,7 +229,7 @@
 
 .ph-home :focus-visible, .ph-fbar :focus-visible { outline: 2px solid #25836b; outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) {
-  .ph-weekrow, .ph-sk i { animation: none; }
+  .ph-sk i, .ph-check.wait, .ph-bars, .ph-branch-img, .ph-branch, .ph-acct { animation: none; }
   .ph-dot, .ph-caret, .ph-wday, .ph-fbar button { transition: none; }
   .ph-av:not(.conflict) .ph-ring { animation: none; }
 }
@@ -185,6 +240,11 @@
 /* Khay thao tác nhanh (#53) dùng kiểu B4 của Chỉnh lịch, nằm ngoài .eb nên cần biến màu riêng */
 .ph-qa { --eb-100: #f5f5f4; }
 /* Dòng đang được giữ: nhấc lên, không bôi chọn chữ (docs/ui-motion.md) */
-.ph-brow { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: transform .2s cubic-bezier(.3, .75, .1, 1), box-shadow .2s; }
-.ph-brow.held { transform: scale(1.02); box-shadow: 0 10px 28px rgba(28, 25, 23, .18), 0 0 0 1px rgba(28, 25, 23, .06); position: relative; z-index: 2; }
-@media (prefers-reduced-motion: reduce) { .ph-brow { transition: none; } }
+:is(.ph-brow, .ph-prow) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: transform .2s cubic-bezier(.3, .75, .1, 1), box-shadow .2s; }
+:is(.ph-brow, .ph-prow).held { background: #fff; transform: scale(1.02); box-shadow: 0 10px 28px rgba(28, 25, 23, .18), 0 0 0 1px rgba(28, 25, 23, .06); position: relative; z-index: 2; }
+@media (prefers-reduced-motion: reduce) { :is(.ph-brow, .ph-prow) { transition: none; } }
+/* Chuột rê qua (chỉ thiết bị có chuột, chủ chốt 25/12): dòng lịch và ô check-in đậm lên nhẹ */
+@media (hover: hover) {
+  .ph-brow:hover { background: linear-gradient(rgba(28, 26, 23, .03) 0 0) #fff; }
+  .ph-ckbtn:hover { background: rgba(28, 26, 23, .05); }
+}

@@ -101,6 +101,29 @@ textarea {
   font-family: 'Inter', sans-serif;
 }
 
+/* ---- Chọn chữ ----
+   Nút và mọi thứ bấm được: chạm giữ không bôi chọn chữ, không hiện menu của máy (chủ chốt 25/12). Khay dưới cùng thì cả
+   khay lẫn nền tối: giữ một dòng ở Home là khay trượt lên ngay dưới ngón tay, Android sẽ chọn chữ nằm ở đó. */
+button,
+[role="button"],
+.tap,
+.ebs-ov,
+.dps-ov {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Vẫn chọn / chép được, kể cả khi nằm trong dòng bấm được: ô nhập, số điện thoại, ghi chú (class "copyable") */
+input,
+textarea,
+[contenteditable="true"],
+.copyable {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
 /* ---- PWA Touch Behavior ---- */
 * {
   -webkit-tap-highlight-color: transparent;

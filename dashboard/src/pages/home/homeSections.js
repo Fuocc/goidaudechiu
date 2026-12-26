@@ -2,13 +2,13 @@
 // Logic thuần, không React. `now` = 'HH:MM' của hôm nay; ngày khác thì null (không có trạng thái "lúc này").
 import { isHoldBooking } from '../../utils/booking.js';
 import { hm12 } from '../bookings/editBooking.js';
-import { onlyHold } from './checkInSteps.js';
+import { needsWork, onlyHold } from './checkInSteps.js';
 import { byCreated, groupGuests, groupOrder } from '../bookings/groupView.js';
 
 const hm = (t) => String(t || '').slice(0, 5);
 // Cùng giờ → theo thứ tự khách trong nhóm, không theo thứ tự server trả về (#61)
 const byStart = (a, b) => hm(a.start_time).localeCompare(hm(b.start_time)) || byCreated(a, b);
-const customerName = (b) => b.customers?.name || b.temporary_name || 'Khách';
+const customerName = (b) => b.temporary_name || b.customers?.name || 'Khách';
 const keyOf = (b) => b.group_booking_id || b.id;
 const codes = (b) => (b.service_list || []).map(s => s.shortcodes?.[0]).filter(Boolean).join(', ');
 
@@ -49,7 +49,6 @@ const bookingRows = (list, contactName) => byCustomer(list).map(members => ({
 export function homeSections({ bookings = [], employees = [], schedules = [], now = null }) {
   const live = bookings.filter(b => b.status !== 'cancelled' && !isHoldBooking(b));
   const arrived = live.filter(b => b.status === 'arrived');
-  const needsWork = (b) => onlyHold(b) || !b.employee_id;
 
   // Tên khách đặt và tên từng khách ("Khách của …") tính trên cả nhóm trong ngày, không theo ai đã tới (#61)
   const contactName = new Map();
@@ -77,7 +76,7 @@ export function homeSections({ bookings = [], employees = [], schedules = [], no
   const serving = byCustomer(servingList).map(members => ({
     customer: contactName.get(keyOf(members[0])),
     rows: members.map(b => ({
-      booking: b, employee: empById.get(b.employee_id) || { id: b.employee_id, name: b.employees?.name || '' },
+      booking: b, guest: guestName.get(b.id), employee: empById.get(b.employee_id) || { id: b.employee_id, name: b.employees?.name || '' },
       codes: codes(b), until: hm12(hm(b.end_time)),
       progress: progressOf(b, now), conflict: clashes(b, live)
     }))
@@ -106,4 +105,11 @@ export function homeSections({ bookings = [], employees = [], schedules = [], no
     finished: bookingRows([...live.filter(b => b.status === 'completed'), ...overdue], contactName)
       .map(r => ({ ...r, unpaid: r.members.some(m => m.status === 'arrived') }))
   };
+}
+
+// Thẻ "Trống lịch": hôm nay hiện khi không còn lịch nào đang mở, dù đã có lịch hoàn thành (chủ chốt 25/12);
+// ngày khác chỉ hiện khi cả ngày không có lịch nào.
+export function showEmptyCard(sections, today) {
+  const open = sections.upcoming.length || sections.unassigned.length || sections.serving.length;
+  return !open && (today || !sections.finished.length);
 }

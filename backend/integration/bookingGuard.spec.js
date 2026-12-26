@@ -753,6 +753,44 @@ describe('Check-in nhóm khách + Late arrival grace', () => {
     assert.equal((await rowOf(b.id)).status, 'confirmed');
   });
 
+  // --- Chỉ check-in khách đang chờ (docs/booking-rules.md › "Check-in only from waiting"); cần sql/2026-12-25_booking_guard_expect.sql ---
+  test('check-in khách đã "Đã tới" → 200, giữ giờ bắt đầu cũ, không có undo', S, async () => {
+    const b = await h.insertFixture({ employeeId: h.employee(0).id, bedId: h.ctx.beds[0].id, date: h.TODAY, start: h.toHHMM(nowMin - 40), end: h.toHHMM(nowMin + 20), name: 'Arrived', status: 'arrived' });
+    const r = await h.staffCheckIn(b.id);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.already, true);
+    assert.equal(r.data.undo, undefined);
+    assert.equal(hhmm((await rowOf(b.id)).start_time), hhmm(b.start_time));
+  });
+
+  test('check-in lịch đã hoàn thành → 409 NOT_WAITING, lịch y nguyên', S, async () => {
+    const b = await h.insertFixture({ employeeId: h.employee(0).id, bedId: h.ctx.beds[0].id, date: h.TODAY, start: h.toHHMM(nowMin - 70), end: h.toHHMM(nowMin - 10), name: 'Done', status: 'completed' });
+    const r = await h.staffCheckIn(b.id);
+    assert.equal(r.status, 409, JSON.stringify(r.data));
+    assert.equal(r.data.code, 'NOT_WAITING');
+    assert.equal((await rowOf(b.id)).status, 'completed');
+  });
+
+  test('nhiều lần check-in cùng một khách CÙNG LÚC → đúng một lần được ghi, các lần kia báo đã check-in', S, async () => {
+    const b = await h.insertFixture({ employeeId: h.employee(0).id, bedId: h.ctx.beds[0].id, date: h.TODAY, start: h.toHHMM(Math.floor((nowMin - 10) / 5) * 5), end: h.toHHMM(Math.floor((nowMin - 10) / 5) * 5 + 60), name: 'Race' });
+    const results = await Promise.all(RACERS.map(() => h.staffCheckIn(b.id)));
+    assert.deepEqual(results.map(r => r.status), RACERS.map(() => 200), JSON.stringify(results.map(r => r.data)));
+    assert.equal(results.filter(r => !r.data.already).length, 1);
+  });
+
+  test('Cả nhóm có một khách đã tới, một đã xong → chỉ khách đang chờ được check-in', S, async () => {
+    const { a, b } = await arrivingGroup();
+    const done = await h.insertFixture({ employeeId: h.employee(2).id, bedId: h.ctx.beds[2].id, date: h.TODAY, start: h.toHHMM(nowMin - 70), end: h.toHHMM(nowMin - 10), groupId: a.group_booking_id, name: 'Arrive C', status: 'completed' });
+    assert.equal((await h.staffCheckIn(b.id, { scope: 'booking' })).status, 200);
+    const was = await rowOf(b.id);
+    const r = await h.staffCheckIn(a.id, { scope: 'group' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.checked_in, 1);
+    assert.equal((await rowOf(a.id)).status, 'arrived');
+    assert.deepEqual(await rowOf(b.id), was);
+    assert.equal((await rowOf(done.id)).status, 'completed');
+  });
+
   // --- #52: check-in từ Home kèm dịch vụ / nhân viên vừa chọn — ghi cùng 1 lần với giờ mới ---
   async function serviceListOf(id) {
     const { data, error } = await h.supabase.from('booking_services').select('service_id').eq('booking_id', id).order('position');
@@ -1871,6 +1909,24 @@ describe('Hủy lịch + Hoàn tác (#53)', () => {
     const u = await h.undo([r.data.undo]);
     assert.equal(u.status, 200, JSON.stringify(u.data));
     for (const id of [a.id, b.id]) assert.equal((await h.bookingRow(id)).status, 'confirmed');
+  });
+
+  // Chủ chốt 25/12: check-in từ Home có "Hoàn tác" — docs/booking-rules.md › "Check-in from Home"
+  test('check-in cả nhóm → trả kèm undo; Hoàn tác đưa mọi khách về đúng trạng thái, giờ, NV, giường', T, async () => {
+    const groupId = crypto.randomUUID();
+    const at = { start: '15:00', end: '16:00', groupId };
+    const a = await h.insertFixture({ ...at, employeeId: h.employee(0).id, bedId: h.ctx.beds[0].id, name: 'In A' });
+    const b = await h.insertFixture({ ...at, employeeId: h.employee(1).id, bedId: h.ctx.beds[1].id, name: 'In B' });
+    const before = [await h.bookingRow(a.id), await h.bookingRow(b.id)];
+    const r = await h.staffCheckIn(a.id, { scope: 'group', allowConflict: true });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal((await h.bookingRow(b.id)).status, 'arrived');
+    const u = await h.undo([r.data.undo]);
+    assert.equal(u.status, 200, JSON.stringify(u.data));
+    for (const was of before) {
+      const row = await h.bookingRow(was.id);
+      for (const f of ['status', 'start_time', 'end_time', 'service_id', 'employee_id', 'employee_picked', 'bed_id']) assert.equal(row[f], was[f], f);
+    }
   });
 });
 

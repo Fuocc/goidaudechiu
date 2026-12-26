@@ -1,6 +1,6 @@
 import 'react-toastify/dist/ReactToastify.css';
 import { ToastContainer } from 'react-toastify';
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth, useUser } from '@clerk/clerk-react';
 import Login from './pages/Login';
@@ -8,6 +8,9 @@ import Login from './pages/Login';
 import Customers from './pages/Customers';
 import Employees from './pages/Employees';
 import Services from './pages/Services';
+import BootHome from './pages/home/BootHome';
+import { bootAsHome, rememberSignedIn, wasSignedIn } from './pages/home/homeLoading';
+import { useIsMobile } from './hooks/useIsMobile';
 import Bookings from './pages/Bookings';
 import Branches from './pages/Branches';
 import EmployeeSchedules from './pages/EmployeeSchedules';
@@ -19,6 +22,8 @@ import ErrorBoundary from './components/ErrorBoundary';
 import { ConfirmProvider } from './components/ConfirmDialog';
 import { AppUIProvider } from './context/AppUIContext';
 import { setAuthTokenGetter } from './api';
+import { usePhoneTopColor } from './hooks/usePhoneTopColor';
+import { TOP_LEVEL } from './utils/phoneTopColor';
 
 const VALID_ROLES = ['staff', 'admin', 'dev'];
 
@@ -31,6 +36,11 @@ function App() {
   const userRole = user?.publicMetadata?.role;
   const isAdmin = userRole === 'admin' || userRole === 'dev';
 
+  // Lần mở app sau hiện sẵn khung Home trong lúc chờ đăng nhập (BootHome); đăng xuất là quên
+  const isMobile = useIsMobile();
+  const allowed = !!userId && VALID_ROLES.includes(userRole);
+  useLayoutEffect(() => { if (isLoaded) rememberSignedIn(allowed); }, [isLoaded, allowed]);
+
   // Mỗi request API tự lấy token mới nhất từ Clerk (không lưu token vào localStorage).
   // useLayoutEffect (không phải useEffect): React chạy mọi layout effect trước useEffect của component con
   // trong cùng lần commit → getter đã sẵn sàng khi Bookings/Sidebar gọi API lần đầu (tránh loạt 401 + retry).
@@ -40,11 +50,17 @@ function App() {
     try { localStorage.removeItem('sb_access_token'); } catch (e) { /* ignore */ }
   }, [userId, getToken]);
 
+  // Thanh trạng thái trên điện thoại: mặc định theo nền của trang (Home, Chỉnh lịch, Chat… tự đặt màu riêng)
+  const mainRef = useRef(null);
+  const inApp = isLoaded && !!userId && !(user && !VALID_ROLES.includes(userRole));
+  usePhoneTopColor(inApp, mainRef, TOP_LEVEL.page);
+
   const handleLogout = async () => {
     setAuthTokenGetter(null);
     await signOut();
   };
 
+  if (!isLoaded && bootAsHome({ phone: isMobile, path: location.pathname, signedInBefore: wasSignedIn() })) return <BootHome />;
   if (!isLoaded) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
@@ -71,7 +87,7 @@ function App() {
       <AppUIProvider>
         <div className="app-layout">
           <Sidebar user={user} onLogout={handleLogout} />
-          <div className="main-content">
+          <div className="main-content" ref={mainRef}>
             <div className="page-content">
               <ErrorBoundary resetKey={location.pathname}>
                 <Routes>

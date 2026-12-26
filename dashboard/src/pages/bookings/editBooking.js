@@ -64,14 +64,20 @@ export function dateLabel(dateStr, start) {
   return `${wd}, ${d} tháng ${m}${start ? `, ${hm12(start)}` : ''}`;
 }
 
-// Dòng dưới tên khách: nhóm → "Nhóm của {người đặt} (n người)"; tên tạm → "Khách lạ"; khách có hồ sơ → SĐT
+// Tên khách đặt của nhóm: khách mang đúng tên hồ sơ trước, rồi khách đặt online (tên khách gõ trên lịch, #61)
+export function contactName(members = []) {
+  const linked = members.filter(m => m.customers?.name);
+  const contact = linked.find(m => !m.temporary_name) || linked[0];
+  return contact ? contact.temporary_name || contact.customers.name : '';
+}
+
+// Dòng dưới tên khách: nhóm → "Nhóm của {người đặt} (n người)"; không có hồ sơ → "Khách lạ"; có hồ sơ → SĐT
 export function guestLine(booking, members = []) {
   if (members.length > 1) {
-    const contact = members.find(m => m.customers?.name)?.customers?.name
-      || booking?.customers?.name || booking?.temporary_name || '';
+    const contact = contactName(members) || booking?.temporary_name || booking?.customers?.name || '';
     return `Nhóm của ${contact} (${members.length} người)`;
   }
-  if (!booking?.customers || booking?.temporary_name) return 'Khách lạ';
+  if (!booking?.customers) return 'Khách lạ';
   return booking.customers.phone || 'Khách quen';
 }
 
@@ -91,7 +97,7 @@ export function busyStaffSheet({ employees = [], schedules = [], bookings = [], 
   const clash = bookings.find(b => b.id !== bookingId && b.status !== 'cancelled' && empOf(b) === employeeId
     && toMin(b.start_time) < e && s < toMin(b.end_time));
   if (clash) {
-    const who = clash.customers?.name || clash.temporary_name || 'Khách';
+    const who = clash.temporary_name || clash.customers?.name || 'Khách';
     return { ...base, title: `${name} đã có lịch lúc này`, subtitle: `${who} · ${range12(clash.start_time, clash.end_time)}` };
   }
   const sc = schedules.find(x => x.employee_id === employeeId && !x.is_day_off && x.start_time && x.end_time);

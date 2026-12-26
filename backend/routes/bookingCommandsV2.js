@@ -9,11 +9,11 @@ const { loadTourOrder, sortByTourOrder } = require('../lib/tourOrder');
 const { signUndoAction } = require('../lib/undoToken');
 const { checkInBooking } = require('../lib/checkIn');
 const { changeBooking, changeStatus, reassignEmployee } = require('../lib/bookingChange');
-const { asksToRestore, toBookingChange, normalizeScope, guestChoice, matchContact, bareName, serviceGuestChoice, aiChoices, closestServices, toCreateServices } = require('../lib/aiBookingChange');
+const { asksToRestore, toBookingChange, normalizeScope, guestChoice, matchContact, bareName, serviceGuestChoice, aiChoices, closestServices, toCreateServices, daysSeen } = require('../lib/aiBookingChange');
 const { SERVICE_LIST_SELECT, withServiceList, serviceNames } = require('../lib/serviceList');
 const { placeBookings, withMessages, summarizeConflicts } = require('../lib/bookingEngine');
 const { branchDayHours } = require('../lib/branchHours');
-const { issueConfirmToken, consumeConfirmToken, rememberPending, peekPending } = require('../lib/confirmToken');
+const { issueConfirmToken, consumeConfirmToken, rememberPending, peekPending, seenInToken } = require('../lib/confirmToken');
 
 /*
  * AI không bao giờ tự chồng lịch (docs/booking-rules.md › Booking rules). Bị chặn (NV bận / ngoài ca / hết giường / không ai
@@ -28,7 +28,7 @@ function aiOverride(context, tool, params) {
 }
 
 // failed = kết quả không lưu được từ booking engine / check-in: { conflicts, refused? }
-function aiBlocked(context, tool, params, { conflicts = [], refused } = {}, prefix = '') {
+function aiBlocked(context, tool, params, { conflicts = [], refused, days } = {}, prefix = '') {
   // Từ chối hẳn (VD vượt qua nửa đêm) → không có confirm_token, "Vẫn lưu" cũng không lưu được
   if (refused) return { success: false, blocked: true, code: refused.code, reason: `${prefix}${refused.message}` };
   const uid = context.req?.auth?.id;
@@ -41,7 +41,7 @@ function aiBlocked(context, tool, params, { conflicts = [], refused } = {}, pref
   };
   if (uid) {
     const { confirm_token: _old, ...args } = params;
-    result.confirm_token = issueConfirmToken({ uid, tool, params: args, conflicts });
+    result.confirm_token = issueConfirmToken({ uid, tool, params: args, conflicts, seen: days });
     result.confirm_hint = 'Hỏi người dùng có muốn "Vẫn lưu" không (nêu rõ lý do ở trên). Nếu đồng ý → gọi lại ĐÚNG tool này với ĐÚNG tham số cũ, thêm confirm_token. Nếu không → hỏi họ muốn đổi giờ hay nhân viên.';
     rememberPending(uid, { tool, args: { ...args, confirm_token: result.confirm_token }, token: result.confirm_token });
   }
@@ -223,7 +223,7 @@ const spaTools = [
   },
   {
     name: "check_in_booking",
-    description: "Cập nhật khách đã đến: tự động set giờ hiện tại (làm tròn 5 phút) làm start_time, tính lại end_time theo dịch vụ, cập nhật status = arrived. Lịch nhóm → mặc định check-in cả nhóm; scope = booking khi người dùng chỉ nói 1 khách đến. Gọi sau search_bookings.",
+    description: "Cập nhật khách đã đến: tự động set giờ hiện tại (làm tròn 5 phút) làm start_time, tính lại end_time theo dịch vụ, cập nhật status = arrived. Lịch nhóm → mặc định check-in cả nhóm; scope = booking khi người dùng chỉ nói 1 khách đến. Trả already:true → khách đã check-in từ trước, không đổi gì (nói đúng như vậy). Gọi sau search_bookings.",
     parameters: {
       type: "object",
       properties: {
@@ -672,7 +672,7 @@ async function executeTool(toolName, params, context) {
       if (groupIds.length > 0) {
         const { data: groupBookings } = await byStatus(supabase
           .from('bookings')
-          .select('id, temporary_name, start_time, status, group_booking_id, employees(id, name)')
+          .select('id, temporary_name, booking_date, start_time, status, group_booking_id, employees(id, name)')
           .in('group_booking_id', groupIds));
         siblings = groupBookings || [];
       }
@@ -945,12 +945,18 @@ async function executeTool(toolName, params, context) {
     // Token chỉ gắn với thay đổi (lịch + phạm vi), không với guest_confirmed / tên gợi ý
     const tokenParams = { booking_id: params.booking_id, scope, confirm_token: params.confirm_token };
     // Khách trễ: giờ mới chồng lên lịch kế tiếp của NV → chặn + confirm_token, xác nhận rồi mới check-in
-    const checkIn = await checkInBooking(params.booking_id, context.req.app.get('broadcastSSE'), {
+    // Ngày Chat đã thấy khi tìm lịch, và ngày lúc hỏi "Vẫn lưu?" (ưu tiên): lịch đã sang ngày khác → không check-in.
+    // Nhớ suốt lệnh này: model gọi lại sau khi bị báo "vừa thay đổi" (không tìm lại, không kèm token) thì vẫn bị từ chối
+    const { req } = context;
+    req.seenDays = { ...req.seenDays, ...seenInToken(params.confirm_token) };
+    const { days, ...checkIn } = await checkInBooking(params.booking_id, req.app.get('broadcastSSE'), {
       source: 'ai',
       scope,
+      days: req.seenDays,
       override: aiOverride(context, 'check_in_booking', tokenParams)
     });
-    if (checkIn.blocked) return aiBlocked(context, 'check_in_booking', tokenParams, checkIn, 'Chưa check-in: ');
+    req.seenDays = { ...days, ...req.seenDays };
+    if (checkIn.blocked) return aiBlocked(context, 'check_in_booking', tokenParams, { ...checkIn, days }, 'Chưa check-in: ');
     return checkIn;
   }
 
@@ -1594,10 +1600,11 @@ ${employeesStr}
           toolResult = { error: `Lỗi hệ thống khi chạy ${toolCall.name}. Hãy báo lại cho người dùng, không thử lại.` };
         }
 
+        req.seenDays = daysSeen(req.seenDays, toolCall.name, toolResult);
         toolLog.push({ tool: toolCall.name, params: toolCall.args, result: toolResult });
         const action = buildAction(toolCall.name, toolResult);
         // Ký ngay sau tool (trước tool kế tiếp) để dấu vân tay `after` đúng là trạng thái sau thao tác này
-        if (action) actions.push(await signUndoAction(action, req.auth?.id));
+        if (action) actions.push(await signUndoAction(action, req.auth?.id, action.type === 'check_in' ? toolResult.bookings : undefined));
 
         responseParts.push({
           functionResponse: {

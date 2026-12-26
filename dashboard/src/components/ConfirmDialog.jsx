@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { backSupported, openBackLayer } from '../hooks/useBackClose';
+import { LEVEL } from '../utils/backLayers';
 
 /**
  * Hộp thoại xác nhận thay cho window.confirm() (hộp thoại trình duyệt chặn luồng, lệch giao diện app).
@@ -34,7 +36,7 @@ export function ConfirmProvider({ children }) {
     const previouslyFocused = document.activeElement;
     confirmBtnRef.current?.focus();
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !backSupported()) {
         // capture + stopPropagation: Esc chỉ đóng hộp xác nhận, không đóng luôn modal bên dưới
         e.preventDefault();
         e.stopPropagation();
@@ -42,7 +44,9 @@ export function ConfirmProvider({ children }) {
       }
     };
     document.addEventListener('keydown', onKeyDown, true);
+    const offBack = openBackLayer(LEVEL.confirm, () => close(false));
     return () => {
+      offBack();
       document.removeEventListener('keydown', onKeyDown, true);
       if (previouslyFocused && typeof previouslyFocused.focus === 'function') previouslyFocused.focus();
     };

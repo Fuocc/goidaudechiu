@@ -286,7 +286,7 @@ export default function BookingDetailModal({
                       {detailCustomerView === 'selected' && (
                         <div className="customer-info py-0 cursor-pointer" onClick={() => setDetailCustomerView('searching')} {...clickableProps(() => setDetailCustomerView('searching'))}>
                           <div className="booking-row-title">{detailEdit.customer_name}</div>
-                          <div className="customer-phone">{detailEdit.customer_phone}</div>
+                          <div className="customer-phone copyable">{detailEdit.customer_phone}</div>
                         </div>
                       )}
 

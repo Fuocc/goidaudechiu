@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { X } from '@phosphor-icons/react';
+import { backSupported, useBackClose } from '../../hooks/useBackClose';
+import { LEVEL } from '../../utils/backLayers';
 import { dayState, monthTitle, monthWeeks, monthsToShow, quickPicks } from './datePicker';
 import { getLogicalDate } from './helpers';
 import { toDateStr } from '../../utils/time';
@@ -12,7 +13,8 @@ const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 // value = ngày đang chọn ('YYYY-MM-DD'). allowPast = lịch đã xong / đã hủy: ngày đã qua bấm được như thường
 // và lịch có thêm 6 tháng trước; lịch sắp tới thì ngày đã qua xám, không bấm được.
 // Chọn một ngày (hoặc lối tắt) → vòng chọn hiện lên rồi ~220ms sau onClose(ngày);
-// nút X, kéo xuống, bấm nền tối hoặc Esc → onClose(undefined).
+// kéo tay kéo / tiêu đề xuống, bấm nền tối, Esc hoặc quay lại (Android) → onClose(undefined). Không có nút X (chủ chốt 25/12);
+// nút "Đóng" ẩn dành cho trình đọc màn hình và bàn phím, chỉ hiện khi bàn phím đi tới.
 export default function DatePickerSheet({ open, value, allowPast = false, onClose }) {
   const [mounted, setMounted] = useState(open);
   const [shown, setShown] = useState(false);
@@ -48,8 +50,10 @@ export default function DatePickerSheet({ open, value, allowPast = false, onClos
     if (sc && el) sc.scrollTop = el.offsetTop - 24;
   }, [open, mounted]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const dismiss = () => { clearTimeout(closing.current); closing.current = 0; onClose?.(undefined); };
+  useBackClose(open, dismiss, LEVEL.sheet);
   useEffect(() => {
-    if (!open) return;
+    if (!open || backSupported()) return;
     const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose?.(undefined); } };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
@@ -63,7 +67,6 @@ export default function DatePickerSheet({ open, value, allowPast = false, onClos
     clearTimeout(closing.current);
     closing.current = setTimeout(() => { closing.current = 0; onClose?.(d); }, 220);
   };
-  const dismiss = () => { clearTimeout(closing.current); closing.current = 0; onClose?.(undefined); };
 
   const onDown = (e) => {
     const el = sheetRef.current;
@@ -98,7 +101,7 @@ export default function DatePickerSheet({ open, value, allowPast = false, onClos
         <div className="dps-grip" {...dragProps}><span /></div>
         <div className="dps-head" {...dragProps}>
           <h3 className="dps-title">Chọn ngày</h3>
-          <button type="button" className="dps-x tap" aria-label="Đóng" onClick={dismiss}><X size={24} color="#1c1a17" /></button>
+          <button type="button" className="dps-close" onClick={dismiss}>Đóng</button>
         </div>
         <div className="dps-quick" role="group" aria-label="Chọn nhanh">
           {quickPicks(today).map(p => (

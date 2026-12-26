@@ -2,6 +2,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Bed, Check } from '@phosphor-icons/react';
 import Roll from '../../components/motion/Roll';
 import SelectScreen from './SelectScreen';
+import { useBackClose } from '../../hooks/useBackClose';
+import { LEVEL } from '../../utils/backLayers';
 import SummaryTray from './SummaryTray';
 import { vnd } from './editBooking';
 import art from '../../assets/edit-booking/sheet-service.webp';
@@ -64,6 +66,7 @@ export default function ServicePickerSheet({ open, services, initial, focusId, o
     if (result.kind === 'placeholder' && onPlaceholder) onPlaceholder();
     else onClose(result.kind === 'save' ? result.ids : null);
   };
+  useBackClose(open, finish, LEVEL.picker);
   const saveLabel = sum.count > 0 || result.kind !== 'none'; // bỏ hết dịch vụ cũng là một thay đổi → "Lưu"
   const shown = cats.filter(c => counts[c]);
 

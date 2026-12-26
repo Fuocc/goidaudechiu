@@ -6,6 +6,9 @@ import {
 import { ActionsChevron, AddPlus, OpenCaret, StaffStar } from './figmaIcons';
 import { getInitial } from '../../utils/format';
 import { installTapRipple } from '../../components/motion/tapRipple';
+import { usePhoneTopColor } from '../../hooks/usePhoneTopColor';
+import { useKeyboardView } from '../../hooks/useKeyboardView';
+import { TOP_LEVEL } from '../../utils/phoneTopColor';
 import { setCollapsed } from '../../components/motion/collapse';
 import Roll from '../../components/motion/Roll';
 import ServiceListEditor from './ServiceListEditor';
@@ -13,12 +16,16 @@ import ServicePickerSheet from './ServicePickerSheet';
 import StaffPickerScreen from './StaffPickerScreen';
 import TimePickerScreen from './TimePickerScreen';
 import CustomerPickerScreen from './CustomerPickerScreen';
+import CreateCustomerScreen from './CreateCustomerScreen';
+import { carryName } from './customerForm';
 import { GroupSections } from './GroupGuests';
 import { groupAction, groupGuests, groupTotal } from './groupView';
 import EditSheet, { SheetLine } from './EditSheet';
+import { useBackClose } from '../../hooks/useBackClose';
+import { LEVEL } from '../../utils/backLayers';
 import { applyPicks, initialServiceIds, resetToPlaceholder, serviceLookup, summarize } from './serviceList';
 import {
-  STATUS_OPTIONS, busyStaffSheet, conflictSheet, dateLabel, guestLine, hm12, primaryAction,
+  STATUS_OPTIONS, busyStaffSheet, conflictSheet, contactName, dateLabel, guestLine, hm12, primaryAction,
   screenStatus, staffAvailability, statusChange, statusMeta
 } from './editBooking';
 import heroBooked from '../../assets/edit-booking/hero-booked.webp';
@@ -41,7 +48,7 @@ const toHHMM = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m %
 export default function EditBookingScreen({
   booking, edit, members, services, lookup, employees, schedules, dayBookings, loadedDate,
   isModified, busy, onEditChange, onDateTime, onServiceIds, onSave, onStatus, onClose, loadDay,
-  group = false, onOpenGuest, onAddGuest, intent = null, onAutoSave = async () => true, onNewCustomer, searchCustomers,
+  group = false, onOpenGuest, onAddGuest, intent = null, onAutoSave = async () => true, searchCustomers, saveCustomer,
   onGuestServices = async () => true,
   onGuestStaff = async () => true,
   onLeaveGroup = async () => true
@@ -55,6 +62,7 @@ export default function EditBookingScreen({
   const staffNextRef = useRef(intent === 'service+staff'); // chọn dịch vụ xong thì hỏi luôn nhân viên, lưu một lần
   const [timePicker, setTimePicker] = useState(intent === 'time');
   const [custPicker, setCustPicker] = useState(false);
+  const [newCust, setNewCust] = useState({ open: false, query: '' }); // C1, mở đè lên màn chọn khách
   const [sheet, setSheet] = useState(null); // { type, data, closing }
   const answerRef = useRef(null); // resolve của khay đang mở
   const wantTimeRef = useRef(false); // bấm "Chọn giờ khác" trong khay vướng mắc
@@ -68,6 +76,14 @@ export default function EditBookingScreen({
   const [saveTick, setSaveTick] = useState(0);
   const markSave = () => { pendingRef.current = true; setSaveTick(t => t + 1); };
 
+  const heroRef = useRef(null);
+  usePhoneTopColor(true, heroRef, TOP_LEVEL.edit);
+
+  // Gõ tên / ghi chú: nút dưới cùng nằm sau bàn phím, ô đang gõ cuộn lên trên bàn phím
+  const frameRef = useRef(null);
+  const scrollRef = useRef(null);
+  useKeyboardView(true, frameRef, scrollRef);
+
   useEffect(() => { installTapRipple(); }, []);
 
   // Thanh dưới cùng: cuộn xuống thì ẩn; cuộn lên, hoặc dừng cuộn quá 3.5s, thì hiện lại
@@ -78,6 +94,8 @@ export default function EditBookingScreen({
     const y = e.currentTarget.scrollTop;
     const dy = y - lastYRef.current;
     lastYRef.current = y;
+    // Màn tự cuộn khi đang gõ: thanh đứng yên sau bàn phím, để đóng bàn phím là thấy lại ngay
+    if (e.currentTarget.contains(document.activeElement) && document.activeElement.matches('textarea')) { setBarAway(false); return; }
     if (dy > 2 && y > 8) setBarAway(true);
     else if (dy < -2) setBarAway(false);
     clearTimeout(idleRef.current);
@@ -90,7 +108,7 @@ export default function EditBookingScreen({
   const name = booking.temporary_name || booking.customers?.name || 'Khách';
   const [nameDraft, setNameDraft] = useState(null); // tên đang gõ (null = không sửa)
   const isGroup = members.length > 1;
-  const contact = (members.find(m => m.customers?.name)?.customers?.name) || name;
+  const contact = contactName(members) || name;
   const ids = edit.service_ids || [];
   const total = summarize(ids, lookup).price;
   // Lịch nhóm (Figma G1): mỗi khách một khối; sửa ngày giờ / ghi chú / trạng thái áp cho cả nhóm
@@ -172,6 +190,7 @@ export default function EditBookingScreen({
     if (!isModified || await saveEdits()) then();
   };
   const goBack = () => leave(onClose);
+  useBackClose(true, goBack, LEVEL.edit);
   const openGuest = (member, intentKey) => leave(() => onOpenGuest?.(member, intentKey));
 
   const changeStatus = async (to) => {
@@ -272,9 +291,9 @@ export default function EditBookingScreen({
   const sheetOpen = !!sheet && !sheet.closing;
 
   return (
-    <div className="eb" role="dialog" aria-modal="true" aria-label={group ? 'Lịch nhóm' : 'Chỉnh lịch'}>
-      <div className="eb-scroll" onScroll={onScroll}>
-        <div className="eb-hero">
+    <div className="eb" ref={frameRef} role="dialog" aria-modal="true" aria-label={group ? 'Lịch nhóm' : 'Chỉnh lịch'}>
+      <div className="eb-scroll" ref={scrollRef} onScroll={onScroll}>
+        <div className="eb-hero" ref={heroRef}>
           <img className="eb-hero-img" src={group && status === 'booked' ? heroGroup : HERO[status]} alt="" aria-hidden="true" />
           <div className="eb-top">
             <button type="button" className="eb-back tap" aria-label="Quay lại" onClick={goBack}>
@@ -289,28 +308,28 @@ export default function EditBookingScreen({
           </button>
         </div>
 
-        <div className="eb-sheet">
+        <div className="eb-sheet" data-keyboard-pad>
           <div className="eb-details">
-            <label className="eb-name tap">
+            <label className="eb-name tap" data-field>
               <textarea ref={nameRef} rows={1} className="eb-name-in" value={nameDraft ?? shownName} aria-label="Tên khách"
                 autoComplete="off" spellCheck={false} enterKeyHint="done"
                 onChange={e => setNameDraft(e.target.value.replace(/\n/g, ' '))} onBlur={commitName}
                 onKeyDown={e => {
                   if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
-                  if (e.key === 'Escape') { setNameDraft(null); e.currentTarget.blur(); }
+                  if (e.key === 'Escape') { e.preventDefault(); setNameDraft(null); e.currentTarget.blur(); }
                 }} />
             </label>
             <div className="eb-field tap" role="button" tabIndex={0} onClick={openCustPicker}
               onKeyDown={e => { if (e.key === 'Enter') openCustPicker(); }}>
               {group ? <Users size={20} /> : <PersonSimpleRun size={20} />}
-              <span><Roll text={group ? `${shownName} (${members.length} người)` : guestLine(booking, members)} /></span>
+              <span className={!group && booking.customers?.phone ? 'copyable' : undefined}><Roll text={group ? `${shownName} (${members.length} người)` : guestLine(booking, members)} /></span>
             </div>
             <div className="eb-field tap" role="button" tabIndex={0} onClick={openDateSheet}
               onKeyDown={e => { if (e.key === 'Enter') openDateSheet(); }}>
               <CalendarDots size={20} />
               <span><Roll text={dateLabel(edit.booking_date, edit.start_time)} /></span>
             </div>
-            <label className="eb-field eb-note tap">
+            <label className="eb-field eb-note tap" data-field>
               <NoteBlank size={20} />
               <textarea ref={noteRef} rows={1} value={edit.notes || ''} placeholder="Thêm ghi chú"
                 onFocus={() => setNoteFocus(true)} onBlur={commitNote}
@@ -389,8 +408,15 @@ export default function EditBookingScreen({
         onClose={() => setCustPicker(false)}
         onPick={pickCustomer}
         onWalkIn={pickWalkIn}
-        onNew={q => { setCustPicker(false); onNewCustomer?.(q); }}
+        onNew={q => setNewCust({ open: true, query: carryName(q, { shownName, ownName: contactBooking.temporary_name }) })}
         search={searchCustomers}
+      />
+      <CreateCustomerScreen
+        open={newCust.open}
+        query={newCust.query}
+        onClose={() => setNewCust(s => ({ ...s, open: false }))}
+        onSaved={c => { setNewCust(s => ({ ...s, open: false })); pickCustomer(c); }}
+        save={saveCustomer}
       />
 
       <ServicePickerSheet

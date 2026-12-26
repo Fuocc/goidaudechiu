@@ -305,7 +305,7 @@ export default function NotificationPanel({
 
                             {/* Notes (If present) */}
                             {notesText && !reschedulePattern.test(notesText) && (
-                              <p className="notif-card-notes-text">
+                              <p className="notif-card-notes-text copyable">
                                 Note: {notesText}
                               </p>
                             )}

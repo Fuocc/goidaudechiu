@@ -97,3 +97,25 @@
 .ss-time-t { flex: 1; font-size: 16px; font-weight: 500; line-height: 19px; color: #1c1a17; }
 .ss-time-i { display: grid; place-items: center end; width: 20px; height: 19px; }
 .ss-dot { width: 8px; height: 8px; border-radius: 50%; background: #E6A02A; }
+
+/* Thêm khách hàng mới (C1, Figma 58758:1499): cả form cuộn, thanh "Lưu" nằm dưới cùng */
+.cf .ss-scroll { padding: 32px 12px calc(121px + env(safe-area-inset-bottom)); }
+.cf-head { display: flex; flex-direction: column; gap: 32px; padding: 0 12px; margin-bottom: 48px; }
+.cf-av { position: relative; display: grid; place-items: center; width: 80px; height: 80px; border-radius: 25px; background: #fcf3e9; color: #e6a02a; }
+.cf-edit.tap { position: absolute; right: -8px; bottom: -8px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 2px solid #fff; border-radius: 10px; background: rgba(255, 255, 255, .5); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: #78716c; cursor: pointer; }
+.cf-fields { display: flex; flex-direction: column; gap: 24px; }
+.cf-f { display: flex; flex-direction: column; gap: 10px; }
+.cf-l { font-size: 16px; font-weight: 500; line-height: 19px; color: #1c1a17; }
+.cf .cf-in, .cf-cc { box-sizing: border-box; height: 48px; padding: 0 15px; border: 1px solid #e7e5e4; border-radius: 12px; background: #fff; font-family: Inter, var(--font-sans, sans-serif); font-size: 16px !important; color: #1c1a17; }
+.cf .cf-in { display: block; width: 100%; min-width: 0; margin: 0; outline: 0; box-shadow: none; -webkit-appearance: none; appearance: none; transition: border-color .15s; }
+.cf .cf-in::placeholder { color: #888; opacity: 1; }
+.cf .cf-in:focus { border-color: #a8a29e; }
+.cf textarea.cf-in { height: 131px; padding: 15px; line-height: 19px; resize: none; }
+.cf-ph { display: flex; gap: 8px; }
+.cf-cc { display: flex; align-items: center; justify-content: space-between; flex: none; width: 101px; cursor: pointer; }
+.cf-cc:disabled, .cf .cf-in:disabled { opacity: 1; -webkit-text-fill-color: currentColor; }
+.cc-list { max-height: 48vh; overflow-y: auto; overscroll-behavior: contain; }
+/* Danh sách dài hơn khay thì cuộn, không ép thấp từng dòng */
+.cc-list .ebs-opt { flex: none; min-height: 48px; }
+.cc-code { font-weight: 400; color: #57534e; }
+@media (prefers-reduced-motion: reduce) { .cf .cf-in { transition: none; } }

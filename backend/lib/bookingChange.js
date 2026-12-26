@@ -38,6 +38,8 @@ function planServiceList(booking, serviceIds, catalog = []) {
 
 // Field không gửi (undefined) → giữ giá trị cũ của lịch
 const pick = (change, booking, key) => (change[key] !== undefined ? change[key] : booking[key]);
+// Lịch khách đặt online: lưu ở màn Chi tiết không chép tên khách gõ vào hồ sơ
+const { keepOwnName } = require('./publicBooking');
 
 /**
  * Bước lên kế hoạch (thuần, không đụng DB): lịch + dịch vụ + thay đổi → trạng thái đích của từng lịch.
@@ -175,14 +177,29 @@ function planChange({ booking, service, catalog = [], change, scope, group = [],
 }
 /**
  * Bước lên kế hoạch check-in (thuần): khách đến → bắt đầu từ "bây giờ", giữ thời lượng dịch vụ, status = arrived.
+ * Chỉ khách đang chờ (WAITING) được check-in; khách đã tới / đã xong / đã hủy giữ nguyên (docs/booking-rules.md › "Check-in only from waiting").
  * @param booking  lịch được bấm check-in, kèm services(duration_minutes) + booking_services (thời lượng = tổng)
  * @param group    các lịch cùng nhóm (kèm services; có thể gồm cả lịch đã hủy)
  * @param scope    'booking' | 'group' | undefined (lịch thuộc nhóm mà không gửi → hỏi)
  * @param start    "HH:MM" giờ check-in (đã làm tròn)
- * @returns {{ targets: { id, start, end }[] } | { scopeRequired: true, groupSize }}
+ * @returns {{ targets: { id, start, end }[] } | { scopeRequired: true, groupSize } | { already: ids } | { notWaiting: message } | { refused }}
+ *   already = không còn ai để check-in: các khách đã tới trong phạm vi này
  */
+const WAITING = ['pending', 'confirmed'];
 function planCheckIn({ booking, group = [], scope, start, serviceIds, employeeId, catalog = [] }) {
-  const others = group.filter(g => g.id !== booking.id && g.status !== 'cancelled');
+  // Khách cùng nhóm nhưng khác ngày / chi nhánh thì chưa tới
+  const members = group.filter(g => g.id !== booking.id && g.booking_date === booking.booking_date && g.branch_id === booking.branch_id);
+  const others = members.filter(g => WAITING.includes(g.status));
+  if (!WAITING.includes(booking.status)) {
+    if (booking.status !== 'arrived') {
+      return { notWaiting: booking.status === 'cancelled'
+        ? 'Lịch này đã hủy nên chưa check-in. Khôi phục lịch trước rồi check-in lại.'
+        : 'Lịch này đã hoàn thành, không check-in lại được.' };
+    }
+    if (scope === 'group' && others.length) return { targets: others.map(b => ({ id: b.id, start, end: endTime(start, bookingLength(b)) })) };
+    const arrived = scope === 'group' ? members.filter(g => g.status === 'arrived') : [];
+    return { already: [booking, ...arrived].map(b => b.id) };
+  }
   if (others.length && !scope) return { scopeRequired: true, groupSize: others.length + 1 };
 
   // #52: dịch vụ / NV chọn lúc check-in từ Home → chỉ cho khách được chạm, ghi cùng lần với giờ mới
@@ -417,6 +434,7 @@ async function changeBooking(supabase, { source, bookingId, scope, change, confi
     const { data: cust, error: custLoadErr } = await supabase
       .from('customers').select('id, name, phone, email, habits').eq('id', customerId).single();
     if (custLoadErr || !cust) return fail(404, 'Customer not found');
+    change = keepOwnName(booking, change, cust);
     customer = cust;
   }
 
@@ -833,4 +851,4 @@ function planNewServices(serviceIds, catalog = []) {
   };
 }
 
-module.exports = { planNewServices, planLeaveGroup, leaveGroup, guardUpdate, planChange, planCheckIn, planStatusChange, planRestore, planReassign, changeBooking, changeStatus, restoreBookings, reassignEmployee, writeSet, RESTORE_FIELDS };
+module.exports = { planNewServices, planLeaveGroup, leaveGroup, guardUpdate, planChange, WAITING, planCheckIn, planStatusChange, planRestore, planReassign, changeBooking, changeStatus, restoreBookings, reassignEmployee, writeSet, RESTORE_FIELDS };

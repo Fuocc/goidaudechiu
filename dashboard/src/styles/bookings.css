@@ -861,6 +861,9 @@
   cursor: pointer;
 }
 
+/* Màn 360: ô ngày đủ chỗ cho "25/12/2026" */
+@media (max-width: 380px) { .booking-date-container .form-input-readonly { padding-right: 2px; } }
+
 .calendar-popover {
   position: absolute;
   top: 105%;

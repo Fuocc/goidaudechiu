@@ -7,55 +7,8 @@ const { changeBooking, changeStatus, reassignEmployee, restoreBookings } = requi
 
 const DATE = '2027-03-01';
 
-// Supabase giả: đủ cho các lệnh đọc của booking engine / booking change + booking_guard_write (chỉ phần ghi).
-// column = false → database chưa có cột employee_picked (chưa chạy file SQL), báo lỗi như Postgres.
-function fakeDb({ bookings = [], column = true, shifts = ['e1', 'e2', 'e3', 'e4'] } = {}) {
-  const tables = {
-    bookings: bookings.map(b => ({ ...b })),
-    employees: [
-      { id: 'e1', name: 'Mai', branch_id: 'br1', is_active: true }, { id: 'e2', name: 'Vy', branch_id: 'br1', is_active: true },
-      { id: 'e3', name: 'Tí', branch_id: 'br2', is_active: true }, { id: 'e4', name: 'Lan', branch_id: 'br1', is_active: true }
-    ],
-    services: [{ id: 's1', name: 'Ý dễ chịu', duration_minutes: 60, price: 300000 }],
-    branches: [{ id: 'br1', opening_hours: null }, { id: 'br2', opening_hours: null }],
-    beds: [{ id: 'g1', branch_id: 'br1', is_active: true }, { id: 'g2', branch_id: 'br1', is_active: true }, { id: 'g3', branch_id: 'br2', is_active: true }],
-    employee_schedules: shifts.map(id => ({ employee_id: id, date: DATE, start_time: '09:00', end_time: '22:00', is_day_off: false })),
-    settings: []
-  };
-  const writes = [];
-  const from = (name) => {
-    let rows = tables[name].map(r => ({ ...r }));
-    const q = {
-      select: () => q, order: () => q, limit: () => q,
-      eq: (k, v) => { rows = rows.filter(r => r[k] === v); return q; },
-      neq: (k, v) => { rows = rows.filter(r => r[k] !== v); return q; },
-      in: (k, v) => { rows = rows.filter(r => v.includes(r[k])); return q; },
-      single: async () => ({ data: rows[0] || null, error: rows[0] ? null : { message: 'not found' } }),
-      maybeSingle: async () => ({ data: rows[0] || null, error: null }),
-      then: (ok, bad) => Promise.resolve({ data: rows, error: null }).then(ok, bad)
-    };
-    return q;
-  };
-  const rpc = async (_fn, { p }) => {
-    const sets = [...(p.inserts || []), ...(p.updates || []).map(u => u.set)];
-    if (!column && sets.some(s => 'employee_picked' in s)) {
-      return { data: null, error: { code: '42703', message: 'column "employee_picked" does not exist' } };
-    }
-    writes.push(p);
-    const ids = [];
-    for (const r of p.inserts || []) {
-      const id = `new${tables.bookings.length}`;
-      tables.bookings.push({ id, status: 'confirmed', ...(column ? { employee_picked: false } : {}), ...r });
-      ids.push(id);
-    }
-    for (const u of p.updates || []) {
-      Object.assign(tables.bookings.find(b => b.id === u.id), u.set);
-      ids.push(u.id);
-    }
-    return { data: { ok: true, ids }, error: null };
-  };
-  return { from, rpc, writes, row: (id) => tables.bookings.find(b => b.id === id), all: () => tables.bookings };
-}
+const { fakeDb: makeDb } = require('./testing/fakeDb');
+const fakeDb = (o) => makeDb({ date: DATE, ...o });
 
 const bk = (o = {}) => ({
   id: 'b1', branch_id: 'br1', booking_date: DATE, start_time: '15:00', end_time: '16:00', status: 'confirmed', service_id: 's1',
@@ -192,4 +145,67 @@ test('dấu vân tay hoàn tác không tính employee_picked → thêm cột kh�
   const { employee_picked: _none, ...old } = bk();
   assert.equal(fingerprintRow(old), fingerprintRow(bk({ employee_picked: false })));
   assert.notEqual(fingerprintRow(old), fingerprintRow({ ...old, employee_id: 'e2' }));
+});
+
+// Hoàn tác check-in từ Home (chủ chốt 25/12): cả lần check-in về đúng như trước, hoặc không khách nào
+async function withUndo(db, run) {
+  const paths = ['../supabaseClient', './undoToken'].map(p => require.resolve(p));
+  const before = paths.map(p => require.cache[p]);
+  const secret = process.env.UNDO_SIGNING_SECRET;
+  process.env.UNDO_SIGNING_SECRET = 'test';
+  require.cache[paths[0]] = { id: paths[0], filename: paths[0], loaded: true, exports: db };
+  delete require.cache[paths[1]];
+  try {
+    return await run(require('./undoToken'));
+  } finally {
+    paths.forEach((p, i) => { if (before[i]) require.cache[p] = before[i]; else delete require.cache[p]; });
+    if (secret === undefined) delete process.env.UNDO_SIGNING_SECRET; else process.env.UNDO_SIGNING_SECRET = secret;
+  }
+}
+const FIELDS = ['status', 'start_time', 'end_time', 'service_id', 'employee_id', 'employee_picked', 'bed_id', 'total_price'];
+const look = db => db.all().map(b => FIELDS.map(f => b[f]));
+const groupOf2 = () => [bk({ group_booking_id: 'g' }), bk({ id: 'b2', group_booking_id: 'g', employee_id: 'e2', bed_id: 'g2' })];
+const undoRows = (T, db, undo) => T.pickRestorable(JSON.parse(JSON.stringify(undo)), new Map(db.all().map(b => [b.id, { ...b }])));
+
+test('hoàn tác check-in Cả nhóm: undo đã ký, mọi khách về đúng như trước (giờ, trạng thái, NV, giường, ai chọn NV)', async () => {
+  const db = fakeDb({ bookings: groupOf2() });
+  const was = look(db);
+  await withUndo(db, async (T) => {
+    const undo = await T.checkInUndo(await checkIn(db, { scope: 'group', employeeId: 'e4' }), 'u1');
+    assert.notDeepEqual(look(db), was);
+    assert.equal(undo.type, 'check_in');
+    assert.deepEqual([...undo.booking_ids].sort(), ['b1', 'b2']);
+    assert.equal(T.verifyUndoAction(JSON.parse(JSON.stringify(undo)), 'u1').ok, true);
+    const { rows, skipped } = undoRows(T, db, undo);
+    assert.deepEqual(skipped, []);
+    const r = await restoreBookings(db, { rows });
+    assert.deepEqual([...r.restoredIds].sort(), ['b1', 'b2']);
+  });
+  assert.deepEqual(look(db), was);
+});
+
+test('hoàn tác check-in Cả nhóm mà một khách đã bị sửa sau đó → không khách nào về, kể cả khách chưa sửa', async () => {
+  const db = fakeDb({ bookings: groupOf2() });
+  await withUndo(db, async (T) => {
+    const undo = await T.checkInUndo(await checkIn(db, { scope: 'group' }), 'u1');
+    db.row('b2').status = 'completed';
+    const { rows, skipped } = undoRows(T, db, undo);
+    assert.deepEqual(rows, []);
+    assert.deepEqual([...skipped].sort(), ['b1', 'b2']);
+  });
+});
+
+test('"cả hoặc không" nằm trong chữ ký: bỏ dấu đó đi thì bị từ chối; undo của AI (không có dấu) vẫn khôi phục từng khách như cũ', async () => {
+  const db = fakeDb({ bookings: groupOf2() });
+  await withUndo(db, async (T) => {
+    const result = await checkIn(db, { scope: 'group' });
+    const undo = await T.checkInUndo(result, 'u1');
+    const { all_or_nothing: _gone, ...loose } = undo;
+    assert.equal(T.verifyUndoAction(loose, 'u1').ok, false);
+    const ai = await T.signUndoAction({ type: 'check_in', booking_ids: ['b1', 'b2'], snapshot: result.snapshot }, 'u1');
+    assert.equal(T.verifyUndoAction(ai, 'u1').ok, true);
+    db.row('b2').status = 'completed';
+    const { rows, skipped } = undoRows(T, db, ai);
+    assert.deepEqual([rows.map(r => r.current.id), skipped], [['b1'], ['b2']]);
+  });
 });

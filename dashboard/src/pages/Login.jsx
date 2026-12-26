@@ -1,9 +1,15 @@
+import { useRef } from 'react';
 import { SignIn } from '@clerk/clerk-react';
+import { usePhoneTopColor } from '../hooks/usePhoneTopColor';
+import { TOP_LEVEL } from '../utils/phoneTopColor';
 import '../styles/login.css';
 
 function Login() {
+  const pageRef = useRef(null);
+  usePhoneTopColor(true, pageRef, TOP_LEVEL.page);
+
   return (
-    <div className="login-page">
+    <div className="login-page" ref={pageRef}>
       <div className="login-container">
         <div className="login-brand">
         </div>

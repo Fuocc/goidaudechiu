@@ -8,13 +8,14 @@ const { holdLimiter, getClientIp } = require('../middleware/security');
 const { safeWebhookFetch } = require('../lib/safeUrl');
 const { placeBookings, withMessages, summarizeConflicts, publicConflicts } = require('../lib/bookingEngine');
 const { HOLD_NOTE_PREFIX, isHoldBooking, cleanupExpiredHolds } = require('../lib/holds');
+const { ownName, publicReply } = require('../lib/publicBooking');
 const {
   MAX_ONLINE_GUESTS, OVER_GUEST_LIMIT_MESSAGE, normalizeVnPhone, supportsClientIp,
   releaseActiveHoldsForIp, checkSlotBudget, computeSpamFlag
 } = require('../lib/antiSpam');
 const { checkInBooking } = require('../lib/checkIn');
 const { changeBooking, changeStatus, restoreBookings, leaveGroup, planNewServices } = require('../lib/bookingChange');
-const { UNDO_MAX_AGE_MS, fingerprintRow, verifyUndoAction, signUndoAction } = require('../lib/undoToken');
+const { UNDO_MAX_AGE_MS, fingerprintRow, verifyUndoAction, signUndoAction, checkInUndo, pickRestorable } = require('../lib/undoToken');
 const { SERVICE_LIST_SELECT, withServiceList, serviceNames } = require('../lib/serviceList');
 
 // ---- Kiểm tra dữ liệu đầu vào (dùng cho request từ landing page / chưa đăng nhập) ----
@@ -297,6 +298,9 @@ function respondScopeRequired(res, groupSize) {
   });
 }
 
+// Ngày của từng khách như nhân viên đang thấy lúc bấm check-in: { [id]: 'YYYY-MM-DD' }; bỏ phần không đúng dạng
+const seenDaysOf = (body) => Object.fromEntries(Object.entries(body?.booking_dates || {}).filter(([, d]) => isDateStr(d)));
+
 const scopeOf = (body) => (['booking', 'group'].includes(body?.scope) ? body.scope : undefined);
 
 /**
@@ -532,6 +536,7 @@ router.delete('/hold', async (req, res) => {
  *  - type 'update' | 'check_in' | 'cancel' | 'restore' → khôi phục các trường từ snapshot (kể cả status) qua Booking change:
  *    booking engine, không hỏi "Vẫn lưu?", giường cũ đã có người → giường trống khác
  * Lịch đã bị thay đổi sau thao tác của AI (dấu vân tay khác `after`) sẽ bị bỏ qua, không ghi đè.
+ * Action có all_or_nothing (check-in từ Home): một lịch đã đổi thì không khôi phục lịch nào của action đó.
  * Các action được hoàn tác theo thứ tự ngược (thao tác sau cùng hoàn tác trước).
  */
 router.post('/undo', async (req, res) => {
@@ -587,18 +592,9 @@ router.post('/undo', async (req, res) => {
           deleted.push(...deletable);
         }
       } else if (['update', 'check_in', 'cancel', 'restore'].includes(action.type)) {
-        const snapshot = Array.isArray(action.snapshot) ? action.snapshot : [];
-        const rows = [];
-        for (const row of snapshot) {
-          // Chỉ khôi phục những lịch thuộc đúng action này
-          if (!row || typeof row.id !== 'string' || !ids.includes(row.id)) continue;
-          // Đã có người sửa lịch sau thao tác của AI (hoặc đã hoàn tác rồi / đã bị xóa) → không ghi đè
-          if (!unchangedSinceAction(row.id)) {
-            skipped.push(row.id);
-            continue;
-          }
-          rows.push({ current: currentById.get(row.id), snapshot: row });
-        }
+        // Lịch đã có người sửa sau thao tác (hoặc đã hoàn tác rồi / đã bị xóa) → không ghi đè
+        const { rows, skipped: changed } = pickRestorable({ ...action, booking_ids: ids }, currentById);
+        skipped.push(...changed);
         // Cả nhóm khôi phục trong 1 bước, qua Booking change (booking engine, không hỏi "Vẫn lưu?")
         const { restoredIds, failedIds } = await restoreBookings(supabase, { rows, broadcast });
         restored.push(...restoredIds);
@@ -825,6 +821,8 @@ router.post('/', bookingRateLimiter, async (req, res) => {
 
     // 3) Find or create customer
     let customer = null;
+    // Khách online gõ SĐT đã có hồ sơ: hồ sơ giữ nguyên, tên khách gõ ghi riêng trên lịch (xem lib/publicBooking.js)
+    let visitorName = {};
     if (!isTemporary) {
       if (req.body.customer_id) {
         const { data: cById } = await supabase
@@ -851,7 +849,9 @@ router.post('/', bookingRateLimiter, async (req, res) => {
         }
       }
 
-      if (customer) {
+      if (customer && isPublic) {
+        visitorName = { temporary_name: ownName(customer_name, customer) };
+      } else if (customer) {
         // Update customer info if changed
         if (customer_name !== customer.name || (customer_email && customer_email !== customer.email)) {
           const updateData = { name: customer_name };
@@ -887,7 +887,8 @@ router.post('/', bookingRateLimiter, async (req, res) => {
     `;
 
     const respondCreated = (createdBookings, statusCode) => {
-      const result = createdBookings.length === 1 ? createdBookings[0] : createdBookings;
+      // Khách online không nhận lại lịch hay hồ sơ; dashboard và webhook vẫn nhận đủ
+      const result = isPublic ? publicReply() : createdBookings.length === 1 ? createdBookings[0] : createdBookings;
 
       // Fire webhooks async
       const webhookEvent = createdBookings.some(b => b.status === 'pending') ? 'booking.pending' : 'booking.confirmed';
@@ -953,6 +954,7 @@ router.post('/', bookingRateLimiter, async (req, res) => {
                 internal_note: spamFlag.internalNote, // xóa ghi chú GIỮ CHỖ TẠM THỜI
                 hold_expires_at: null,
                 num_guests: guestCount,
+                ...visitorName,
                 bed_id: a.bed_id
               }
             }))
@@ -1018,6 +1020,7 @@ router.post('/', bookingRateLimiter, async (req, res) => {
           bed_id,
           branch_id,
           num_guests: guestCount,
+          ...visitorName,
           booking_date,
           start_time,
           end_time,
@@ -1099,9 +1102,15 @@ router.post('/:id/leave-group', async (req, res) => {
  * POST /api/bookings/:id/check-in — khách đã đến (dùng chung logic với AI check_in_booking)
  * Body: { allow_conflict?, scope? ('group' = Cả nhóm | 'booking' = Chỉ khách này),
  *         service_ids?, employee_id? (#52: dịch vụ / NV chọn lúc check-in từ Home, chỉ cho khách này, ghi cùng lần với giờ) }
+ * booking_dates? { [id]: 'YYYY-MM-DD' }: ngày của từng khách như nhân viên đang thấy; một khách đã sang ngày khác → 409 BOOKING_CHANGED,
+ * không ghi ai, kể cả khi gửi allow_conflict.
  * Lịch thuộc nhóm mà không gửi scope → 409 SCOPE_REQUIRED (kèm group_size).
  * Giờ mới chồng lên lịch kế tiếp của NV hoặc trễ hơn Last booking time + Late arrival grace → 409 BOOKING_CONFLICT;
  * gửi lại kèm allow_conflict: true sau "Vẫn lưu".
+ * Chỉ khách đang chờ được check-in. Đã "Đã tới" → 200 kèm already: true, không đổi gì, không có undo;
+ * đã hoàn thành / đã hủy → 409 NOT_WAITING; lịch đổi liên tục lúc đang ghi → 409 BOOKING_CHANGED.
+ * Database chưa có sql/2026-12-25_booking_guard_expect.sql → 400 DB_OUTDATED, không check-in ai.
+ * Trả kèm `undo` (action đã ký, cả lần check-in hoặc không khách nào) để dashboard hoàn tác qua POST /bookings/undo.
  */
 router.post('/:id/check-in', async (req, res) => {
   try {
@@ -1109,14 +1118,17 @@ router.post('/:id/check-in', async (req, res) => {
       source: 'staff',
       scope: scopeOf(req.body),
       override: req.body?.allow_conflict === true,
+      days: seenDaysOf(req.body),
       serviceIds: Array.isArray(req.body?.service_ids) ? req.body.service_ids : undefined,
       employeeId: typeof req.body?.employee_id === 'string' && req.body.employee_id ? req.body.employee_id : undefined
     });
-    if (result.error) return res.status(404).json({ error: result.error });
+    if (result.error) return res.status(result.code ? 409 : 404).json({ code: result.code, error: result.error });
     if (result.invalid) return res.status(400).json({ error: result.invalid });
     if (result.scopeRequired) return respondScopeRequired(res, result.groupSize);
     if (result.blocked) return respondConflict(res, result);
-    res.json(result);
+    // Toast "Hoàn tác" ở Home: đưa mọi khách của lần check-in này về đúng như trước (qua POST /bookings/undo)
+    // Khách đã tới từ trước → không có gì để hoàn tác
+    res.json({ ...result, undo: result.already ? undefined : await checkInUndo(result, req.auth?.id) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1163,7 +1175,7 @@ async function fireWebhooks(event, bookings) {
         timestamp: new Date().toISOString(),
         data: {
           booking_id: booking.id,
-          customer_name: booking.customers?.name || '',
+          customer_name: (booking.customers && booking.temporary_name) || booking.customers?.name || '',
           customer_phone: booking.customers?.phone || '',
           customer_email: booking.customers?.email || '',
           service_name: booking.services?.name || '',

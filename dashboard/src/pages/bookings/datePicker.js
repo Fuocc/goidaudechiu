@@ -8,6 +8,7 @@ const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); retu
 const monthIndex = s => { const [y, m] = s.split('-').map(Number); return y * 12 + (m - 1); };
 
 // Hôm nay, Ngày mai, Thứ 7 này, Chủ nhật này. Hôm nay là Thứ 7 / Chủ nhật → ẩn cả hai lối tắt cuối tuần (chủ chốt 1/12).
+// Thứ Sáu → ẩn "Thứ 7 này" vì trùng ngày với "Ngày mai" (chủ chốt 25/12).
 export function quickPicks(today) {
   const dow = parse(today).getDay(); // 0 = Chủ nhật
   const out = [
@@ -15,7 +16,7 @@ export function quickPicks(today) {
     { key: 'tomorrow', label: 'Ngày mai', date: addDays(today, 1) }
   ];
   if (dow === 0 || dow === 6) return out;
-  out.push({ key: 'sat', label: 'Thứ 7 này', date: addDays(today, 6 - dow) });
+  if (dow !== 5) out.push({ key: 'sat', label: 'Thứ 7 này', date: addDays(today, 6 - dow) });
   out.push({ key: 'sun', label: 'Chủ nhật này', date: addDays(today, 7 - dow) });
   return out;
 }

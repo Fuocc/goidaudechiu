@@ -70,7 +70,8 @@ export const getCustomers = (search) => request(withQuery('/customers', { search
 // Phân trang ở server: trả { data, total, page, page_size, limited }
 export const getCustomersPage = ({ page = 1, pageSize = 10, search } = {}) =>
   request(withQuery('/customers', { page, page_size: pageSize, search }));
-export const createCustomer = (data) => request('/customers', { method: 'POST', body: JSON.stringify(data) });
+export const createCustomer = (data, options) => request('/customers', { ...options, method: 'POST', body: JSON.stringify(data) });
+export const findCustomers = (search, options) => request(withQuery('/customers', { search }), options);
 export const updateCustomer = (id, data) => request(`/customers/${id}`, { method: 'PUT', body: JSON.stringify(data) });
 export const deleteCustomer = (id) => request(`/customers/${id}`, { method: 'DELETE' });
 
@@ -85,11 +86,11 @@ export const getBookings = (params = {}) => {
   const query = new URLSearchParams(params).toString();
   return request(`/bookings${query ? `?${query}` : ''}`);
 };
-export const getBookingsRange = (dateFrom, dateTo, branchId) => {
+export const getBookingsRange = (dateFrom, dateTo, branchId, options) => {
   const params = { date_from: dateFrom, date_to: dateTo };
   if (branchId) params.branch_id = branchId;
   const query = new URLSearchParams(params).toString();
-  return request(`/bookings?${query}`);
+  return request(`/bookings?${query}`, options);
 };
 export const createBooking = (data) => request('/bookings', { method: 'POST', body: JSON.stringify(data) });
 // scope: 'group' (Cả nhóm) | 'booking' (Chỉ khách này); lịch thuộc nhóm mà không gửi → 409 SCOPE_REQUIRED
@@ -100,7 +101,7 @@ export const updateBooking = (id, data) => request(`/bookings/${id}`, { method: 
 export const leaveGroup = (id) => request(`/bookings/${id}/leave-group`, { method: 'POST' });
 export const undoBookingActions = (actions) => request('/bookings/undo', { method: 'POST', body: JSON.stringify({ actions }) });
 // body.allow_conflict = true sau khi người dùng xác nhận "Vẫn lưu" (khách trễ chồng lên lịch kế tiếp)
-export const checkInBooking = (id, body) => request(`/bookings/${id}/check-in`, { method: 'POST', body: JSON.stringify(body || {}) });
+export const checkInBooking = (id, body, options) => request(`/bookings/${id}/check-in`, { ...options, method: 'POST', body: JSON.stringify(body || {}) });
 // Hủy lịch (status cancelled, không xóa). scope như updateBookingStatus
 export const cancelBooking = (id, { scope } = {}) =>
   request(`/bookings/${id}${scope ? `?scope=${scope}` : ''}`, { method: 'DELETE' });

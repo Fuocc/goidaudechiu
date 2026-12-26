@@ -3,6 +3,7 @@ const router = express.Router();
 const webpush = require('web-push');
 const supabase = require('../supabaseClient');
 const { SERVICE_LIST_SELECT, withServiceList } = require('../lib/serviceList');
+const { notificationIdsOfCard } = require('../lib/notificationGroup');
 
 // Cấu hình thông số VAPID tiêu chuẩn cho web-push
 webpush.setVapidDetails(
@@ -276,7 +277,8 @@ router.get('/dashboard', async (req, res) => {
                 const totalGuests = groupCounts[groupBookingId] || 1;
                 const updatedBooking = {
                     ...booking,
-                    num_guests: totalGuests
+                    num_guests: totalGuests,
+                    active_guests: groupCounts[groupBookingId] || 0 // 0 = cả nhóm đã hủy
                 };
 
                 merged.push({
@@ -301,15 +303,17 @@ router.get('/dashboard', async (req, res) => {
 router.put('/dashboard/:id/read', async (req, res) => {
     try {
         const readVal = req.body && req.body.read !== undefined ? req.body.read : true;
+        const ids = await notificationIdsOfCard(supabase, req.params.id);
         const { data, error } = await supabase
             .from('dashboard_notifications')
             .update({ read: readVal })
-            .eq('id', req.params.id)
-            .select()
-            .single();
+            .in('id', ids)
+            .select();
 
         if (error) throw error;
-        res.json(data);
+        const row = data.find(n => String(n.id) === req.params.id);
+        if (!row) return res.status(404).json({ error: 'Không tìm thấy thông báo' }); // máy khác vừa xóa
+        res.json(row);
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -337,7 +341,7 @@ router.delete('/dashboard/:id', async (req, res) => {
         const { data, error } = await supabase
             .from('dashboard_notifications')
             .delete()
-            .eq('id', req.params.id)
+            .in('id', await notificationIdsOfCard(supabase, req.params.id))
             .select();
 
         if (error) throw error;

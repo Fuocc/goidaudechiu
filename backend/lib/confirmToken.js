@@ -45,9 +45,22 @@ function sweep(now) {
   for (const [uid, p] of pending) if (p.exp <= now) pending.delete(uid);
 }
 
-function issueConfirmToken({ uid, tool, params, conflicts, now = Date.now() }) {
-  const body = b64(JSON.stringify({ u: uid || null, d: digest({ tool, params, conflicts }), n: crypto.randomUUID(), e: now + CONFIRM_TTL_MS }));
+// seen = ngày của các lịch lúc hỏi ({ id: 'YYYY-MM-DD' }), ký trong token để lúc trả lời so lại (check-in)
+function issueConfirmToken({ uid, tool, params, conflicts, seen, now = Date.now() }) {
+  const body = b64(JSON.stringify({ u: uid || null, d: digest({ tool, params, conflicts }), n: crypto.randomUUID(), e: now + CONFIRM_TTL_MS, s: seen }));
   return `${body}.${sign(body)}`;
+}
+
+const signedBy = (body, sig) => {
+  const expected = sign(body);
+  return !!sig && sig.length === expected.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
+};
+
+/** Ngày của các lịch lúc hỏi "Vẫn lưu?". Token quá hạn / đã dùng vẫn đọc được (chỉ để so, không cho phép gì); không phải token của server → {}. */
+function seenInToken(token) {
+  const [body, sig] = typeof token === 'string' ? token.split('.') : [];
+  if (!body || !signedBy(body, sig)) return {};
+  try { return JSON.parse(unb64(body)).s || {}; } catch { return {}; }
 }
 
 /** Kiểm tra VÀ dùng luôn token (một lần). Trả { ok: true } hoặc { ok: false, reason }. */
@@ -55,10 +68,7 @@ function consumeConfirmToken(token, { uid, tool, params, conflicts, now = Date.n
   sweep(now);
   if (typeof token !== 'string' || !token.includes('.')) return { ok: false, reason: 'invalid' };
   const [body, sig] = token.split('.');
-  const expected = sign(body);
-  if (!sig || sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
-    return { ok: false, reason: 'invalid' };
-  }
+  if (!signedBy(body, sig)) return { ok: false, reason: 'invalid' };
   let payload;
   try { payload = JSON.parse(unb64(body)); } catch { return { ok: false, reason: 'invalid' }; }
   if (!(payload.e > now)) return { ok: false, reason: 'expired' };
@@ -81,4 +91,4 @@ function peekPending(uid, now = Date.now()) {
   return uid ? pending.get(uid) || null : null;
 }
 
-module.exports = { CONFIRM_TTL_MS, issueConfirmToken, consumeConfirmToken, rememberPending, peekPending };
+module.exports = { CONFIRM_TTL_MS, issueConfirmToken, consumeConfirmToken, rememberPending, peekPending, seenInToken };

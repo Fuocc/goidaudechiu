@@ -3,6 +3,8 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from './appToast';
 import { subscribeRealtime, REALTIME_RECONNECTED } from '../realtime';
 import { useWebPush } from '../hooks/useWebPush';
+import { usePhoneTopColor } from '../hooks/usePhoneTopColor';
+import { TOP_LEVEL } from '../utils/phoneTopColor';
 import { getMutedBranchIds, getCurrentPushEndpoint } from '../utils/notificationPrefs';
 import '../styles/sidebar.css';
 import logo from '../assets/logo.svg';
@@ -15,9 +17,15 @@ import { shortBranchName } from '../utils/format';
 import { clickableProps } from '../utils/a11y';
 import { useAppUI } from '../context/AppUIContext';
 import { useBusy } from '../hooks/useBusy';
+import { useBackClose } from '../hooks/useBackClose';
+import { LEVEL } from '../utils/backLayers';
 import BusyLabel from './BusyLabel';
 import { CalendarIcon, BellIcon, SmileIcon, TagIcon, StoreIcon, UsersIcon, UserIcon, ClockIcon, ExternalLinkIcon, SettingsIcon, LogOutIcon } from './sidebar/SidebarIcons';
 import NotificationPanel from './sidebar/NotificationPanel';
+import NotificationScreen from './sidebar/NotificationScreen';
+import { createWrites } from './sidebar/notifWrites';
+import { phoneToast } from './phoneToast';
+import { useIsMobile } from '../hooks/useIsMobile';
 import { serviceNames } from '../pages/bookings/serviceList';
 
 function Sidebar({ user, onLogout }) {
@@ -27,11 +35,18 @@ function Sidebar({ user, onLogout }) {
   const navigate = useNavigate();
 
   const { gotoBooking, aiReplyTarget, chatOpen: aiChatOpen, setChatOpen: setAiChatOpen, registerPhoneActions, setPhoneOverlay, setPhoneUnread } = useAppUI();
+  const isMobile = useIsMobile();
   const toggleAiChat = () => setAiChatOpen(prev => !prev);
   // Home trên điện thoại (H1) có thanh nổi + / chat riêng → ẩn nút Gemini nổi, chừa chỗ cho thanh nổi dưới chat
   const onPhoneHome = location.pathname === '/';
   // "Chat AI" từ thẻ lịch → mở chat panel (AIChatPanel tự gắn ngữ cảnh)
   useEffect(() => { if (aiReplyTarget) setAiChatOpen(true); }, [aiReplyTarget]);
+
+  // Thanh trạng thái trên điện thoại theo màu của menu / Chat khi đang mở
+  const menuRef = useRef(null);
+  const chatRef = useRef(null);
+  usePhoneTopColor(mobileOpen, menuRef, TOP_LEVEL.menu);
+  usePhoneTopColor(aiChatOpen, chatRef, TOP_LEVEL.chat);
 
   const profileRef = useRef(null);
   const popoverRef = useRef(null);
@@ -109,15 +124,18 @@ function Sidebar({ user, onLogout }) {
 
   const [panelOpen, setPanelOpen] = useState(false);
   const [loadingNotifs, setLoadingNotifs] = useState(true);
+  const [notifsFailed, setNotifsFailed] = useState(false);
   const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'unread' | 'branch:<tên ngắn chi nhánh>'
   const [shouldRenderPanel, setShouldRenderPanel] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const panelRef = useRef(null);
 
+  const closeTimerRef = useRef(null);
   const closePanel = useCallback(() => {
     setIsClosing(true);
     setPanelOpen(false);
-    setTimeout(() => {
+    clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => {
       setShouldRenderPanel(false);
       setIsClosing(false);
     }, 150);
@@ -131,6 +149,8 @@ function Sidebar({ user, onLogout }) {
     if (panelOpen) {
       closePanel();
     } else {
+      clearTimeout(closeTimerRef.current); // vừa đóng đã mở lại: hẹn giờ đóng cũ không được gỡ bảng vừa mở
+      setIsClosing(false);
       setShouldRenderPanel(true);
       setTimeout(() => {
         setPanelOpen(true);
@@ -140,7 +160,7 @@ function Sidebar({ user, onLogout }) {
 
   // Click outside handler
   useEffect(() => {
-    if (!panelOpen) return;
+    if (!panelOpen || isMobile) return; // trên điện thoại thông báo là cả một màn, không có "bên ngoài"
 
     function handleClickOutside(event) {
       if (panelRef.current && !panelRef.current.contains(event.target)) {
@@ -152,7 +172,7 @@ function Sidebar({ user, onLogout }) {
     return () => {
       document.removeEventListener('click', handleClickOutside);
     };
-  }, [panelOpen, closePanel]);
+  }, [panelOpen, closePanel, isMobile]);
 
   // Sync to localStorage as offline/instant-load cache
   useEffect(() => {
@@ -177,8 +197,43 @@ function Sidebar({ user, onLogout }) {
     return () => { cancelled = true; };
   }, [user?.id, isSubscribed, mutedBranchIds]);
 
+  // Màn trên điện thoại: đánh dấu đọc / xóa. Gửi lỗi thì trả thẻ về như cũ và báo.
+  const notificationsRef = useRef(notifications);
+  notificationsRef.current = notifications;
+  const removedRef = useRef(new Map()); // id → thông báo vừa xóa, để trả lại khi gửi lỗi
+  const [writes] = useState(() => createWrites({
+    sendRead: markNotificationRead,
+    sendDelete: async (id) => { await deleteNotification(id); removedRef.current.delete(id); },
+    onReadFail: (id, read, err) => {
+      if (err?.status === 404) { // máy khác vừa xóa
+        setNotifications(prev => prev.filter(n => n.id !== id));
+        phoneToast('Thông báo này đã được xóa', { toastId: 'notif-already-deleted' });
+        return;
+      }
+      setNotifications(prev => prev.map(n => (n.id === id ? { ...n, read } : n)));
+      phoneToast('Chưa lưu được, thử lại nhé', { toastId: 'notif-read-failed' });
+    },
+    onDeleteFail: (ids) => {
+      const back = ids.map(id => removedRef.current.get(id)).filter(Boolean);
+      ids.forEach(id => removedRef.current.delete(id));
+      setNotifications(prev => [...prev, ...back.filter(b => !prev.some(n => n.id === b.id))]
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
+      phoneToast(ids.length > 1 ? `Chưa xóa được ${ids.length} thông báo, thử lại nhé` : 'Chưa xóa được thông báo, thử lại nhé', { toastId: 'notif-delete-failed' });
+    }
+  }));
+  const setNotifRead = (id, read) => {
+    writes.setRead(id, read);
+    setNotifications(prev => prev.map(n => (n.id === id ? { ...n, read } : n)));
+  };
+  const removeNotifs = (ids) => {
+    notificationsRef.current.forEach((n) => { if (ids.includes(n.id)) removedRef.current.set(n.id, n); });
+    writes.remove(ids);
+    setNotifications(prev => prev.filter(n => !ids.includes(n.id)));
+  };
+
   const fetchNotifications = useCallback(async () => {
     setLoadingNotifs(true);
+    const mark = writes.mark();
     try {
       const data = await getDashboardNotifications();
       if (data) {
@@ -204,23 +259,36 @@ function Sidebar({ user, onLogout }) {
             numGuests,
             startTime,
             notes,
+            // Chỉ màn trên điện thoại dùng: lịch đã hủy / đổi giờ so với lúc đặt (notifList.js)
+            bookingStatus: bk.status,
+            activeGuests: bk.active_guests,
+            bookedTime: n.start_time,
+            bookedDate: n.booking_date,
+            groupId: bk.group_booking_id || null,
             time: new Date(n.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
             createdAt: n.created_at,
             read: n.read
           };
         }).filter(n => !(n.branchId && mutedBranchIds.includes(n.branchId)));
-        setNotifications(mapped);
+        setNotifications(writes.overlay(mapped, mark));
       }
+      setNotifsFailed(false);
     } catch (err) {
       console.error('Error fetching notifications:', err);
+      setNotifsFailed(true);
     } finally {
       setLoadingNotifs(false);
     }
-  }, [mutedBranchIds]);
+  }, [mutedBranchIds, writes]);
 
   useEffect(() => {
     fetchNotifications();
   }, [fetchNotifications]);
+
+  // Mở màn trên điện thoại: tải lại, vì thông báo dùng chung, người khác có thể vừa đọc hoặc xóa
+  useEffect(() => {
+    if (panelOpen && isMobile) fetchNotifications();
+  }, [panelOpen, isMobile, fetchNotifications]);
 
   const unreadCount = notifications.filter(n => !n.read).length;
   useEffect(() => { setPhoneUnread(unreadCount); }, [setPhoneUnread, unreadCount]);
@@ -366,7 +434,8 @@ function Sidebar({ user, onLogout }) {
 
 
   const handleNotifClick = (n) => {
-    markAsRead(n.id);
+    if (!isMobile) markAsRead(n.id);
+    else if (!n.read) setNotifRead(n.id, true);
     closePanel();
 
     if (n.bookingId && n.bookingDate) {
@@ -375,7 +444,8 @@ function Sidebar({ user, onLogout }) {
         bookingId: n.bookingId,
         bookingDate: n.bookingDate,
         branchId: n.branchId,
-        branchName: n.branchName
+        branchName: n.branchName,
+        groupId: n.groupId
       });
 
       if (location.pathname !== '/') {
@@ -455,16 +525,16 @@ function Sidebar({ user, onLogout }) {
     closePanel();
   }, [location.pathname, closePanel]);
 
-  // Lock body scroll when mobile sidebar is open, or AI Chat is open on mobile
+  // Lock body scroll when mobile sidebar is open, or AI Chat / notifications are open on mobile
   useEffect(() => {
     const isMobile = window.innerWidth <= 768;
-    if (mobileOpen || (aiChatOpen && isMobile)) {
+    if (mobileOpen || ((aiChatOpen || panelOpen) && isMobile)) {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = '';
     }
     return () => { document.body.style.overflow = ''; };
-  }, [mobileOpen, aiChatOpen]);
+  }, [mobileOpen, aiChatOpen, panelOpen]);
 
   const toggleMobile = useCallback(() => {
     setMobileOpen(prev => !prev);
@@ -475,7 +545,12 @@ function Sidebar({ user, onLogout }) {
     setMobileOpen(false);
   }, []);
 
-  // Home trên điện thoại: chuông mở bảng thông báo (tới #57), ảnh tài khoản mở menu (tới #58)
+  // Quay lại trên Android: đóng menu / bảng thông báo / Chat đang mở
+  useBackClose(mobileOpen, closeMobile, LEVEL.menu);
+  useBackClose(panelOpen, closePanel, LEVEL.notifications);
+  useBackClose(aiChatOpen, () => setAiChatOpen(false), LEVEL.chat);
+
+  // Home trên điện thoại: chuông mở màn thông báo (#57), ảnh tài khoản mở menu (tới #58)
   useEffect(() => {
     registerPhoneActions({ notifications: () => togglePanel(), menu: toggleMobile });
   }, [registerPhoneActions, togglePanel, toggleMobile]);
@@ -493,7 +568,7 @@ function Sidebar({ user, onLogout }) {
       />
 
       {/* Desktop / Tablet / Mobile Sidebar */}
-      <aside className={`sidebar${mobileOpen ? ' mobile-open' : ''}`}>
+      <aside ref={menuRef} className={`sidebar${mobileOpen ? ' mobile-open' : ''}`}>
         {/* Header with Logo and Right-aligned Gemini */}
         <div className="sidebar-header">
           <div className="sidebar-logo">
@@ -653,7 +728,20 @@ function Sidebar({ user, onLogout }) {
       </aside>
 
       {/* Notifications Slide-over Sheet */}
-      <NotificationPanel
+      {isMobile ? shouldRenderPanel && (
+        <NotificationScreen
+          items={notifications}
+          loading={loadingNotifs}
+          failed={notifsFailed}
+          closing={isClosing}
+          onBack={closePanel}
+          onSettings={() => { closePanel(); navigate('/user-settings'); }}
+          onRetry={fetchNotifications}
+          onRead={setNotifRead}
+          onRemove={removeNotifs}
+          onOpen={handleNotifClick}
+        />
+      ) : <NotificationPanel
         activeFilter={activeFilter}
         branchFilterLabels={branchFilterLabels}
         closePanel={closePanel}
@@ -670,10 +758,11 @@ function Sidebar({ user, onLogout }) {
         setPanelOpen={setPanelOpen}
         shouldRenderPanel={shouldRenderPanel}
         toggleReadStatus={toggleReadStatus}
-      />
+      />}
 
       {/* AI Chat Slide-over Sheet (Floating like Notifications) */}
       <div
+        ref={chatRef}
         className={`ai-chat-panel-floating${aiChatOpen ? ' visible' : ''}${onPhoneHome ? ' with-phone-bar' : ''}`}
         onClick={e => e.stopPropagation()}
       >

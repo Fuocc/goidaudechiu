@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSwipe } from './homeSwipe.js';
 
-// Vuốt trên Home (#51, #60): vuốt trái = sang Chat, vuốt trên dải tuần = đổi tuần; chạm hoặc cuộn thì không làm gì
+// Vuốt trên Home (#51, #60): vuốt trái = sang Chat, vuốt trên dải ngày = dải tự cuộn; chạm hoặc cuộn thì không làm gì
 const at = (x, y, o = {}) => ({ x, y, id: 1, week: false, ...o });
 
 test('vuốt trái trên Home → Chat; vuốt phải → không làm gì', () => {
@@ -13,12 +13,12 @@ test('vuốt trái trên Home → Chat; vuốt phải → không làm gì', () =
   assert.equal(s.up(at(300, 305)), null);
 });
 
-test('vuốt trên dải tuần → tuần sau / tuần trước, không mở Chat', () => {
+test('kéo ngang trên dải ngày (tự cuộn) → không làm gì, không mở Chat', () => {
   const s = createSwipe();
   s.down(at(300, 120, { week: true }));
-  assert.equal(s.up(at(200, 120)), 'nextWeek');
+  assert.equal(s.up(at(100, 120)), null);
   s.down(at(100, 120, { week: true }));
-  assert.equal(s.up(at(200, 120)), 'prevWeek');
+  assert.equal(s.up(at(300, 120)), null);
 });
 
 test('chạm, hoặc kéo dọc là chính → không làm gì', () => {

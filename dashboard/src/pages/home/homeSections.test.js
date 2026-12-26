@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { homeSections } from './homeSections.js';
+import { homeSections, showEmptyCard } from './homeSections.js';
 import { HOLD_NOTE_PREFIX } from '../../utils/booking.js';
 
 const svc = (id, name, codes = []) => ({ service_id: id, name, shortcodes: codes });
@@ -168,4 +168,34 @@ test('#61: dòng nhóm luôn mang tên khách đặt, dù khách có tên riêng
   const s = run([mia({ status: 'arrived', service_list: HOLD }), lan()]);
   assert.equal(s.upcoming[0].name, 'Chị Mia');
   assert.equal(s.unassigned[0].customer, 'Chị Mia');
+});
+
+// Thẻ "Trống lịch" (chủ chốt 25/12)
+const doneBk = () => bk({ status: 'completed', employee_id: 'e1' });
+const card = (bookings, today = true) => showEmptyCard(run(bookings, today ? '11:30' : null), today);
+
+test('Trống lịch hôm nay: chỉ còn lịch đã hoàn thành → vẫn hiện thẻ', () => {
+  assert.equal(card([doneBk()]), true);
+  const overdue = bk({ status: 'arrived', employee_id: 'e1', start_time: '09:00:00', end_time: '10:00:00' });
+  assert.equal(card([overdue]), true); // hết giờ, chưa thanh toán: cũng nằm ở Đã hoàn thành
+});
+
+test('Trống lịch hôm nay: không có lịch nào → hiện thẻ', () => {
+  assert.equal(card([]), true);
+});
+
+test('Trống lịch hôm nay: còn khách chưa tới, chưa sắp xếp hoặc đang làm → không hiện', () => {
+  assert.equal(card([doneBk(), bk()]), false);
+  assert.equal(card([doneBk(), bk({ status: 'arrived' })]), false);
+  assert.equal(card([doneBk(), bk({ status: 'arrived', employee_id: 'e1' })]), false);
+});
+
+test('Trống lịch ngày khác: chỉ có lịch đã hoàn thành → không hiện; không có lịch nào → hiện', () => {
+  assert.equal(card([doneBk()], false), false);
+  assert.equal(card([], false), true);
+});
+
+test('khách đặt online bằng SĐT có hồ sơ: dòng mang tên khách gõ', () => {
+  const s = run([bk({ id: 'a', customers: { name: 'Lan' }, temporary_name: 'Chị Vy' })]);
+  assert.equal(s.upcoming[0].name, 'Chị Vy');
 });

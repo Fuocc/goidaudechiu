@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react';
+import { backSupported, openBackLayer } from './useBackClose';
+import { LEVEL } from '../utils/backLayers';
 
 const FOCUSABLE = [
   'a[href]', 'button:not([disabled])', 'input:not([disabled]):not([type="hidden"])',
@@ -9,6 +11,7 @@ const FOCUSABLE = [
  * Khả năng truy cập cho modal — không thêm thẻ bọc, không đổi giao diện.
  * Gắn ref trả về vào khung modal (phần tử .modal):
  *  - Esc → gọi onClose (luôn dùng bản onClose mới nhất)
+ *  - Quay lại trên Android → như Esc (useBackClose.js; ở đó Esc cũng đi qua đường này)
  *  - Khi mở: nếu focus chưa nằm trong modal (không có ô autoFocus) → focus vào khung modal
  *  - Tab / Shift+Tab chạy vòng trong modal
  *  - Khi đóng: trả focus về phần tử đã mở modal
@@ -33,7 +36,7 @@ export function useModalA11y(open, onClose) {
       const modal = ref.current;
       if (!modal) return;
       if (e.key === 'Escape') {
-        if (e.defaultPrevented) return;
+        if (e.defaultPrevented || backSupported()) return;
         e.preventDefault();
         onCloseRef.current?.();
         return;
@@ -57,7 +60,9 @@ export function useModalA11y(open, onClose) {
     };
 
     document.addEventListener('keydown', onKeyDown);
+    const offBack = node ? openBackLayer(LEVEL.modal, () => onCloseRef.current?.()) : null;
     return () => {
+      offBack?.();
       document.removeEventListener('keydown', onKeyDown);
       if (previouslyFocused && document.contains(previouslyFocused) && typeof previouslyFocused.focus === 'function') {
         previouslyFocused.focus({ preventScroll: true });

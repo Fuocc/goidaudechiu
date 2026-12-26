@@ -1,0 +1,93 @@
+/* Màn Thông báo trên điện thoại (Figma N1–N5, #57). Chuyển động: components/sidebar/notifCards.js + notifMotion.js */
+.nt { position: fixed; inset: 0; z-index: 999; display: flex; flex-direction: column; overflow: hidden; background: #f5f5f4; color: #1c1a17;
+  font-family: 'Bricolage Grotesque', sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  animation: nt-in .42s cubic-bezier(.3, .75, .1, 1); }
+.nt.closing { animation: nt-out .15s cubic-bezier(.4, 0, 1, 1) forwards; }
+@keyframes nt-in { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes nt-out { to { opacity: 0; transform: translateX(24%); } }
+.nt [hidden] { display: none !important; }
+.nt button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.nt p { margin: 0; }
+.nt svg { flex: none; display: block; }
+
+.nt-top { display: flex; align-items: center; flex: none; padding: calc(12px + env(safe-area-inset-top)) 12px 12px; }
+.nt .nt-ib { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 15px; }
+.nt .nt-gear { color: #44403c; }
+.nt-title { flex: 1; margin: 0; font-family: inherit; font-size: 20px; font-weight: 500; line-height: 24px; color: #1c1a17; }
+
+.nt-body { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #fff; border-radius: 20px 20px 0 0; }
+/* Chỗ của thẻ trong khung (viền 1 + đệm 11) dùng chung với notifCards.js: left / right 11px */
+.nt-list { position: absolute; inset: 0; box-sizing: border-box; overflow: hidden auto; overscroll-behavior: contain; padding: 11px 11px calc(110px + env(safe-area-inset-bottom)); border: 1px solid #e7e5e4; border-bottom: 0; border-radius: 20px 20px 0 0; background: #fff; }
+.nt-state { position: absolute; inset: 0; box-sizing: border-box; overflow-y: auto; padding: 32px 24px; animation: nt-fade .22s ease-out; }
+@keyframes nt-fade { from { opacity: 0; } }
+
+/* Thẻ */
+.nt-row { position: relative; z-index: 1; background: #fff; touch-action: pan-y; }
+.nt-row.go, .nt-row.in { z-index: 2; background: none; }
+.nt-row.out { z-index: 0; pointer-events: none; background: none; }
+.nt-under { position: absolute; inset: 0; overflow: hidden; border-radius: 15px; visibility: hidden; color: #fff; }
+.nt-under.v { visibility: visible; }
+.nt-under.k { background: #25836b; }
+.nt-under.d { background: #c2413f; }
+.nt-under-l { position: absolute; inset: 0 auto 0 24px; display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 500; will-change: transform, opacity; }
+.nt-under.d .nt-under-l { inset: 0 24px 0 auto; flex-direction: row-reverse; }
+.nt-card { position: relative; padding: 16px 16px 20px; border-radius: 15px; background: #fff; outline: 0; cursor: pointer; will-change: transform; backface-visibility: hidden; }
+.nt-card > * { position: relative; }
+.nt-card > .nt-shade { position: absolute; inset: 0; border-radius: 15px; box-shadow: 0 0 0 .5px rgba(28, 26, 23, .05), 0 3px 14px rgba(28, 26, 23, .16); opacity: 0; pointer-events: none; }
+.nt-card > .nt-grey { position: absolute; inset: 0; border-radius: 12px; background: #f5f5f4; opacity: 0; transition: opacity .22s; }
+.nt-row.held .nt-grey, .nt-card:focus-visible .nt-grey { opacity: 1; transition-duration: .12s; }
+.nt-h { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-bottom: 16px; }
+.nt-av { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #ecd3a9; color: #000; font-size: 14px; line-height: 1; }
+/* Tên dài thì cắt tên, không cắt chữ "hủy" */
+.nt-nm { display: flex; flex: 1; min-width: 0; font-size: 16px; font-weight: 600; line-height: 19px; white-space: pre; transition: color .25s; }
+.nt-nm-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nt-nm-x { flex: none; }
+.nt-tm { flex: none; font-size: 12px; color: #a8a29e; white-space: nowrap; }
+.nt-bd { display: grid; place-items: center; flex: none; box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 3px; border-radius: 5px; background: #25836b; color: #fff; font-size: 14px; font-weight: 700; line-height: 1; transition: opacity .2s; }
+.nt-b { font-size: 16px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; transition: color .25s; }
+.nt-b p + p { margin-top: 10px; }
+.nt-card.read .nt-nm { font-weight: 500; color: #78716c; }
+.nt-card.read .nt-b { font-weight: 400; color: #78716c; }
+.nt-card.read .nt-bd { opacity: 0; }
+
+/* Vạch ngày: đường kẻ từ 34 tới 362px trên màn 375 */
+.nt-day { position: relative; z-index: 1; box-sizing: border-box; display: flex; justify-content: center; height: 75px; padding-top: 20px; background: #fff; }
+.nt-day::before { content: ''; position: absolute; left: 22px; right: 1px; top: 36px; height: 1px; background: #e7e5e4; }
+.nt-day span { position: relative; box-sizing: border-box; height: 32px; padding: 0 16px; border: 1px solid #e7e5e4; border-radius: 10px; background: #fff; font-size: 16px; line-height: 30px; color: #292524; }
+
+/* Nút lọc "Chưa đọc" */
+.nt-fw { position: absolute; left: 0; right: 0; bottom: calc(31px + env(safe-area-inset-bottom)); z-index: 4; display: flex; justify-content: center; pointer-events: none; transition: opacity .25s; }
+.nt-fw.off { opacity: 0; visibility: hidden; transition: opacity .25s, visibility 0s .25s; }
+.nt .nt-f { display: flex; align-items: center; gap: 6px; box-sizing: border-box; height: 48px; padding: 0 16px; border: 1px solid #f5f5f4; border-radius: 15px; background: rgba(255, 255, 255, .5); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); font-size: 16px; font-weight: 500; pointer-events: auto; }
+.nt-f i { width: 16px; height: 16px; border-radius: 5px; background: #198368; }
+.nt .nt-f svg { display: none; }
+.nt .nt-f.on { gap: 16px; border-color: transparent; background: #25836b; color: #fff; }
+.nt-f.on i { display: none; }
+.nt .nt-f.on svg { display: block; }
+
+/* Đang tải, trống, lỗi */
+.nt-sk { display: flex; flex-direction: column; gap: 12px; }
+.nt-sk + .nt-sk { margin-top: 36px; }
+.nt-sk div { display: flex; gap: 10px; }
+.nt-sk u { display: block; max-width: 100%; height: 24px; border-radius: 6px; background: #f5f5f4; animation: nt-sk 1.4s ease-in-out infinite; }
+@keyframes nt-sk { 50% { opacity: .45; } }
+.nt .nt-empty { display: block; width: 100%; aspect-ratio: 327 / 207; border-radius: 15px; background: #f8f3ec url('../assets/home/notifications-empty.png') center / 100% 100%; text-align: left; }
+.nt-empty b { position: absolute; left: 20px; top: 19px; font-size: 16px; font-weight: 500; line-height: 19px; }
+.nt-empty em { position: absolute; left: 20px; top: 42px; font-size: 14px; font-style: normal; line-height: 19px; color: #57534e; }
+.nt-again { position: absolute; right: 20px; top: 20px; display: grid; place-items: center; box-sizing: border-box; width: 42px; height: 42px; border: 1px solid #d6d3d1; border-radius: 50%; }
+.nt .nt-none { position: absolute; left: 0; right: 0; top: 48px; text-align: center; font-size: 16px; color: #78716c; animation: nt-fade .25s .16s backwards; }
+
+/* Khay khi giữ tay: 185px + vùng an toàn; 60px thừa phía dưới để nảy lên không hở */
+.nt-menu { position: absolute; inset: 0; z-index: 8; visibility: hidden; }
+.nt-menu-bg { position: absolute; inset: 0; background: rgba(68, 64, 60, .5); opacity: 0; }
+.nt-menu-s { position: absolute; left: 0; right: 0; bottom: -60px; box-sizing: border-box; padding: 10px 8px calc(92px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: #fff; box-shadow: 0 8px 25px rgba(0, 0, 0, .25); will-change: transform; touch-action: none; }
+.nt-menu-s > u { display: block; width: 48px; height: 5px; margin: 0 auto 42px; border-radius: 9px; background: #d6d3d1; }
+.nt .nt-op { display: flex; align-items: center; gap: 8px; width: 100%; height: 48px; padding: 0 16px; border-radius: 12px; font-size: 16px; font-weight: 500; text-align: left; }
+.nt-op svg { color: #57534e; }
+
+.nt-toast { position: absolute; left: 16px; right: 16px; top: calc(12px + env(safe-area-inset-top)); z-index: 9; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 8px 0 20px; border-radius: 12px; background: #1c1a17; color: #fff; font-size: 16px; font-weight: 500; visibility: hidden; will-change: transform; }
+.nt .nt-toast button { flex: none; height: 48px; padding: 0 12px; border-radius: 10px; color: #8fd3bf; font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nt, .nt.closing, .nt-state, .nt .nt-none, .nt-sk u { animation: none; }
+}

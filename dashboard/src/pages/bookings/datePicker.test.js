@@ -18,6 +18,18 @@ test('Chủ nhật: ẩn "Thứ 7 này" và "Chủ nhật này"', () => {
   assert.deepEqual(picks('2026-12-06'), ['Hôm nay=2026-12-06', 'Ngày mai=2026-12-07']);
 });
 
+// Chủ chốt 25/12: thứ Sáu thì "Thứ 7 này" trùng ngày với "Ngày mai"
+test('thứ Sáu: ẩn "Thứ 7 này", giữ "Chủ nhật này"', () => {
+  assert.deepEqual(picks('2026-12-25'), ['Hôm nay=2026-12-25', 'Ngày mai=2026-12-26', 'Chủ nhật này=2026-12-27']);
+});
+
+test('mọi ngày trong tuần: không có hai lối tắt cùng một ngày', () => {
+  for (let d = 21; d <= 27; d++) { // thứ Hai 21/12 tới Chủ nhật 27/12/2026
+    const dates = quickPicks(`2026-12-${d}`).map(p => p.date);
+    assert.equal(new Set(dates).size, dates.length, `2026-12-${d}: ${dates}`);
+  }
+});
+
 test('lối tắt qua cuối năm', () => {
   assert.deepEqual(picks('2026-12-31'), ['Hôm nay=2026-12-31', 'Ngày mai=2027-01-01', 'Thứ 7 này=2027-01-02', 'Chủ nhật này=2027-01-03']);
 });

@@ -14,6 +14,7 @@ import { describeError } from '../utils/notify';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { useAppUI } from '../context/AppUIContext';
+import { copyName } from './bookings/copyName';
 import { WALK_IN_CUSTOMER_NAME, TIME_PICKER_MIN_HOUR } from '../config/business';
 import { useBusy } from '../hooks/useBusy';
 import { useIsMobile, MOBILE_BREAKPOINT } from '../hooks/useIsMobile';
@@ -41,16 +42,29 @@ import { formWithViewBranch } from './bookings/bookingBranch';
 import { copiedStaffName } from './bookings/staffField';
 import DragConfirmDialog from './bookings/DragConfirmDialog';
 import PhoneHome from './home/PhoneHome';
+import { changedBy, checkInText, dayKey, freezeRows, mergeCheckedIn } from './home/checkInLanding';
+import { homeWaiting } from './home/homeLoading';
 import HomeCheckIn from './home/HomeCheckIn';
-import { checkInSteps, checkInWindow, unassignedIntent } from './home/checkInSteps';
+import { checkInGuests, checkInSteps, checkInWindow, seenDates, unassignedIntent } from './home/checkInSteps';
 import QuickActionsSheet from './home/QuickActionsSheet';
+import { pendingCheckIns } from './home/checkInPending';
+import { checkInProblem, createProblems, createSender, needsReload } from './home/checkInSend';
 import { quickActions } from './home/quickActions';
+import { usePhoneTopColor } from '../hooks/usePhoneTopColor';
+import { TOP_LEVEL } from '../utils/phoneTopColor';
 import '../styles/bookings.css';
+
+// Ngoài trang: rời Home rồi quay lại vẫn nhớ lần check-in nào chưa rõ kết cục
+const sendCheckIn = createSender({
+  look: (b, signal) => getBookingsRange(b.booking_date, b.booking_date, b.branch_id || b.branches?.id, { signal })
+});
+const problems = createProblems({ show: toast.error, dismiss: phoneToast.dismiss });
 
 function Bookings() {
   const confirmDialog = useConfirm();
   // Responsive: detect mobile for PWA
   const isMobile = useIsMobile();
+  usePhoneTopColor(isMobile, '.ph-home', TOP_LEVEL.home);
 
   // Mobile mở mặc định ở list view, desktop ở calendar view (vẫn đổi được bằng nút toggle)
   const [viewMode, setViewMode] = useState(() => (window.innerWidth <= MOBILE_BREAKPOINT ? 'list' : 'calendar')); // 'calendar' | 'list'
@@ -59,6 +73,7 @@ function Bookings() {
 
   const [bookings, setBookings] = useState([]);
   const [branches, setBranches] = useState([]);
+  const [branchesReady, setBranchesReady] = useState(false); // đã tải xong (hoặc lỗi); trước đó Home chờ, chưa hiện lịch
   const [services, setServices] = useState([]);
   const [employees, setEmployees] = useState([]); // All active employees of filtered branch
   const [filterBranch, setFilterBranch] = useState('');
@@ -157,9 +172,20 @@ function Bookings() {
   const [loadError, setLoadError] = useState(null);
   // 'yyyy-mm-dd|branchId' của lần loadBookings gần nhất đã xong (dùng để biết khi nào nhảy tới lịch được)
   const [loadedKey, setLoadedKey] = useState(null);
+  const loadFailedRef = useRef(false);
 
   // Ultra-fast helper to refresh ONLY bookings without refetching employees/settings/schedules.
   // This drastically reduces API calls from 4 to 1 per real-time event.
+  // Giữ kết quả làm mới nền lại tới khi gọi hàm trả về, nhiều nhất 3 giây (mạng chậm thì vẫn cập nhật)
+  const heldRef = useRef(null);
+  const holdRefresh = () => {
+    let free;
+    const held = new Promise((resolve) => { free = resolve; });
+    const release = () => { clearTimeout(timer); if (heldRef.current === held) heldRef.current = null; free(); };
+    const timer = setTimeout(release, 3000);
+    heldRef.current = held;
+    return release;
+  };
   const refreshBookingsOnly = async () => {
     const branchId = filterBranchRef.current;
     const dateStr = toDateStr(currentDateRef.current);
@@ -168,6 +194,7 @@ function Bookings() {
     const seq = ++refreshSeqRef.current;
     try {
       const bookingsData = await getBookingsRange(dateStr, dateStr, branchId);
+      while (heldRef.current) await heldRef.current; // khay đang đóng: để dòng vừa hủy trượt đi trước đã
       // Bỏ kết quả nếu đã có lần làm mới sau, hoặc người dùng vừa chuyển ngày/chi nhánh trong lúc chờ
       if (seq !== refreshSeqRef.current || branchId !== filterBranchRef.current || dateStr !== toDateStr(currentDateRef.current)) return;
       setBookings(bookingsData.filter(b => b.status !== 'cancelled'));
@@ -237,15 +264,28 @@ function Bookings() {
     suppressNowLineScrollRef.current = true; // không tự cuộn tới vạch "bây giờ" đè lên việc cuộn tới lịch
     setLoadedKey(null); // chờ lần tải MỚI của ngày/chi nhánh đích, không dùng dữ liệu đang hiển thị
     setCurrentDate(new Date(gotoTarget.bookingDate + 'T00:00:00'));
-    setPendingGoto({ bookingId: gotoTarget.bookingId, key: `${gotoTarget.bookingDate}|${branchId || ''}` });
+    setPendingGoto({ bookingId: gotoTarget.bookingId, groupId: gotoTarget.groupId, key: `${gotoTarget.bookingDate}|${branchId || ''}` });
     clearGotoTarget();
   }, [gotoTarget, branches, clearGotoTarget]);
+
+  // Điện thoại (#57): bấm thông báo thì mở thẳng Chỉnh lịch, hoặc Lịch nhóm. Khách được báo đã hủy mà nhóm còn thì mở lịch
+  // của khách khác trong nhóm; lịch đã hủy không có trên Home nên phải hỏi lại máy chủ
+  const openFromNotification = async ({ bookingId, groupId, key }) => {
+    let target = bookings.find(b => b.id === bookingId) || (groupId && bookings.find(b => b.group_booking_id === groupId));
+    if (!target) {
+      const [day, branchId] = key.split('|');
+      try { target = (await getBookingsRange(day, day, branchId || undefined)).find(b => b.id === bookingId); } catch { /* báo bên dưới */ }
+    }
+    if (target) openDetail(target, !!target.group_booking_id);
+    else phoneToast('Không mở được lịch này, có thể lịch đã bị xóa');
+  };
 
   // Bước 2: dữ liệu của đúng ngày/chi nhánh đã tải và hiển thị → cuộn tới lịch + tô sáng 3 giây
   useEffect(() => {
     if (!pendingGoto || loading || loadedKey !== pendingGoto.key) return;
     const { bookingId } = pendingGoto;
     setPendingGoto(null);
+    if (isMobile) { openFromNotification(pendingGoto); return; }
     // Thẻ gộp nhóm trên mobile chỉ mang id của lịch đầu → tìm thêm theo data-booking-ids
     const cardEl = document.getElementById(`booking-card-${bookingId}`)
       || document.querySelector(`[data-booking-ids~="${bookingId}"]`);
@@ -389,6 +429,7 @@ function Bookings() {
   }, [showDetailMore]);
 
   const loadInitialData = async () => {
+    setBranchesReady(false);
     try {
       const [b, s, settingsData] = await Promise.all([getBranches(), getServices(), getSettings()]);
       setBranches(b);
@@ -402,6 +443,8 @@ function Bookings() {
     } catch (err) {
       console.error('[bookings] Không tải được chi nhánh/dịch vụ:', err);
       setLoadError(describeError(err));
+    } finally {
+      setBranchesReady(true);
     }
   };
 
@@ -409,6 +452,7 @@ function Bookings() {
     const seq = ++loadSeqRef.current;
     setLoading(true);
     setLoadError(null);
+    if (loadFailedRef.current) { loadFailedRef.current = false; setLoadedKey(null); } // thử lại sau lỗi: chưa có gì để giữ trên màn
     try {
       const dayStr = toDateStr(currentDate);
       // Fetch bookings, employees, schedules AND latest settings
@@ -442,7 +486,7 @@ function Bookings() {
 
       setEmployees(sortedEmployees);
       setEmployeeSchedules(schedulesData);
-      setLoadedKey(`${dayStr}|${filterBranch || ''}`);
+      setLoadedKey(dayKey(dayStr, filterBranch));
     } catch (err) {
       if (seq !== loadSeqRef.current) return;
       console.error('[bookings] Không tải được lịch hẹn:', err);
@@ -451,7 +495,8 @@ function Bookings() {
       setEmployees([]);
       setEmployeeSchedules([]);
       setLoadError(describeError(err));
-      setLoadedKey(`${toDateStr(currentDate)}|${filterBranch || ''}`);
+      loadFailedRef.current = true;
+      setLoadedKey(dayKey(toDateStr(currentDate), filterBranch));
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
     }
@@ -762,7 +807,7 @@ function Bookings() {
       service_id: detailEdit.service_id,
       num_guests: 1,
       customer_id: detailEdit.customer_id,
-      customer_name: detailEdit.customer_name,
+      customer_name: copyName(detailModal, detailEdit),
       customer_phone: detailEdit.customer_phone,
       customer_email: detailEdit.customer_email,
       customer_habits: detailEdit.customer_habits,
@@ -1348,7 +1393,11 @@ function Bookings() {
       let result = null;
       let count = 1;
       if (change.kind === 'check_in') {
-        result = await runWithPrompts(p => checkInBooking(booking.id, p), {}, prompts);
+        const inGroup = checkInGuests(booking, getGroupMembers(booking));
+        result = await runWithPrompts(p => {
+          const guests = p.scope === 'group' ? inGroup : [booking];
+          return sendCheckIn(booking, guests, signal => checkInBooking(booking.id, { ...p, booking_dates: seenDates(guests) }, { signal }));
+        }, {}, prompts);
         count = result?.checked_in || 1;
       } else if (change.kind === 'status') {
         result = await runWithPrompts(p => updateBookingStatus(booking.id, change.status, p), {}, prompts);
@@ -1360,12 +1409,15 @@ function Bookings() {
         return false;
       }
       if (!result) return false;
+      if (change.kind === 'check_in') problems.clear([booking.id, ...(result.bookings || []).map(b => b.id)]);
       phoneToast(statusToast(change, booking.status, count));
       loadBookings();
       await refreshDetail(booking);
       return true;
     } catch (err) {
-      phoneToast(err.message);
+      const name = booking.temporary_name || booking.customers?.name || 'khách';
+      if (change.kind === 'check_in') problems.show(booking.id, checkInProblem(err, name)); else phoneToast(err.message);
+      if (change.kind === 'check_in' && needsReload(err)) { loadBookings(); refreshDetail(booking); }
       return false;
     }
   });
@@ -1508,13 +1560,69 @@ function Bookings() {
   // Mỗi bước là một khay / màn chọn; askCheckIn trả Promise với câu trả lời (đóng = null).
   const [checkInStep, setCheckInStep] = useState(null);
   const checkInAnswerRef = useRef(null);
+  // Check-in xong thì ở lại Home (chủ chốt 25/12). frozen: các dòng giữ nguyên từ lúc bấm tới lúc mèo bay;
+  // arrivals: các lần check-in đã lưu, chờ PhoneHome chạy hiệu ứng rồi hiện thông báo
+  const [frozen, setFrozen] = useState(() => pendingCheckIns.rows()); // rời Home rồi quay lại: khách vẫn đang chờ
+  const [arrivals, setArrivals] = useState([]);
+  const homeMoveRef = useRef(null);
+  const aliveRef = useRef(true);
+  const checkInAskRef = useRef(null); // khay đang hỏi
+  const sheetClosedAt = useRef(0);
+  // Ô check-in của từng lịch: 'wait' = đã gửi, chờ máy chủ; 'done' = đã lưu, chờ mèo mang đi. Cả hai đều không nhận bấm nữa
+  const checkingIn = useMemo(() => Object.fromEntries(Object.keys(frozen).map(id => [id, arrivals.some(a => a.ids.includes(id)) ? 'done' : 'wait'])), [frozen, arrivals]);
+  const homeBookings = useMemo(() => freezeRows(bookings, frozen), [bookings, frozen]);
+  const unfreeze = (ids) => setFrozen(f => Object.fromEntries(Object.entries(f).filter(([id]) => !ids.includes(id))));
+  useEffect(() => {
+    const stop = pendingCheckIns.listen((ids, arrival) => {
+      if (arrival) setArrivals(list => [...list, arrival]);
+      else setFrozen(f => Object.fromEntries(Object.entries(f).filter(([id]) => !ids.includes(id))));
+    });
+    aliveRef.current = true;
+    return () => {
+      stop();
+      aliveRef.current = false;
+      if (checkInAskRef.current === 'conflict') checkInAnswerRef.current?.(null); // rời Home khi đang hỏi "Vẫn lưu?" → chưa check-in
+    };
+  }, []);
+  const handleArrivalSwap = ({ ids, updated }) => {
+    setBookings(prev => mergeCheckedIn(prev, updated));
+    unfreeze(ids);
+    refreshBookingsOnly(); // làm mới nền, không hiện khung chờ
+  };
+  const handleArrivalDone = ({ id, name, count, before, undo }) => {
+    setArrivals(list => list.filter(a => a.id !== id));
+    problems.clear([id, ...before.map(b => b.id)]);
+    const text = checkInText(name, count);
+    if (!undo?.sig) { phoneToast(text); return; } // máy chủ cũ chưa trả undo → không hiện nút Hoàn tác hỏng
+    undoToast(text, () => run(`undo:${id}`, async () => {
+      try {
+        await undoBookingActions([undo]);
+        slideHome(() => setBookings(prev => mergeCheckedIn(prev, before)));
+        refreshBookingsOnly();
+        phoneToast('Đã hoàn tác');
+      } catch (err) {
+        phoneToast(`Không hoàn tác được: ${err.message}`);
+        refreshBookingsOnly();
+      }
+    }));
+  };
+  // Đổi danh sách Home: các dòng trượt tới chỗ mới
+  const slideHome = (change) => { if (homeMoveRef.current) homeMoveRef.current(change); else change(); };
+  // Khay / màn chọn vừa đóng thì đợi trượt đi hết (420 ms) rồi mới chạy hiệu ứng trên danh sách
+  const sheetGone = async () => {
+    const wait = 450 - (Date.now() - sheetClosedAt.current);
+    if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+  };
   const askCheckIn = (kind, data = {}) => new Promise(resolve => {
+    checkInAskRef.current = kind;
     checkInAnswerRef.current = resolve;
     setCheckInStep({ kind, open: true, ...data });
   });
   const answerCheckIn = (value) => {
     const resolve = checkInAnswerRef.current;
     checkInAnswerRef.current = null;
+    checkInAskRef.current = null;
+    sheetClosedAt.current = Date.now();
     setCheckInStep(st => (st ? { ...st, open: false } : st)); // giữ nội dung tới khi trượt xuống xong
     resolve?.(value);
   };
@@ -1525,43 +1633,58 @@ function Bookings() {
     handleOpenDetail(booking, { groupMode: group });
   };
 
-  // --- Thao tác nhanh khi chạm giữ một dòng chưa tới (#53, Figma B3 / B5) ---
+  // --- Thao tác nhanh khi chạm giữ một dòng trên Home (#53, Figma B3 / B5) ---
   const [quickRow, setQuickRow] = useState(null); // { row, open }
   const handleQuickPick = (intent) => {
     const row = quickRow?.row;
+    sheetClosedAt.current = Date.now();
     setQuickRow(q => (q ? { ...q, open: false } : q));
     if (!row) return;
-    const { group, cancel } = quickActions(row);
+    const { group, cancel } = quickActions(row, services);
     if (intent === 'detail') openDetail(row.booking, group);
     else if (intent === 'checkin') handleHomeCheckIn(row.booking, row.name, { groupChosen: group });
     else if (intent === 'cancel') handleQuickCancel(row, cancel.scope);
-    else openDetail(row.booking, group, intent);
+    else openDetail(row.booking, group, intent); // gồm "Thanh toán" (status:completed): Chỉnh lịch tự làm, hỏi như thường
   };
   // Hủy không hỏi lại (nút đã nói rõ hủy ai); toast có "Hoàn tác" → về đúng như trước khi hủy
   const handleQuickCancel = (row, scope) => run(`quickcancel:${row.booking.id}`, async () => {
+    const release = holdRefresh();
     try {
       const res = await cancelBooking(row.booking.id, { scope });
-      loadBookings();
+      await sheetGone();
+      const gone = new Set(res?.cancelled_ids || [row.booking.id]);
+      const before = bookings.filter(b => gone.has(b.id));
+      const onScreen = b => b.booking_date === toDateStr(currentDateRef.current) && b.branch_id === filterBranchRef.current; // có thể đã đổi ngày / chi nhánh
+      slideHome(() => setBookings(prev => prev.filter(b => !gone.has(b.id))));
+      release();
+      refreshBookingsOnly();
       const count = res?.cancelled_ids?.length || 1;
       const text = statusToast({ kind: 'cancel' }, row.booking.status, count);
       if (!res?.undo) { phoneToast(text); return; } // máy chủ cũ chưa trả undo → không hiện nút Hoàn tác hỏng
       undoToast(text, () => run(`undo:${row.booking.id}`, async () => {
+        const free = holdRefresh();
         try {
           await undoBookingActions([res.undo]);
-          await loadBookings();
+          slideHome(() => setBookings(prev => [...prev.filter(b => !gone.has(b.id)), ...before.filter(onScreen)]));
           phoneToast('Đã hoàn tác');
         } catch (err) {
           phoneToast(`Không hoàn tác được: ${err.message}`);
+        } finally {
+          free();
+          refreshBookingsOnly();
         }
       }));
     } catch (err) {
       phoneToast(err.message);
+    } finally {
+      release();
     }
   });
 
   // groupChosen: đã bấm "Cả nhóm đã tới" trong khay B5 → không hỏi lại "Cả nhóm?"
   const handleHomeCheckIn = (booking, name, { groupChosen = false } = {}) => run(`homecheckin:${booking.id}`, async () => {
-    const groupSize = getGroupMembers(booking).filter(m => m.status !== 'cancelled').length || 1;
+    if (pendingCheckIns.has(booking.id)) return;
+    const groupSize = checkInGuests(booking, getGroupMembers(booking)).length;
     const steps = checkInSteps({ booking, groupSize });
     const body = {};
     if (steps.includes('scope') && groupChosen) body.scope = 'group';
@@ -1587,20 +1710,33 @@ function Bookings() {
     }
     // Đóng bước nào cũng vẫn check-in với những gì đã chọn; trễ / chồng lịch → "Vẫn lưu?" như hiện nay
     let result;
+    const before = body.scope === 'group' ? checkInGuests(booking, getGroupMembers(booking)) : [booking];
+    body.booking_dates = seenDates(before);
+    const ids = before.map(b => b.id);
+    pendingCheckIns.start(before);
+    setFrozen(f => ({ ...f, ...Object.fromEntries(before.map(b => [b.id, b])) }));
+    const giveUp = () => pendingCheckIns.finish(ids, null);
+    const fail = (err) => {
+      giveUp();
+      problems.show(booking.id, checkInProblem(err, name));
+      if (needsReload(err)) refreshBookingsOnly();
+    };
     try {
-      result = await checkInBooking(booking.id, body);
+      result = await sendCheckIn(booking, before, signal => checkInBooking(booking.id, body, { signal }));
     } catch (err) {
-      if (err?.status !== 409 || err.data?.code !== 'BOOKING_CONFLICT') { toast.error(err.message); return; }
+      if (err?.status !== 409 || err.data?.code !== 'BOOKING_CONFLICT') { fail(err); return; }
+      if (!aliveRef.current) { giveUp(); problems.show(booking.id, `Chưa check-in ${name}: lịch bị trùng, mở Home để check-in lại`); return; }
       const sheet = conflictSheet(err.data.conflicts || [], { name, ...windowNow() });
-      if (!(await askCheckIn('conflict', { booking, sheet }))) return;
+      if (!(await askCheckIn('conflict', { booking, sheet }))) { giveUp(); return; }
       try {
-        result = await checkInBooking(booking.id, { ...body, allow_conflict: true });
-      } catch (err2) { toast.error(err2.message); return; }
+        result = await sendCheckIn(booking, before, signal => checkInBooking(booking.id, { ...body, allow_conflict: true }, { signal }));
+      } catch (err2) { fail(err2); return; }
     }
-    // Check-in xong → mở Chỉnh lịch của khách ("Đã tới"); cả nhóm → Lịch nhóm. Không toast.
-    loadBookings();
-    const updated = (result?.bookings || []).find(b => b.id === booking.id) || booking;
-    openDetail(updated, body.scope === 'group');
+    await sheetGone();
+    const landed = changedBy(before, result?.bookings || []);
+    pendingCheckIns.finish(ids, {
+      id: booking.id, ids, landed: landed.map(b => b.id), before: landed, name, updated: result?.bookings || [], count: result?.checked_in || 1, undo: result?.undo
+    });
   });
   const closePhoneDetail = () => {
     const groupId = groupReturnRef.current;
@@ -1823,10 +1959,15 @@ function Bookings() {
           setFilterBranch={setFilterBranch}
           currentDate={currentDate}
           setCurrentDate={setCurrentDate}
-          bookings={bookings}
+          bookings={homeBookings}
+          arrivals={arrivals}
+          checkingIn={checkingIn}
+          onArrivalSwap={handleArrivalSwap}
+          onArrivalDone={handleArrivalDone}
+          moveRef={homeMoveRef}
           employees={employees}
           schedules={employeeSchedules}
-          loading={loading}
+          loading={homeWaiting({ branchesReady, loadedKey, date: toDateStr(currentDate), branch: filterBranch })}
           loadError={loadError}
           onRetry={handleRetryLoad}
           now={now}
@@ -1838,7 +1979,7 @@ function Bookings() {
           covered={modalOpen || !!detailModal || !!checkInStep?.open || !!quickRow?.open}
         />
         <HomeCheckIn step={checkInStep} services={services} staffRows={checkInStep?.staffRows} onAnswer={answerCheckIn} />
-        <QuickActionsSheet open={!!quickRow?.open} row={quickRow?.row} onPick={handleQuickPick}
+        <QuickActionsSheet open={!!quickRow?.open} row={quickRow?.row} services={services} onPick={handleQuickPick}
           onClose={() => setQuickRow(q => (q ? { ...q, open: false } : q))} />
       </>) : (<>
       {/* Calendar Toolbar */}
@@ -1922,7 +2063,6 @@ function Bookings() {
           onGuestServices={handleGuestServices}
           onGuestStaff={handleGuestStaff}
           onLeaveGroup={handleLeaveGroup}
-          onNewCustomer={() => phoneToast('Thêm khách hàng mới sẽ có ở bản sau')}
           busy={isBusy('saveDetailFlow') || isBusy('statusFlow')}
           onEditChange={patch => setDetailEdit(prev => ({ ...prev, ...patch }))}
           onDateTime={handleDateTimeChange}
