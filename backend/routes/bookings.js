@@ -8,6 +8,7 @@ const { holdLimiter, getClientIp } = require('../middleware/security');
 const { safeWebhookFetch } = require('../lib/safeUrl');
 const { placeBookings, withMessages, summarizeConflicts, publicConflicts } = require('../lib/bookingEngine');
 const { HOLD_NOTE_PREFIX, isHoldBooking, cleanupExpiredHolds } = require('../lib/holds');
+const { ownName, publicReply } = require('../lib/publicBooking');
 const {
   MAX_ONLINE_GUESTS, OVER_GUEST_LIMIT_MESSAGE, normalizeVnPhone, supportsClientIp,
   releaseActiveHoldsForIp, checkSlotBudget, computeSpamFlag
@@ -798,6 +799,8 @@ router.post('/', bookingRateLimiter, async (req, res) => {
 
     // 3) Find or create customer
     let customer = null;
+    // Khách online gõ SĐT đã có hồ sơ: hồ sơ giữ nguyên, tên khách gõ ghi riêng trên lịch (xem lib/publicBooking.js)
+    let visitorName = {};
     if (!isTemporary) {
       if (req.body.customer_id) {
         const { data: cById } = await supabase
@@ -824,7 +827,9 @@ router.post('/', bookingRateLimiter, async (req, res) => {
         }
       }
 
-      if (customer) {
+      if (customer && isPublic) {
+        visitorName = { temporary_name: ownName(customer_name, customer) };
+      } else if (customer) {
         // Update customer info if changed
         if (customer_name !== customer.name || (customer_email && customer_email !== customer.email)) {
           const updateData = { name: customer_name };
@@ -859,7 +864,8 @@ router.post('/', bookingRateLimiter, async (req, res) => {
     `;
 
     const respondCreated = (createdBookings, statusCode) => {
-      const result = createdBookings.length === 1 ? createdBookings[0] : createdBookings;
+      // Khách online không nhận lại lịch hay hồ sơ; dashboard và webhook vẫn nhận đủ
+      const result = isPublic ? publicReply() : createdBookings.length === 1 ? createdBookings[0] : createdBookings;
 
       // Fire webhooks async
       const webhookEvent = createdBookings.some(b => b.status === 'pending') ? 'booking.pending' : 'booking.confirmed';
@@ -925,6 +931,7 @@ router.post('/', bookingRateLimiter, async (req, res) => {
                 internal_note: spamFlag.internalNote, // xóa ghi chú GIỮ CHỖ TẠM THỜI
                 hold_expires_at: null,
                 num_guests: guestCount,
+                ...visitorName,
                 bed_id: a.bed_id
               }
             }))
@@ -987,6 +994,7 @@ router.post('/', bookingRateLimiter, async (req, res) => {
           bed_id,
           branch_id,
           num_guests: guestCount,
+          ...visitorName,
           booking_date,
           start_time,
           end_time,
@@ -1109,7 +1117,7 @@ async function fireWebhooks(event, bookings) {
         timestamp: new Date().toISOString(),
         data: {
           booking_id: booking.id,
-          customer_name: booking.customers?.name || '',
+          customer_name: (booking.customers && booking.temporary_name) || booking.customers?.name || '',
           customer_phone: booking.customers?.phone || '',
           customer_email: booking.customers?.email || '',
           service_name: booking.services?.name || '',
