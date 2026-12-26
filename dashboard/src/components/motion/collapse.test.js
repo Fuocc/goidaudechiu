@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COLLAPSE_MS, setCollapsed } from './collapseMotion.js';
-import { appCurve as ease, judge } from './toggleCheck.js';
+import { animationClock, appCurve as ease, judge } from './toggleCheck.js';
 
 // Khung giả: cao FULL khi mở, chạy animate theo đồng hồ của bài test
 const FULL = 300;
@@ -103,6 +103,26 @@ test('không có hai file chỉ khác nhau chữ hoa / thường (máy Mac, Wind
     const name = f.toLowerCase().replace(/\.jsx?$/, '');
     assert.ok(!seen.has(name) || seen.get(name) === f.replace(/\.jsx?$/, ''), `${f} và ${seen.get(name)}`);
     seen.set(name, f.replace(/\.jsx?$/, ''));
+  }
+});
+
+// Trình duyệt bắt đầu chạy trễ một khung hình sau lúc bấm: đo theo giờ của chính chuyển động thì không báo nhầm
+test('công cụ đo theo đồng hồ của chuyển động: bắt đầu trễ 13ms, hay phát chậm 10 lần, vẫn là mượt', () => {
+  for (const [late, rate] of [[13, 1], [13, 0.1], [0, 1]]) {
+    let real = 0;
+    const anim = { effect: { getTiming: () => ({ duration: 340 }), getKeyframes: () => [{ height: '0px' }, { height: '300px' }] },
+      get currentTime() { return real < late ? null : (real - late) * rate; } };
+    const other = { effect: { getTiming: () => ({ duration: 900 }), getKeyframes: () => [{ transform: 'none' }] }, currentTime: 5 };
+    const box = { getAnimations: () => (real > 0 && (real - late) * rate < 340 ? [other, anim] : [other]) };
+    const clock = animationClock(box), frames = [{ t: 0, y: 0 }];
+    for (real = 8; real < late + 340 / rate + 60; real += 16) {
+      const p = Math.max(0, (real - late) * rate);
+      frames.push({ ...clock(), y: 300 * ease(Math.min(1, p / 340)) });
+    }
+    assert.deepEqual(judge(frames), []);
+    assert.equal(frames.at(-1).done, true);
+    // vẫn bắt được cú nhảy thật
+    assert.notDeepEqual(judge(frames.map((f, i) => (i === 6 ? { ...f, y: f.y + 40 } : f))), []);
   }
 });
 

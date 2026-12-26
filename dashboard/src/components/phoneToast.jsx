@@ -12,7 +12,7 @@ const EASE = 'cubic-bezier(.3, .75, .1, 1)';
 // Thông báo B2 (Figma 58755:1406): chữ, và nút "Hoàn tác" nếu có.
 // Vuốt lên hoặc sang ngang để đóng; vuốt chưa đủ thì bật về chỗ cũ.
 // Nhiều thông báo thì xếp chồng (toastStack.js): mới nhất nằm trên, cái cũ tự hết giờ riêng.
-function B2Toast({ text, onAction, onPress, actionLabel, closeToast }) {
+function B2Toast({ text, onAction, onPress, actionLabel, firm, closeToast }) {
   const drag = useRef(null);
   const swiped = useRef(false);
   const self = useRef(null);
@@ -39,17 +39,18 @@ function B2Toast({ text, onAction, onPress, actionLabel, closeToast }) {
       d.el.style.transition = 'none';
       try { d.from.setPointerCapture(d.id); } catch { /* không sao */ }
     }
-    const o = dragOffset(d.axis, d.dx, d.dy);
+    const o = dragOffset(d.axis, d.dx, d.dy, firm);
     const fade = d.axis === 'x' ? Math.abs(o.x) / d.el.offsetWidth : Math.max(0, -o.y) / 80;
     d.el.style.transform = `translate(${o.x}px, ${o.y}px)`;
     d.el.style.opacity = String(Math.max(0.2, 1 - fade));
   };
-  const onUp = () => {
+  const onUp = (e) => {
     const d = drag.current;
     drag.current = null;
     if (!d || !d.el || !d.axis) return;
     const el = d.el;
-    const dir = swipeEnd({ axis: d.axis, dx: d.dx, dy: d.dy, ms: performance.now() - d.t0, width: el.offsetWidth });
+    // Máy ngắt giữa chừng (pointercancel) không phải là thả tay: chỉ bật về, không đóng
+    const dir = e.type === 'pointercancel' ? null : swipeEnd({ axis: d.axis, dx: d.dx, dy: d.dy, ms: performance.now() - d.t0, width: el.offsetWidth, firm });
     el.style.transition = reducedMotion() ? 'none' : `transform .26s ${EASE}, opacity .26s ${EASE}`;
     if (!dir) { el.style.transform = ''; el.style.opacity = ''; return; }
     const w = el.offsetWidth + 48;
@@ -81,12 +82,13 @@ function B2Toast({ text, onAction, onPress, actionLabel, closeToast }) {
 }
 
 // toastId: cùng một lỗi lặp lại chỉ hiện một lần; autoClose: thời gian hiện riêng (ms), false = tự tắt bằng phoneToast.dismiss(id)
+// firm: vuốt ngang chỉ bật về, chỉ hất lên rõ ràng mới đóng (toastSwipe.js)
 // onClose({ acted }): báo ngay khi thông báo bắt đầu tắt; acted = tắt vì bấm nút (báo trước khi gọi onAction)
-function build(text, { onAction, actionLabel = 'Hoàn tác', toastId, autoClose, onClose } = {}) {
+function build(text, { onAction, actionLabel = 'Hoàn tác', toastId, autoClose, firm, onClose } = {}) {
   const action = typeof onAction === 'function';
   let acted = false;
   const render = ({ closeToast }) => (
-    <B2Toast text={text} onAction={onAction} onPress={() => { acted = true; }} actionLabel={actionLabel} closeToast={closeToast} />
+    <B2Toast text={text} onAction={onAction} onPress={() => { acted = true; }} actionLabel={actionLabel} firm={firm} closeToast={closeToast} />
   );
   return [render, { position: 'top-center', transition: slide, className: 'b2-toast', icon: false, closeButton: false,
     hideProgressBar: true, draggable: false, closeOnClick: !action, autoClose: autoClose ?? toastDuration(text, { action }),

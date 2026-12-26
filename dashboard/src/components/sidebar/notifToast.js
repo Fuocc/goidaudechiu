@@ -18,6 +18,7 @@ export function createDeletes({ toast, commit, onUndo, onClose, ...clock }) {
   const undo = () => { const ids = bin.undo(); if (ids.length) onUndo(ids); };
   const options = mine => ({
     autoClose: false,
+    firm: true, // thanh che thẻ đầu: vuốt xóa tiếp hay kéo để cuộn mà trúng thanh thì không được đóng nó
     onAction: undo,
     // Bấm Hoàn tác thì thông báo báo đóng trước rồi mới gọi onAction: không được gửi xóa ở đây
     onClose: ({ acted }) => {

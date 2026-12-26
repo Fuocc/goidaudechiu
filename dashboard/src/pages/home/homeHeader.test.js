@@ -28,6 +28,7 @@ test('lề 24: ảnh chi nhánh, số ngày lớn, ảnh tài khoản, thứ / n
 test('ảnh tài khoản 35 nhưng vùng chạm 48; khung chờ chừa đúng 35 nên chuông không nhảy', () => {
   assert.equal(px('.ph-icon', 'width')[0], 48);
   assert.equal(px('.ph-acct', 'width')[0], 35);
+  for (const sel of ['.ph-acct', '.ph-acct img', '.ph-branch-img']) assert.equal(px(sel, 'border-radius')[0], 8.75, sel);
   assert.equal(48 + 2 * px('.ph-acct-btn', 'margin')[1], 35);
   assert.equal(px('.ph-acct-gap', 'width')[0], 35);
 });

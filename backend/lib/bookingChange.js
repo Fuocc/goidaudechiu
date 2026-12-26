@@ -36,6 +36,36 @@ function planServiceList(booking, serviceIds, catalog = []) {
   return { rows, changed: JSON.stringify(rows) !== JSON.stringify(current) };
 }
 
+// Các ô đặt lịch của PUT /bookings/:id. Không gửi ô nào = chỉ sửa ghi chú / khách đặt, vị trí giữ nguyên
+const PLACEMENT_KEYS = ['service_id', 'service_ids', 'branch_id', 'booking_date', 'start_time', 'end_time', 'employee_id'];
+const INFO_KEYS = ['notes', 'internal_note', 'customer_id', 'temporary_name', 'customer_update'];
+
+/**
+ * Body của PUT /bookings/:id → change cho changeBooking (thuần). Có ô đặt lịch nào thì phải gửi đủ như trước giờ.
+ * @returns {{ change } | { error }}
+ */
+function staffChange(body = {}) {
+  const { service_id, service_ids, branch_id, booking_date, start_time, end_time } = body;
+  const info = Object.fromEntries(INFO_KEYS.map(k => [k, body[k]]));
+  if (PLACEMENT_KEYS.every(k => body[k] === undefined) && INFO_KEYS.some(k => body[k] !== undefined)) return { change: info };
+  // service_ids (có thứ tự, #38) hoặc service_id (= danh sách 1 dịch vụ)
+  if (service_ids !== undefined && !Array.isArray(service_ids)) return { error: 'service_ids must be an array' };
+  if ((!service_id && service_ids === undefined) || !branch_id || !start_time || !('employee_id' in body)) {
+    return { error: 'service_id (or service_ids), branch_id, start_time, employee_id are required' };
+  }
+  return {
+    change: {
+      ...info,
+      ...(service_ids !== undefined ? { service_ids } : { service_id }),
+      branch_id, booking_date, start_time, end_time,
+      // employee_id rỗng / null = lịch chưa xếp nhân viên (cột "Chưa xếp NV")
+      employee_id: body.employee_id || null,
+      // "Hoàn tác" trên điện thoại trả luôn ghi nhận ai đã chọn NV; các lần sửa khác không gửi
+      ...(typeof body.employee_picked === 'boolean' ? { employee_picked: body.employee_picked } : {})
+    }
+  };
+}
+
 // Field không gửi (undefined) → giữ giá trị cũ của lịch
 const pick = (change, booking, key) => (change[key] !== undefined ? change[key] : booking[key]);
 // Lịch khách đặt online: lưu ở màn Chi tiết không chép tên khách gõ vào hồ sơ
@@ -100,7 +130,9 @@ function planChange({ booking, service, catalog = [], change, scope, group = [],
     : keepList ? bookingLength(booking) : (service.duration_minutes || 60);
   // Dashboard gửi end_time (kéo dài / rút ngắn trên lịch) thì dùng đúng giờ đó
   // Danh sách dịch vụ đổi (#38) → giờ kết thúc luôn theo tổng danh sách mới (dashboard gửi lại end_time cũ)
-  const end_time = (!list?.changed && change.end_time) || endTime(start_time, length);
+  // Không gửi ô đặt lịch nào (chỉ ghi chú / khách đặt) → giữ giờ kết thúc đang lưu, kể cả đã kéo dài
+  const infoOnly = PLACEMENT_KEYS.every(k => change[k] === undefined);
+  const end_time = infoOnly ? booking.end_time : (!list?.changed && change.end_time) || endTime(start_time, length);
   const set = {
     service_id: list ? list.rows[0].service_id : pick(change, booking, 'service_id'),
     branch_id: pick(change, booking, 'branch_id'),
@@ -851,4 +883,4 @@ function planNewServices(serviceIds, catalog = []) {
   };
 }
 
-module.exports = { planNewServices, planLeaveGroup, leaveGroup, guardUpdate, planChange, WAITING, planCheckIn, planStatusChange, planRestore, planReassign, changeBooking, changeStatus, restoreBookings, reassignEmployee, writeSet, RESTORE_FIELDS };
+module.exports = { planNewServices, planLeaveGroup, leaveGroup, guardUpdate, planChange, staffChange, WAITING, planCheckIn, planStatusChange, planRestore, planReassign, changeBooking, changeStatus, restoreBookings, reassignEmployee, writeSet, RESTORE_FIELDS };

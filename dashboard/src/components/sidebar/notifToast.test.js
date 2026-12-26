@@ -28,6 +28,7 @@ test('xóa một thẻ: hiện thông báo B2 có Hoàn tác trong 5 giây, chư
   assert.deepEqual(t.open(), ['Đã xóa thông báo']);
   assert.equal(typeof t.opts().onAction, 'function');
   assert.equal(UNDO_MS, 5000); assert.equal(t.ms(), 5000);
+  assert.equal(t.opts().firm, true, 'vuốt ngang trên thanh không đóng nó');
   assert.equal(t.opts().autoClose, false, 'giờ do notifBin giữ, để thẻ xóa thêm tính lại từ đầu');
   assert.deepEqual(t.sent, []); assert.equal(t.d.has(1), true);
 });

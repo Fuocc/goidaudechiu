@@ -22,6 +22,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import { ConfirmProvider } from './components/ConfirmDialog';
 import { AppUIProvider } from './context/AppUIContext';
 import { setAuthTokenGetter } from './api';
+import { setSignedInUser } from './authUser';
 import { usePhoneTopColor } from './hooks/usePhoneTopColor';
 import { TOP_LEVEL } from './utils/phoneTopColor';
 
@@ -46,6 +47,7 @@ function App() {
   // trong cùng lần commit → getter đã sẵn sàng khi Bookings/Sidebar gọi API lần đầu (tránh loạt 401 + retry).
   useLayoutEffect(() => {
     setAuthTokenGetter(userId ? (opts) => getToken(opts) : null);
+    setSignedInUser(userId);
     // Dọn token cũ do phiên bản trước lưu lại
     try { localStorage.removeItem('sb_access_token'); } catch (e) { /* ignore */ }
   }, [userId, getToken]);
@@ -57,6 +59,7 @@ function App() {
 
   const handleLogout = async () => {
     setAuthTokenGetter(null);
+    setSignedInUser(null);
     await signOut();
   };
 

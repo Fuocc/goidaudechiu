@@ -62,6 +62,9 @@ export function guestTap(intent) {
   return 'guest';
 }
 
+// Dòng khách dưới tên: "Nhóm của …" trong Chỉnh lịch → mở Lịch nhóm; khách lẻ và dòng khách trong Lịch nhóm → Chọn khách (chủ chốt 26/12)
+export const customerLineTap = (group, members = []) => (!group && members.length > 1 ? 'group' : 'customer');
+
 // Tách khỏi nhóm (B4, owner 30/11): khách rời nhóm; nhóm chỉ còn 1 khách thì nhóm kết thúc
 export const leaveToast = (name, dissolved) => (dissolved
   ? `Đã tách ${name} khỏi nhóm. Nhóm chỉ còn 1 khách nên thành lịch riêng`

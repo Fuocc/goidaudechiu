@@ -14,7 +14,7 @@ const {
   releaseActiveHoldsForIp, checkSlotBudget, computeSpamFlag
 } = require('../lib/antiSpam');
 const { checkInBooking } = require('../lib/checkIn');
-const { changeBooking, changeStatus, restoreBookings, leaveGroup, planNewServices } = require('../lib/bookingChange');
+const { changeBooking, staffChange, changeStatus, restoreBookings, leaveGroup, planNewServices } = require('../lib/bookingChange');
 const { UNDO_MAX_AGE_MS, fingerprintRow, verifyUndoAction, signUndoAction, checkInUndo, pickRestorable } = require('../lib/undoToken');
 const { SERVICE_LIST_SELECT, withServiceList, serviceNames } = require('../lib/serviceList');
 
@@ -645,32 +645,20 @@ router.get('/:id', async (req, res) => {
  *         end_time?, booking_date?, notes?, internal_note?, customer_id?, temporary_name?,
  *         customer_update? { name, phone, email, habits }, allow_conflict? (đã bấm "Vẫn lưu"),
  *         scope? ('group' = Cả nhóm | 'booking' = Chỉ khách này) }
- * Adapter: dịch request thành 1 Booking change (lib/bookingChange).
+ * Chỉ sửa ghi chú / khách đặt → không cần (và không nên) gửi ô đặt lịch nào: các ô đó giữ nguyên trong database.
+ * Adapter: dịch request thành 1 Booking change (lib/bookingChange › staffChange).
  * Lịch thuộc nhóm đổi field áp cho cả nhóm (ngày / giờ, chi nhánh, dịch vụ, ghi chú, khách đặt) mà không gửi scope → 409 SCOPE_REQUIRED (kèm group_size) để dashboard hỏi rồi gửi lại.
  */
 router.put('/:id', async (req, res) => {
   try {
-    const { service_id, service_ids, branch_id, start_time, end_time, notes, customer_id, booking_date, internal_note, temporary_name, customer_update } = req.body;
-    // service_ids (có thứ tự, #38) hoặc service_id (= danh sách 1 dịch vụ)
-    if (service_ids !== undefined && !Array.isArray(service_ids)) {
-      return res.status(400).json({ error: 'service_ids must be an array' });
-    }
-    if ((!service_id && service_ids === undefined) || !branch_id || !start_time || !('employee_id' in req.body)) {
-      return res.status(400).json({ error: 'service_id (or service_ids), branch_id, start_time, employee_id are required' });
-    }
+    const { change, error } = staffChange(req.body);
+    if (error) return res.status(400).json({ error });
 
     const result = await changeBooking(supabase, {
       source: 'staff',
       bookingId: req.params.id,
       scope: scopeOf(req.body),
-      change: {
-        ...(service_ids !== undefined ? { service_ids } : { service_id }),
-        branch_id, start_time, end_time, notes, customer_id, booking_date, internal_note, temporary_name, customer_update,
-        // employee_id rỗng / null = lịch chưa xếp nhân viên (cột "Chưa xếp NV")
-        employee_id: req.body.employee_id || null,
-        // "Hoàn tác" trên điện thoại trả luôn ghi nhận ai đã chọn NV; các lần sửa khác không gửi
-        ...(typeof req.body.employee_picked === 'boolean' ? { employee_picked: req.body.employee_picked } : {})
-      },
+      change,
       confirm: req.body.allow_conflict === true,
       broadcast: getBroadcast(req)
     });

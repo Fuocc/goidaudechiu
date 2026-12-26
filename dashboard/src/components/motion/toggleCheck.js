@@ -12,17 +12,27 @@ export function appCurve(p) {
   return at(0.75, 1, lo);
 }
 
-// lag: sai lệch thời gian cho phép (ms), vì trình duyệt thật bắt đầu chạy trễ một, hai khung hình
-export function judge(frames, { ms = 340, slack = 1.5, lag = 0 } = {}) {
+export function judge(frames, { ms = 340, slack = 1.5 } = {}) {
   const first = frames[0].y, last = frames[frames.length - 1].y, faults = new Set();
   frames.forEach(({ t, y }, i) => {
     const way = Math.sign(last - first), before = i ? frames[i - 1].y : first;
     if ((y - before) * way < -slack || (!way && Math.abs(y - first) > slack)) faults.add('đi ngược chiều');
-    const want = [t - lag, t].map(x => first + (last - first) * appCurve(x / ms));
-    if (y < Math.min(...want) - slack || y > Math.max(...want) + slack) faults.add(`lệch nhịp ở ${Math.round(t)}ms`);
+    if (Math.abs(y - first - (last - first) * appCurve(t / ms)) > slack) faults.add(`lệch nhịp ở ${Math.round(t)}ms`);
   });
   const off = [...faults].filter(f => f.startsWith('lệch'));
   return [...faults].filter(f => !f.startsWith('lệch')).concat(off.slice(0, 1));
+}
+
+// Giờ của chính chuyển động, không phải giờ đồng hồ: trình duyệt bắt đầu chạy trễ một khung hình sau lúc bấm, và DevTools có thể
+// phát chậm lại. Gọi mỗi khung hình → { t, done }; done = không còn chạy (xong, hoặc máy đang bật giảm chuyển động).
+export function animationClock(box) {
+  let ms = 340;
+  return () => {
+    const a = box.getAnimations().find(x => x.effect.getKeyframes().some(k => 'height' in k));
+    if (!a) return { t: ms, done: true };
+    ms = a.effect.getTiming().duration;
+    return { t: Number(a.currentTime ?? 0), done: false };
+  };
 }
 
 // Chạy trên trình duyệt thật (npm run dev), trong Console, ở Home hoặc Chỉnh lịch / Lịch nhóm:
@@ -49,18 +59,24 @@ async function watch(head) {
     .filter(el => el !== box && !head.contains(el) && (head.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING))
     .slice(0, 150).map(el => [el, []]));
   track.set(box, []);
-  const start = performance.now();
-  const snap = () => {
-    const t = performance.now() - start, h = head.getBoundingClientRect();
+  const clock = animationClock(box);
+  const snap = ({ t }) => {
+    const h = head.getBoundingClientRect();
     track.forEach((list, el) => {
       const r = el.getBoundingClientRect();
       if (el === box) list.push({ t, y: box.hidden ? h.height : r.bottom - h.top });
       else if (r.height) list.push({ t, y: r.top - h.top });
     });
   };
-  snap();
+  snap({ t: 0 });
   head.click();
-  while (performance.now() - start < 700) { await new Promise(resolve => requestAnimationFrame(resolve)); snap(); }
+  // Xong rồi vẫn ghi thêm 20 khung hình, để thấy cú nhảy ngay sau lúc xong
+  for (let after = 0; after < 20;) {
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const now = clock();
+    snap(now);
+    if (now.done) after++;
+  }
   return [...track].filter(([, list]) => list.length > 2)
-    .flatMap(([el, list]) => judge(list, { lag: 48 }).map(fault => `${el.className || el.tagName}: ${fault}`));
+    .flatMap(([el, list]) => judge(list).map(fault => `${el.className || el.tagName}: ${fault}`));
 }

@@ -54,7 +54,7 @@ export default function WeekStrip({ date, week, onPick }) {
   // vị trí ô, chỗ dừng và đà trượt giữ nguyên. Bề ngang mỗi ngày đọc một lần rồi nhớ
   const hugs = useRef(new Map());
   const align = useRef(null);
-  align.current = () => {
+  align.current = (at) => {
     const w = slotWidth();
     if (w <= 0) return;
     const cells = box.current.getElementsByClassName('ph-wcell');
@@ -68,7 +68,7 @@ export default function WeekStrip({ date, week, onPick }) {
       if (!hugs.current.has(key)) hugs.current.set(key, el.offsetWidth);
       return hugs.current.get(key);
     };
-    shiftsAt(box.current.scrollLeft / w + first, hugOf, box.current.clientWidth)
+    shiftsAt(at ?? box.current.scrollLeft / w + first, hugOf, box.current.clientWidth)
       .forEach((px, slot) => { const el = inner(slot); if (el) el.style.translate = `${px.toFixed(2)}px`; });
   };
   const goTo = (day, smooth) => {
@@ -109,8 +109,8 @@ export default function WeekStrip({ date, week, onPick }) {
   const onScroll = () => {
     const w = slotWidth();
     if (w <= 0) return;
-    align.current();
     const at = box.current.scrollLeft / w + first; // ô đang ở mép trái
+    align.current(at); // đọc xong hết rồi mới dời, để trình duyệt khỏi tính lại kiểu dáng
     setWin(cur => {
       const from = at - slotOf(base, addWeeks(base, cur.from)) < AHEAD * SCREEN ? Math.max(cur.from - MORE, -RANGE) : cur.from;
       const to = slotOf(base, addWeeks(base, cur.to)) - at < AHEAD * SCREEN ? Math.min(cur.to + MORE, RANGE) : cur.to;

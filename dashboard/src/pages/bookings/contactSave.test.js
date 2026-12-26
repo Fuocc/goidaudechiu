@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { contactSave } from './contactSave.js';
+import { contactSave, savedPayload } from './contactSave.js';
 
 const linked = {
   id: 'b1', service_id: 's1', branch_id: 'br', booking_date: '2026-12-01', start_time: '15:20:00', end_time: '16:20:00',
@@ -9,12 +9,9 @@ const linked = {
 };
 const walkIn = { ...linked, customer_id: null, customers: null, temporary_name: 'Khách 3' };
 
-test('lưu ghi chú: chỉ đổi ghi chú, các ô đặt lịch lấy từ lịch đã lưu', () => {
+test('lưu ghi chú: chỉ gửi ghi chú, không bao giờ kèm giờ / nhân viên (màn cũ không ghi đè lần sửa mới)', () => {
   const r = contactSave(linked, { notes: 'mới' });
-  assert.deepEqual(r.payload, {
-    service_id: 's1', branch_id: 'br', booking_date: '2026-12-01', start_time: '15:20', end_time: '16:20',
-    employee_id: 'e1', notes: 'mới', customer_id: 'c1', temporary_name: null
-  });
+  assert.deepEqual(r.payload, { notes: 'mới' });
   assert.equal(r.toast, 'Đã lưu ghi chú');
 });
 
@@ -75,8 +72,16 @@ test('"Không hẹn trước" → khách lạ, giữ tên đang hiện', () => {
 
 test('lịch đọc từ API dạng lồng (services / branches / employees)', () => {
   const nested = { ...linked, service_id: undefined, branch_id: undefined, employee_id: undefined, services: { id: 's1' }, branches: { id: 'br' }, employees: { id: 'e1' } };
-  const r = contactSave(nested, { notes: 'x' });
-  assert.equal(r.payload.service_id, 's1');
-  assert.equal(r.payload.branch_id, 'br');
-  assert.equal(r.payload.employee_id, 'e1');
+  const p = savedPayload(nested);
+  assert.equal(p.service_id, 's1');
+  assert.equal(p.branch_id, 'br');
+  assert.equal(p.employee_id, 'e1');
+});
+
+test('đổi tên / khách đặt: không gửi giờ, dịch vụ, nhân viên hay ghi chú', () => {
+  const other = { id: 'c2', name: 'Chị Lan' };
+  for (const change of [{ name: 'Mới' }, { customer: other }, { walkIn: true }]) {
+    const keys = Object.keys(contactSave(linked, change, { inGroup: true, group: true }).payload);
+    assert.deepEqual(keys.filter(k => !['customer_id', 'temporary_name', 'customer_update', 'scope'].includes(k)), [], JSON.stringify(change));
+  }
 });

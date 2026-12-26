@@ -1,6 +1,7 @@
 // Tự lưu tên khách / ghi chú / khách đặt trên màn Chỉnh lịch (điện thoại), không cần nút Lưu.
 // Trả { payload, toast } cho PUT /bookings/:id, hoặc null khi không có gì đổi.
-// Các ô đặt lịch (dịch vụ, chi nhánh, ngày giờ, nhân viên) lấy từ lịch ĐÃ LƯU, để không lưu kèm phần đang sửa dở.
+// Chỉ gửi đúng phần vừa đổi, không bao giờ kèm giờ / dịch vụ / nhân viên: màn có thể còn giữ giờ cũ,
+// gửi kèm thì lần đổi giờ vừa lưu bị ghi đè mà không ai biết.
 // Phạm vi (docs/booking-rules.md): G1 = cả nhóm; một khách trong nhóm (E3) = chỉ khách này,
 // đổi tên lúc đó là tên riêng của khách (hồ sơ giữ nguyên). Khách quen ngoài trường hợp đó: đổi tên = đổi hồ sơ.
 const hhmm = t => String(t || '').slice(0, 5);
@@ -24,7 +25,7 @@ export function contactSave(booking, change, { group = false, inGroup = false } 
   const cust = booking.customers || null;
   const customerId = booking.customer_id || cust?.id || null;
   const shownName = booking.temporary_name || cust?.name || '';
-  const payload = savedPayload(booking);
+  const payload = {};
   const scope = group ? 'group' : inGroup ? 'booking' : undefined;
   const done = toast => ({ payload: scope ? { ...payload, scope } : payload, toast });
 
@@ -33,6 +34,9 @@ export function contactSave(booking, change, { group = false, inGroup = false } 
     payload.notes = change.notes || '';
     return done('Đã lưu ghi chú');
   }
+
+  // Khách đặt: gửi cả hồ sơ khách lẫn tên riêng, vì đổi cái này thì cái kia phải đi theo
+  Object.assign(payload, { customer_id: customerId, temporary_name: booking.temporary_name || null });
 
   if (change.name !== undefined) {
     const name = String(change.name || '').trim();

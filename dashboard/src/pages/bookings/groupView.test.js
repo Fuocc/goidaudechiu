@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupGuests, groupTotal, groupAction } from './groupView.js';
+import { groupGuests, groupTotal, groupAction, customerLineTap } from './groupView.js';
 
 const services = [
   { id: 'gc', name: 'Giữ chỗ', duration_minutes: 75, price: 0 },
@@ -83,4 +83,12 @@ test('Khách đặt là người còn mang tên khách đặt, không phải kh�
   // Nhóm tạo qua Chat, không có hồ sơ: tên chung của nhiều khách là khách đặt
   const kl = id => ({ ...lan, id, temporary_name: 'Khách Lạ' });
   assert.deepEqual(groupGuests(groupOrder([lan, kl('2'), kl('3')])).map(g => g.name), ['Khách Lạ', 'Lan', 'Khách của Khách Lạ']);
+});
+
+test('dòng khách: "Nhóm của …" mở Lịch nhóm; khách lẻ và trong Lịch nhóm thì chọn khách (chủ chốt 26/12)', () => {
+  const two = [{ id: 'a' }, { id: 'b' }];
+  assert.equal(customerLineTap(false, two), 'group');
+  assert.equal(customerLineTap(true, two), 'customer');
+  assert.equal(customerLineTap(false, []), 'customer');
+  assert.equal(customerLineTap(false, [{ id: 'a' }]), 'customer'); // khách kia đã hủy: dòng này cũng không ghi "Nhóm của …"
 });

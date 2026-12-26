@@ -37,12 +37,11 @@ test('hoàn tác đổi dịch vụ: gửi lại danh sách cũ theo thứ tự'
   assert.equal(p.end_time, '16:50');
 });
 
-test('hoàn tác ghi chú: chỉ trả ghi chú, giờ lấy theo lịch hiện tại', () => {
+test('hoàn tác ghi chú: chỉ gửi ghi chú, không gửi giờ', () => {
   const after = { ...saved, notes: 'mới' };
   const current = { ...after, start_time: '18:00:00', end_time: '19:30:00' };
   const p = undoPayload(saved, after, current);
-  assert.equal(p.notes, 'cũ');
-  assert.equal(p.start_time, '18:00');
+  assert.deepEqual(p, { notes: 'cũ' });
 });
 
 test('hoàn tác đổi tên hồ sơ khách: gửi customer_update với tên cũ', () => {

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { planChange, planStatusChange } = require('./bookingChange');
+const { planChange, planStatusChange, staffChange } = require('./bookingChange');
 
 // Lịch đang lưu trong DB (giờ dạng HH:MM:SS như Postgres trả về)
 const booking = (o = {}) => ({
@@ -37,6 +37,42 @@ test('chỉ sửa ghi chú → không đổi vị trí (không kiểm tra trùng
   assert.equal(t.set.customer_id, 'c1');
   assert.equal(t.set.booking_date, '2026-11-09');
   assert.equal(t.set.employee_id, 'e1');
+});
+
+test('chỉ gửi ghi chú, không kèm ô đặt lịch → giữ nguyên giờ, kể cả giờ kết thúc đã kéo dài', () => {
+  const long = booking({ start_time: '20:00:00', end_time: '21:45:00' });
+  const t = only(planChange({ booking: long, service: service(), change: { notes: 'Dị ứng' } }));
+  assert.equal(t.placementChanged, false);
+  assert.equal(t.set.start_time, '20:00:00');
+  assert.equal(t.set.end_time, '21:45:00');
+  assert.equal(t.set.employee_id, 'e1');
+  assert.equal(t.set.notes, 'Dị ứng');
+});
+
+test('Cả nhóm + chỉ gửi ghi chú → không khách nào bị đổi giờ', () => {
+  const me = booking({ group_booking_id: 'G', start_time: '20:00:00', end_time: '21:00:00' });
+  const other = booking({ id: 'bk2', group_booking_id: 'G', start_time: '20:30:00', end_time: '22:00:00' });
+  const plan = planChange({ booking: me, service: service(), scope: 'group', group: [other], change: { notes: 'mới' } });
+  assert.deepEqual(plan.targets.map(t => t.placementChanged), [false, false]);
+  assert.deepEqual(plan.targets[1].set, { notes: 'mới' });
+});
+
+test('PUT /bookings/:id: chỉ ghi chú / khách đặt thì không cần ô đặt lịch; có ô nào thì phải đủ như cũ', () => {
+  const note = staffChange({ notes: 'x', scope: 'group' });
+  assert.equal(note.error, undefined);
+  assert.equal(note.change.notes, 'x');
+  assert.equal(note.change.employee_id, undefined); // không gửi NV ≠ bỏ NV
+  assert.equal(note.change.start_time, undefined);
+  assert.equal(staffChange({ customer_id: null, temporary_name: 'Lan' }).change.customer_id, null);
+  assert.match(staffChange({}).error, /required/); // không có gì để lưu
+  assert.match(staffChange({ start_time: '15:00' }).error, /required/);
+  assert.match(staffChange({ service_id: 's1', branch_id: 'br1', start_time: '15:00' }).error, /required/); // thiếu employee_id
+  assert.match(staffChange({ service_ids: 's1' }).error, /array/);
+  const full = staffChange({ ...sameSlot, employee_id: '', employee_picked: true, notes: 'x' });
+  assert.equal(full.change.employee_id, null);
+  assert.equal(full.change.employee_picked, true);
+  assert.equal(full.change.service_id, 's1');
+  assert.equal('service_ids' in full.change, false);
 });
 
 test('đổi giờ / NV / chi nhánh / ngày / giờ kết thúc → đổi vị trí (phải qua booking engine)', () => {

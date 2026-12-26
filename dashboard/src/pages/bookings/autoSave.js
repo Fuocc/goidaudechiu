@@ -22,10 +22,12 @@ function placementDiffers(a, b) {
 // Chỉ trả lại những phần lần lưu đó đã đổi; phần lưu sau đó (VD ghi chú) giữ theo current.
 // scope: phạm vi đã dùng khi lưu (cả nhóm / chỉ khách này). Trả null khi không có gì để hoàn tác.
 export function undoPayload(before, after, current, { scope } = {}) {
-  const p = savedPayload(current);
+  // Chỉ hoàn tác ghi chú / khách đặt → không gửi giờ, dịch vụ, nhân viên (như lúc lưu, contactSave)
+  const moved = placementDiffers(before, after);
+  const p = moved ? savedPayload(current) : {};
   let changed = false;
 
-  if (placementDiffers(before, after)) {
+  if (moved) {
     const old = savedPayload(before);
     const ids = initialServiceIds(before);
     p.service_id = ids[0] || old.service_id;
@@ -48,6 +50,8 @@ export function undoPayload(before, after, current, { scope } = {}) {
     p.temporary_name = before.temporary_name || null;
     changed = true;
   } else if (customerOf(before) && before.customers && after.customers && before.customers.name !== after.customers.name) {
+    p.customer_id = customerOf(current);
+    p.temporary_name = current.temporary_name || null;
     // Đã đổi tên hồ sơ khách → đổi lại tên cũ, các thông tin khác của khách giữ như hiện tại
     const now = current.customers || after.customers;
     p.customer_update = { name: before.customers.name, phone: now.phone || '', email: now.email || '', habits: now.habits || '' };

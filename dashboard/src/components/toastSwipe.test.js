@@ -29,3 +29,15 @@ test('thả tay: chưa đủ thì bật về; vuốt xuống không đóng', () 
   assert.equal(swipeEnd({ axis: 'y', dx: 0, dy: 120, ms: 80, width }), null);
   assert.equal(swipeEnd({ axis: null, dx: 2, dy: 2, ms: 80, width }), null);
 });
+
+// Màn Thông báo: thanh che thẻ đầu tiên và đóng là gửi lệnh xóa, nên chỉ hất lên rõ ràng mới đóng (26/12)
+test('firm: vuốt ngang chỉ bật về; kéo lên để cuộn không đóng, hất lên rõ thì đóng', () => {
+  const end = o => swipeEnd({ axis: 'y', dx: 0, dy: 0, width: 327, firm: true, ...o });
+  assert.equal(end({ axis: 'x', dx: -200, ms: 400 }), null);
+  assert.equal(end({ axis: 'x', dx: 90, ms: 60 }), null);
+  assert.equal(end({ dy: -120, ms: 500 }), null); // kéo từ từ để cuộn
+  assert.equal(end({ dy: -16, ms: 30 }), null); // chạm trượt nhẹ
+  assert.equal(end({ dy: -60, ms: 80 }), 'up');
+  assert.deepEqual(dragOffset('x', 80, 0, true), { x: 20, y: 0 }); // bị ghì, để thấy là không vuốt đi được
+  assert.deepEqual(dragOffset('y', 0, -40, true), { x: 0, y: -40 });
+});

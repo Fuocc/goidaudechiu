@@ -9,6 +9,8 @@
   font-family: 'Bricolage Grotesque', sans-serif;
   animation: eb-in .42s var(--eb-app);
 }
+/* Bản sao màn cũ nằm dưới màn mới đang trượt vào (holdScreen.js) */
+.eb.eb-under { z-index: 1099; animation: none; pointer-events: none; }
 @keyframes eb-in { from { transform: translateX(100%); } to { transform: none; } }
 .eb button { font-family: inherit; }
 .eb-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }

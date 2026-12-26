@@ -1,3 +1,4 @@
+import { noteToSend } from './noteEdit';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   CaretLeft, CaretDown, PersonSimpleRun, CalendarDots, NoteBlank, Check,
@@ -19,7 +20,7 @@ import CustomerPickerScreen from './CustomerPickerScreen';
 import CreateCustomerScreen from './CreateCustomerScreen';
 import { carryName } from './customerForm';
 import { GroupSections } from './GroupGuests';
-import { groupAction, groupGuests, groupTotal } from './groupView';
+import { customerLineTap, groupAction, groupGuests, groupTotal } from './groupView';
 import EditSheet, { SheetLine } from './EditSheet';
 import { useBackClose } from '../../hooks/useBackClose';
 import { LEVEL } from '../../utils/backLayers';
@@ -48,7 +49,7 @@ const toHHMM = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m %
 export default function EditBookingScreen({
   booking, edit, members, services, lookup, employees, schedules, dayBookings, loadedDate,
   isModified, busy, onEditChange, onDateTime, onServiceIds, onSave, onStatus, onClose, loadDay,
-  group = false, onOpenGuest, onAddGuest, intent = null, onAutoSave = async () => true, searchCustomers, saveCustomer,
+  group = false, onOpenGuest, onOpenGroup, onAddGuest, intent = null, onAutoSave = async () => true, searchCustomers, saveCustomer,
   onGuestServices = async () => true,
   onGuestStaff = async () => true,
   onLeaveGroup = async () => true
@@ -187,6 +188,8 @@ export default function EditBookingScreen({
   // Rời màn này (quay lại, hoặc mở lịch một khách trong nhóm). Thay đổi đã tự lưu; còn sót thì lưu nốt rồi mới đi.
   const leave = async (then) => {
     if (busy) return;
+    commitName(); // chữ lưu chưa được lần trước (lỗi mạng) → gửi lại trước khi rời màn
+    commitNote();
     if (!isModified || await saveEdits()) then();
   };
   const goBack = () => leave(onClose);
@@ -240,20 +243,40 @@ export default function EditBookingScreen({
   const toggleStaff = () => setStaffOpen(o => !o);
 
   // Tên khách: sửa tại chỗ, rời ô (hoặc Enter) thì tự lưu kèm thông báo. Bỏ trống → trả lại tên cũ.
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const sentName = useRef(null); // tên đang gửi: rời ô hai lần liền thì chỉ gửi một
   const commitName = async () => {
     const draft = nameDraft;
-    if (draft === null) return;
+    if (draft === null || sentName.current === draft) return;
     if (!draft.trim() || draft.trim() === shownName) { setNameDraft(null); return; }
-    await onAutoSave({ name: draft }, contactBooking);
-    setNameDraft(null);
+    sentName.current = draft;
+    const ok = await onAutoSave({ name: draft }, contactBooking, { kept: () => mounted.current });
+    if (sentName.current === draft) sentName.current = null;
+    if (ok) setNameDraft(now => (now === draft ? null : now)); // lưu lỗi, hoặc đã gõ tiếp → giữ chữ trong ô
   };
   // Ghi chú: rời ô thì tự lưu kèm thông báo
+  // So với ghi chú đang gửi (nếu còn đang lưu), để sửa lại như cũ ngay lúc đó cũng được lưu.
+  // Chỉ lưu khi đã gõ (noteEdit.js); lưu lỗi thì chữ đã gõ vẫn còn để lưu lại.
+  const sentNote = useRef(null);
+  const typedNote = useRef(null);
+  const shownNote = useRef('');
+  shownNote.current = edit.notes || '';
   const commitNote = () => {
     setNoteFocus(false);
-    if ((edit.notes || '') !== (booking.notes || '')) onAutoSave({ notes: edit.notes || '' }, booking);
+    const text = noteToSend({ typed: typedNote.current, shown: edit.notes || '', saved: booking.notes || '', sending: sentNote.current?.text });
+    if (text === null) return;
+    const sent = { text };
+    sentNote.current = sent;
+    onAutoSave({ notes: text }, booking, { kept: () => mounted.current && typedNote.current === shownNote.current }).then(ok => {
+      if (sentNote.current === sent) sentNote.current = null;
+      if (ok && typedNote.current === text) typedNote.current = null;
+    });
   };
   // Dòng khách → màn Chọn khách hàng (S1), điền sẵn tên đang có
   const openCustPicker = () => { if (!busy) setCustPicker(true); };
+  // "Nhóm của …" → Lịch nhóm của nhóm đó; chữ đang gõ và thay đổi còn sót được lưu trước như khi quay lại
+  const tapCustomerLine = () => (customerLineTap(group, members) === 'group' ? leave(() => onOpenGroup?.()) : openCustPicker());
   const pickCustomer = (c) => { setCustPicker(false); onAutoSave({ customer: c }, contactBooking); };
   const pickWalkIn = () => { setCustPicker(false); onAutoSave({ walkIn: true }, contactBooking); };
 
@@ -316,8 +339,8 @@ export default function EditBookingScreen({
                   if (e.key === 'Escape') { e.preventDefault(); setNameDraft(null); e.currentTarget.blur(); }
                 }} />
             </label>
-            <div className="eb-field tap" role="button" tabIndex={0} onClick={openCustPicker}
-              onKeyDown={e => { if (e.key === 'Enter') openCustPicker(); }}>
+            <div className="eb-field tap" role="button" tabIndex={0} onClick={tapCustomerLine}
+              onKeyDown={e => { if (e.key === 'Enter') tapCustomerLine(); }}>
               {group ? <Users size={20} /> : <PersonSimpleRun size={20} />}
               <span className={!group && booking.customers?.phone ? 'copyable' : undefined}><Roll text={group ? `${shownName} (${members.length} người)` : guestLine(booking, members)} /></span>
             </div>
@@ -330,7 +353,7 @@ export default function EditBookingScreen({
               <NoteBlank size={20} />
               <textarea ref={noteRef} rows={1} value={edit.notes || ''} placeholder="Thêm ghi chú"
                 onFocus={() => setNoteFocus(true)} onBlur={commitNote}
-                onChange={e => onEditChange({ notes: e.target.value })} />
+                onChange={e => { typedNote.current = e.target.value; onEditChange({ notes: e.target.value }); }} />
             </label>
           </div>
 

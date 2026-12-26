@@ -96,7 +96,7 @@ export const createBooking = (data) => request('/bookings', { method: 'POST', bo
 // scope: 'group' (Cả nhóm) | 'booking' (Chỉ khách này); lịch thuộc nhóm mà không gửi → 409 SCOPE_REQUIRED
 export const updateBookingStatus = (id, status, { scope, allow_conflict } = {}) =>
   request(`/bookings/${id}/status`, { method: 'PUT', body: JSON.stringify({ status, scope, allow_conflict }) });
-export const updateBooking = (id, data) => request(`/bookings/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+export const updateBooking = (id, data, options) => request(`/bookings/${id}`, { ...options, method: 'PUT', body: JSON.stringify(data) });
 // Tách khỏi nhóm (owner 30/11); trả kèm `undo` để hoàn tác qua undoBookingActions
 export const leaveGroup = (id) => request(`/bookings/${id}/leave-group`, { method: 'POST' });
 export const undoBookingActions = (actions) => request('/bookings/undo', { method: 'POST', body: JSON.stringify({ actions }) });

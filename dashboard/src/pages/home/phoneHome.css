@@ -34,11 +34,11 @@
 .ph-icon { position: relative; width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--ph-s800); }
 /* Có thông báo chưa đọc: chấm vàng trên chuông (như thanh tab cũ) */
 .ph-unread { position: absolute; top: 12px; right: 13px; width: 8px; height: 8px; border-radius: 50%; background: #e6a02a; box-shadow: 0 0 0 2px var(--ph-s100); }
-/* Tài khoản: bo 8px (chủ chốt 1/12), cả ảnh bên trong */
+/* Tài khoản: bo 8.75 như ảnh chi nhánh (Figma H3 58706:707), cả ảnh bên trong */
 /* Ô ảnh 35 như Figma, vùng chạm 48: nút lấn ra 6.5 mỗi bên nên ảnh đứng đúng chỗ cũ */
 .ph-acct-btn { margin: 0 -6.5px; padding: 0; cursor: pointer; }
-.ph-acct { display: grid; place-items: center; width: 35px; height: 35px; color: var(--ph-s800); border-radius: 8px; background: #fde7dc; font: 700 20px Georgia, 'Times New Roman', serif; overflow: hidden; }
-.ph-acct img { width: 100%; height: 100%; border-radius: 8px; object-fit: cover; }
+.ph-acct { display: grid; place-items: center; width: 35px; height: 35px; color: var(--ph-s800); border-radius: 8.75px; background: #fde7dc; font: 700 20px Georgia, 'Times New Roman', serif; overflow: hidden; }
+.ph-acct img { width: 100%; height: 100%; border-radius: 8.75px; object-fit: cover; }
 
 /* Thân (Body 58703:790): nền trắng, viền 1px stone-200, bo trên 20. Viền vẽ đè lên trên, không đẩy nội dung vào 1px (lề 24) */
 .ph-sheet { position: relative; flex: 1; background: #fff; border: 0; border-radius: 20px 20px 0 0; padding-top: 1px;
@@ -179,7 +179,8 @@
 .ph-card-txt span { font-size: 14px; color: var(--ph-s600); }
 .ph-card-act { position: absolute; top: 18px; right: 18px; width: 42px; height: 42px; display: grid; place-items: center;
   border: 1px solid var(--ph-s300); border-radius: 50%; color: var(--ph-s800); }
-.ph-card-art { display: block; width: 100%; height: auto; margin-top: 14px; }
+/* Chừa sẵn chỗ theo tỉ lệ của ảnh: ảnh tải chậm cũng không đẩy các mục bên dưới xuống */
+.ph-card-art { display: block; width: 100%; height: auto; aspect-ratio: 654 / 264; margin-top: 14px; }
 
 /* Đang tải (H4, Skeleton row 58712:820): ô 24 + tên 164 + phụ 57, cao 24, bo 6, nền stone-100.
    Mỗi vạch chiếm đúng chỗ một dòng thật: hàng lịch 56 (đệm 16) có vạch chấm, hàng người 48 (đệm 12/16, cách 4) */
