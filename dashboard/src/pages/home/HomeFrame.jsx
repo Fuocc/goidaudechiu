@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { CaretUp } from '@phosphor-icons/react';
 import Roll from '../../components/motion/Roll';
-import { setCollapsed } from '../../components/motion/collapse';
+import Collapse from '../../components/motion/Collapse';
 import { barsDelay, pulseDelay } from './homeLoading';
 import './phoneHome.css';
 
@@ -27,15 +27,14 @@ export function DayHead({ date, other = false, onPick }) {
 // Một mục thu gọn được: bấm cả hàng tiêu đề; mũi tên lên = đang mở (docs/ui-motion.md)
 export function Section({ id, title, count, startClosed = false, children }) {
   const [open, setOpen] = useState(!startClosed);
-  const body = useRef(null);
-  const toggle = () => { setCollapsed(body.current, open); setOpen(!open); };
+  const bodyId = useId();
   return (
     <section className={`ph-sec${open ? '' : ' closed'}`} data-m={`sec:${id}`}>
-      <div className="ph-sechead tap" {...tapProps(toggle)} aria-expanded={open}>
+      <div className="ph-sechead tap" {...tapProps(() => setOpen(o => !o))} aria-expanded={open} aria-controls={bodyId}>
         <span>{title}{count != null && <Roll text={String(count)} className="ph-count" />}</span>
         <CaretUp size={16} color="#78716C" className="ph-caret" />
       </div>
-      <div ref={body} className="ph-secbody" hidden={startClosed}>{children}</div>
+      <Collapse id={bodyId} open={open} className="ph-secbody" innerClass="ph-secin">{children}</Collapse>
     </section>
   );
 }

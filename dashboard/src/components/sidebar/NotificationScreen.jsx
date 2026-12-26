@@ -4,6 +4,7 @@ import { useBackClose } from '../../hooks/useBackClose';
 import { usePhoneTopColor } from '../../hooks/usePhoneTopColor';
 import { LEVEL } from '../../utils/backLayers';
 import { TOP_LEVEL } from '../../utils/phoneTopColor';
+import { phoneToast } from '../phoneToast';
 import { createNotifCards } from './notifCards';
 import '../../styles/notifications.css';
 
@@ -13,7 +14,6 @@ export default function NotificationScreen({ items, loading, failed, closing, on
   const [view, setView] = useState({ total: 0, shown: 0, only: false });
   const [menuOpen, setMenuOpen] = useState(false);
   const root = useRef(null), list = useRef(null), filter = useRef(null), icons = useRef(null);
-  const toast = useRef(null), toastText = useRef(null), undo = useRef(null);
   const menu = useRef(null), menuBg = useRef(null), menuSheet = useRef(null), menuRead = useRef(null), menuReadText = useRef(null), menuDelete = useRef(null);
   const cards = useRef(null);
   const on = useRef({});
@@ -25,7 +25,7 @@ export default function NotificationScreen({ items, loading, failed, closing, on
   useLayoutEffect(() => {
     const icon = k => icons.current.querySelector(`[data-icon="${k}"] svg`);
     cards.current = createNotifCards({
-      list: list.current, filter: filter.current, toast: toast.current, toastText: toastText.current, undo: undo.current,
+      list: list.current, filter: filter.current, toast: phoneToast,
       menu: menu.current, menuBg: menuBg.current, menuSheet: menuSheet.current, menuRead: menuRead.current, menuReadText: menuReadText.current, menuDelete: menuDelete.current,
       icons: { delete: icon('delete'), read: icon('read'), unread: icon('unread') }
     }, {
@@ -87,10 +87,6 @@ export default function NotificationScreen({ items, loading, failed, closing, on
         </div>
       </div>
 
-      <div className="nt-toast" ref={toast}>
-        <span ref={toastText} role="status" />
-        <button type="button" className="tap tap-light" ref={undo}>Hoàn tác</button>
-      </div>
       <div hidden ref={icons}>
         <span data-icon="delete"><Eraser size={24} /></span>
         <span data-icon="read"><CheckSquareOffset size={24} /></span>

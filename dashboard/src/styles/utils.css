@@ -235,7 +235,7 @@
   border-radius: 12px !important;
   background: #1c1a17 !important;
   color: #fff !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .18) !important;
+  box-shadow: none !important; /* Figma B2 không có bóng; chỉ các lớp phía sau có (B2b) */
   font-family: 'Bricolage Grotesque', sans-serif !important;
 }
 .b2-toast .Toastify__toast-body { padding: 0; margin: 0; }

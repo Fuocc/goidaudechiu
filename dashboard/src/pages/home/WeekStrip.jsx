@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { SCREEN, addWeeks, fullDate, restSlot, slotOf, weekSlots, weekStart, weeksBetween } from './weekStrip';
+import { PAD, SCREEN, addWeeks, fullDate, restSlot, shiftsAt, slotOf, weekSlots, weekStart, weeksBetween } from './weekSlots';
 
 // Dải ngày của Home: vùng cuộn ngang thật, quán tính là của máy. Cuộn chỉ để xem; bấm một ngày mới đổi ngày.
 // Cả dải (RANGE tuần mỗi phía) có sẵn bề ngang, và mỗi tuần nằm ở vị trí tính thẳng từ ngày (slotOf). Nhờ vậy lúc mở
@@ -11,7 +11,6 @@ const STEP = 5;
 const AHEAD = 16; // đang cuộn mà phía trước còn ít hơn → dựng thêm MORE tuần phía đó
 const MORE = 12;
 const SMOOTH_SCREENS = 3; // về một ngày xa hơn thì nhảy thẳng tới
-const PAD = 12; // đệm hai bên của .ph-week
 
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const around = (i) => ({ from: Math.max(i - FIRST, -RANGE), to: Math.min(i + FIRST, RANGE) });
@@ -23,7 +22,7 @@ const Week = memo(function Week({ start, left, total, selected, onPick }) {
   return (
     <div className="ph-weekrow" style={{ marginLeft: pct(left, total), width: pct(slots.length, total) }}>
       {slots.map(s => (s.mark ? (
-        <div key="mark" className="ph-wcell ph-wmark" aria-hidden="true"><i /><small>{s.mark}</small></div>
+        <div key="mark" className="ph-wcell" aria-hidden="true"><span className="ph-wmark"><i /><small>{s.mark}</small></span></div>
       ) : (
         <div key={s.date} className="ph-wcell" data-day={s.date}>
           {/* Bàn phím chỉ dừng ở tuần đang chọn; ngày xa thì có Chọn ngày */}
@@ -50,6 +49,28 @@ export default function WeekStrip({ date, week, onPick }) {
   const pick = useCallback(d => pickRef.current(d), []);
 
   const slotWidth = () => ((box.current?.clientWidth || 0) - 2 * PAD) / SCREEN;
+
+  // Ngày đầu và ngày cuối đang thấy chạm lề 24 (weekSlots.js › spread). Chỉ dời bằng translate, đặt trên phần bên trong ô:
+  // vị trí ô, chỗ dừng và đà trượt giữ nguyên. Bề ngang mỗi ngày đọc một lần rồi nhớ
+  const hugs = useRef(new Map());
+  const align = useRef(null);
+  align.current = () => {
+    const w = slotWidth();
+    if (w <= 0) return;
+    const cells = box.current.getElementsByClassName('ph-wcell');
+    const start = addWeeks(base, win.from);
+    const from = slotOf(base, start) - (weekSlots(start)[0].mark ? 1 : 0); // ô đầu đang dựng
+    const inner = slot => cells[slot - from]?.firstElementChild;
+    const hugOf = (slot) => {
+      const el = inner(slot);
+      if (!el) return w;
+      const key = el.textContent;
+      if (!hugs.current.has(key)) hugs.current.set(key, el.offsetWidth);
+      return hugs.current.get(key);
+    };
+    shiftsAt(box.current.scrollLeft / w + first, hugOf, box.current.clientWidth)
+      .forEach((px, slot) => { const el = inner(slot); if (el) el.style.translate = `${px.toFixed(2)}px`; });
+  };
   const goTo = (day, smooth) => {
     const w = slotWidth();
     if (w <= 0) return;
@@ -70,6 +91,13 @@ export default function WeekStrip({ date, week, onPick }) {
     goTo(week.date, opened.current && ready);
     opened.current = true;
   }, [week]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => align.current(), [week, win]);
+  // Đo lúc font chưa tải xong là đo bằng font dự phòng; tải xong thì đo lại
+  useEffect(() => {
+    const again = () => { hugs.current.clear(); align.current(); };
+    document.fonts?.addEventListener?.('loadingdone', again);
+    return () => document.fonts?.removeEventListener?.('loadingdone', again);
+  }, []);
 
   // Mở xong mới dựng dần cho đủ một cú vuốt mạnh, để không làm chậm lúc mở
   useEffect(() => {
@@ -81,6 +109,7 @@ export default function WeekStrip({ date, week, onPick }) {
   const onScroll = () => {
     const w = slotWidth();
     if (w <= 0) return;
+    align.current();
     const at = box.current.scrollLeft / w + first; // ô đang ở mép trái
     setWin(cur => {
       const from = at - slotOf(base, addWeeks(base, cur.from)) < AHEAD * SCREEN ? Math.max(cur.from - MORE, -RANGE) : cur.from;
@@ -95,6 +124,7 @@ export default function WeekStrip({ date, week, onPick }) {
     const i = weeksBetween(base, date);
     if (i <= win.from || i >= win.to) setWin(around(i));
     goTo(date, false);
+    align.current();
   };
   useEffect(() => {
     const el = box.current;

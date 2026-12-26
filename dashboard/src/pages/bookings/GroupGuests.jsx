@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowsSplit, CalendarDots, Copy, Clock, NoteBlank, Bed, User, DotsThreeVertical
 } from '@phosphor-icons/react';
 import { ActionsChevron, AddPlus, OpenCaret, StaffStar } from './figmaIcons';
 import EditSheet from './EditSheet';
-import { setCollapsed } from '../../components/motion/collapse';
+import Collapse from '../../components/motion/Collapse';
 import { getInitial } from '../../utils/format';
 import { primaryAction, screenStatus, staffTone, vnd } from './editBooking';
 import { groupTotal, guestTap } from './groupView';
@@ -21,21 +21,18 @@ import '../../styles/service-editor.css';
 function GuestBlock({ guest, onOpen, onMenu, onSaveServices }) {
   const [open, setOpen] = useState(true);
   const [order, setOrder] = useState(null);
-  const bodyRef = useRef(null);
+  const bodyId = useId();
   const byId = id => guest.rows.find(r => r.id === id)?.service;
   const ids = order || guest.rows.map(r => r.id);
   const reorderTo = next => {
     setOrder(next);
     Promise.resolve(onSaveServices?.(guest.booking, next)).finally(() => setOrder(null));
   };
-  const toggle = () => {
-    setCollapsed(bodyRef.current, open);
-    setOpen(o => !o);
-  };
+  const toggle = () => setOpen(o => !o);
   const { staff } = guest;
   return (
     <div className="eb-sec eb-guest" data-guest={guest.id}>
-      <div className="se-head tap" role="button" tabIndex={0} aria-expanded={open}
+      <div className="se-head tap" role="button" tabIndex={0} aria-expanded={open} aria-controls={bodyId}
         onClick={e => { if (!e.target.closest('.se-title, .eb-more')) toggle(); }}
         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } }}>
         <button type="button" className="se-title tap" onClick={() => onOpen('details')}>
@@ -48,7 +45,7 @@ function GuestBlock({ guest, onOpen, onMenu, onSaveServices }) {
           <span className={`se-chev ${open ? '' : 'shut'}`}><ActionsChevron /></span>
         </span>
       </div>
-      <div className="eb-guest-body" ref={bodyRef}>
+      <Collapse id={bodyId} open={open} innerClass="eb-guest-body">
         <ServiceRows ids={ids} byId={byId} startTime={String(guest.booking.start_time || '').slice(0, 5)}
           onChange={reorderTo} onTapRow={id => onOpen('service', id)} showTimes />
         <div className="eb-gstaff tap" role="button" tabIndex={0} onClick={() => onOpen('staff')}
@@ -69,7 +66,7 @@ function GuestBlock({ guest, onOpen, onMenu, onSaveServices }) {
             </>
           )}
         </div>
-      </div>
+      </Collapse>
     </div>
   );
 }

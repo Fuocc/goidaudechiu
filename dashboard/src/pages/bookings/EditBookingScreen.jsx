@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   CaretLeft, CaretDown, PersonSimpleRun, CalendarDots, NoteBlank, Check,
   Warning, Users
@@ -9,7 +9,7 @@ import { installTapRipple } from '../../components/motion/tapRipple';
 import { usePhoneTopColor } from '../../hooks/usePhoneTopColor';
 import { useKeyboardView } from '../../hooks/useKeyboardView';
 import { TOP_LEVEL } from '../../utils/phoneTopColor';
-import { setCollapsed } from '../../components/motion/collapse';
+import Collapse from '../../components/motion/Collapse';
 import Roll from '../../components/motion/Roll';
 import ServiceListEditor from './ServiceListEditor';
 import ServicePickerSheet from './ServicePickerSheet';
@@ -70,7 +70,7 @@ export default function EditBookingScreen({
   const [staffOpen, setStaffOpen] = useState(true);
   const [noteFocus, setNoteFocus] = useState(false);
   const noteRef = useRef(null);
-  const staffBodyRef = useRef(null);
+  const staffBodyId = useId();
   // Tự lưu: đánh dấu sau mỗi lần chọn, lưu ở lần vẽ kế tiếp (khi các ô sửa đã cập nhật)
   const pendingRef = useRef(false);
   const [saveTick, setSaveTick] = useState(0);
@@ -237,10 +237,7 @@ export default function EditBookingScreen({
     return ask('conflict', d).then(r => (r && typeof r === 'object' ? r : null));
   };
 
-  const toggleStaff = () => {
-    setCollapsed(staffBodyRef.current, staffOpen);
-    setStaffOpen(o => !o);
-  };
+  const toggleStaff = () => setStaffOpen(o => !o);
 
   // Tên khách: sửa tại chỗ, rời ô (hoặc Enter) thì tự lưu kèm thông báo. Bỏ trống → trả lại tên cũ.
   const commitName = async () => {
@@ -356,7 +353,7 @@ export default function EditBookingScreen({
           </div>
 
           <div className="eb-sec">
-            <div className="se-head tap" role="button" tabIndex={0} aria-expanded={staffOpen}
+            <div className="se-head tap" role="button" tabIndex={0} aria-expanded={staffOpen} aria-controls={staffBodyId}
               onClick={e => { if (!e.target.closest('.se-title')) toggleStaff(); }}
               onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleStaff(); } }}>
               <button type="button" className="se-title tap" onClick={openStaffSheet}>
@@ -364,7 +361,7 @@ export default function EditBookingScreen({
               </button>
               <span className={`se-chev ${staffOpen ? '' : 'shut'}`}><ActionsChevron /></span>
             </div>
-            <div className="eb-staff-body" ref={staffBodyRef}>
+            <Collapse id={staffBodyId} open={staffOpen} innerClass="eb-staff-body">
               <div className="eb-staff tap" role="button" tabIndex={0} onClick={openStaffSheet}
                 onKeyDown={e => { if (e.key === 'Enter') openStaffSheet(); }}>
                 {employee ? (
@@ -388,7 +385,7 @@ export default function EditBookingScreen({
                   </button>
                 </div>
               )}
-            </div>
+            </Collapse>
           </div>
           </>)}
         </div>

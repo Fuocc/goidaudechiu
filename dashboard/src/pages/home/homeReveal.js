@@ -99,7 +99,8 @@ export function toRows(root, fx, was, pace = FULL) {
     .map(el => ({ el, rect: el.getBoundingClientRect() }))
     .filter(({ rect }) => rect.height && rect.bottom > 0 && rect.top < window.innerHeight); // ngoài màn thì khỏi cần nhịp
   const staff = secs.find(s => s.el.dataset.m === 'sec:staff');
-  const staffBody = staff?.el.querySelector('.ph-secbody')?.getBoundingClientRect();
+  const staffIn = staff?.el.querySelector('.ph-secin');
+  const staffBody = (staffIn?.lastElementChild || staffIn)?.getBoundingClientRect(); // đáy dòng cuối, không tính đệm dưới của mục
   slide(secs);
 
   const now = performance.now();

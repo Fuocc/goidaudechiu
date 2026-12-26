@@ -1,14 +1,14 @@
 import { guardRelease } from '../../utils/holdGuard.js';
-import { createBin } from './notifBin.js';
 import { createInbox } from './notifInbox.js';
 import { cardText, groupByDay, initialOf, timeLabel } from './notifList.js';
+import { createDeletes } from './notifToast.js';
 import { EXIT, SWIPE, bounce, exitMs, glide, glideAt, glideSpeed, iconPop, iconScale, isCaught, isFastExit, spring, swipeAxis, swipeResult, zeroStop } from './notifMotion.js';
 
 // Danh sách thẻ của màn Thông báo trên điện thoại (#57): vuốt trái xóa, vuốt phải đánh dấu đọc, giữ tay mở khay, lọc chưa đọc.
 // Phần này tự quản DOM trong `list` (React chỉ dựng khung trống): thẻ phải nối tiếp đúng vị trí và vận tốc khi bị ngắt giữa chừng,
 // và các thẻ đang rời đi vẫn nằm trong khung một lúc. Chuyển động chép nguyên bản vuốt thử đã duyệt (page-v7), số ở notifMotion.js.
 //
-// el: { list, toast, toastText, undo, filter, menu, menuBg, menuSheet, menuRead, menuReadText, menuDelete, icons: { delete, read, unread } }
+// el: { list, filter, toast (phoneToast), menu, menuBg, menuSheet, menuRead, menuReadText, menuDelete, icons: { delete, read, unread } }
 // on: { read(id, read), remove(ids), open(n), menu(open), state({ total, shown, only }) }
 
 const FRAME = 1000 / 60;
@@ -36,6 +36,7 @@ export function createNotifCards(el, on) {
   let dead = false;
   let settling = 0; // thẻ vừa đánh dấu đang bật về, lát nữa danh sách mới xếp lại
   let lost = 0; // phần cuộn bị mất khi xóa ở cuối danh sách, để hoàn tác trả lại
+  let undoLost = 0; // giá trị đó lúc thông báo vừa đóng (đóng trước, hoàn tác sau)
 
   const later = (f, ms) => {
     const t = setTimeout(() => { timers.delete(t); f(); }, ms);
@@ -114,27 +115,11 @@ export function createNotifCards(el, on) {
     P.insertBefore(e, before);
   };
 
-  // ---- Thông báo đen "Đã xóa", hoàn tác ----
-  let toastMove = null;
-  const say = (text) => {
-    toastMove?.cancel();
-    el.toastText.textContent = text;
-    const showing = el.toast.style.visibility === 'visible';
-    el.toast.style.visibility = 'visible';
-    if (!showing) toastMove = play(el.toast, spring(-84, 0, 3, 26), Y);
-    else run(el.toastText, [{ opacity: 0.3 }, { opacity: 1 }], { duration: 180 });
-  };
-  const hideToast = () => {
-    lost = 0;
-    if (dead || el.toast.style.visibility !== 'visible') return;
-    const a = toastMove = run(el.toast, [Y(0), Y(-84)], { duration: 200, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
-    a.onfinish = () => { el.toast.style.visibility = 'hidden'; a.cancel(); };
-  };
+  // ---- Xóa, thông báo "Đã xóa" và hoàn tác ----
   const send = (ids) => { inbox.sent(ids); on.remove(ids); };
-  const bin = createBin({ commit: send, onClose: hideToast });
-  const undo = () => {
-    const up = P.scrollTop + P.clientHeight >= P.scrollHeight - 2 ? lost : 0;
-    const back = bin.undo().map(id => rows.get(id)).filter(Boolean);
+  const undo = (ids) => {
+    const up = P.scrollTop + P.clientHeight >= P.scrollHeight - 2 ? undoLost : 0;
+    const back = ids.map(id => rows.get(id)).filter(Boolean);
     if (!back.length) return;
     back.forEach(r => r.settle?.(true));
     flip(() => {
@@ -144,6 +129,7 @@ export function createNotifCards(el, on) {
     });
     back.filter(r => !r.el.hidden).sort((a, b) => order.indexOf(a.el) - order.indexOf(b.el)).forEach((r, i) => r.enter(20 + i * 45));
   };
+  const bin = createDeletes({ toast: el.toast, commit: send, onUndo: undo, onClose: () => { undoLost = lost; lost = 0; } });
 
   // ---- Khay khi giữ tay ----
   let held = null, sheetMove = null, bgMove = null, pressed = null, leaving = false;
@@ -343,7 +329,7 @@ export function createNotifCards(el, on) {
       later(() => {
         const top = box.offsetTop, h = box.offsetHeight, scroll = P.scrollTop;
         const [y2, v2] = motionOf(box);
-        const n = bin.add(row.n.id);
+        bin.add(row.n.id);
         flip(() => {
           box.classList.remove('go');
           box.classList.add('out');
@@ -387,7 +373,6 @@ export function createNotifCards(el, on) {
           idle();
         };
         if (still) row.settle(); else wipe.onfinish = () => row.settle?.();
-        say(n > 1 ? `Đã xóa ${n} thông báo` : 'Đã xóa thông báo');
       }, still ? 0 : ms * EXIT.listStartsAt);
     };
 
@@ -555,7 +540,7 @@ export function createNotifCards(el, on) {
     sync();
   };
   const bound = [
-    [el.filter, 'click', toggleFilter], [el.undo, 'click', undo],
+    [el.filter, 'click', toggleFilter],
     [el.menuRead, 'pointerdown', press('read')], [el.menuRead, 'click', pickRead],
     [el.menuDelete, 'pointerdown', press('delete')], [el.menuDelete, 'click', pickDelete],
     [el.menuBg, 'pointerdown', press('bg')], [el.menuBg, 'click', tapBg],

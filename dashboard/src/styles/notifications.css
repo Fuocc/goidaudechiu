@@ -43,6 +43,7 @@
 .nt-nm-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .nt-nm-x { flex: none; }
 .nt-tm { flex: none; font-size: 12px; color: #a8a29e; white-space: nowrap; }
+/* Số khách từ 10 trở lên thì ô rộng ra (Figma vẽ cố định 20px): chủ chọn giữ vậy 26/12 */
 .nt-bd { display: grid; place-items: center; flex: none; box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 3px; border-radius: 5px; background: #25836b; color: #fff; font-size: 14px; font-weight: 700; line-height: 1; transition: opacity .2s; }
 .nt-b { font-size: 16px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; transition: color .25s; }
 .nt-b p + p { margin-top: 10px; }
@@ -61,11 +62,11 @@
 .nt .nt-f { display: flex; align-items: center; gap: 6px; box-sizing: border-box; height: 48px; padding: 0 16px; border: 1px solid #f5f5f4; border-radius: 15px; background: rgba(255, 255, 255, .5); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); font-size: 16px; font-weight: 500; pointer-events: auto; }
 .nt-f i { width: 16px; height: 16px; border-radius: 5px; background: #198368; }
 .nt .nt-f svg { display: none; }
-.nt .nt-f.on { gap: 16px; border-color: transparent; background: #25836b; color: #fff; }
+.nt .nt-f.on { gap: 16px; background: #25836b; color: #fff; }
 .nt-f.on i { display: none; }
 .nt .nt-f.on svg { display: block; }
 
-/* Đang tải, trống, lỗi */
+/* Đang tải, trống, lỗi. Vạch xám nhấp nháy (Figma vẽ đứng yên): chủ chọn giữ vậy 26/12 */
 .nt-sk { display: flex; flex-direction: column; gap: 12px; }
 .nt-sk + .nt-sk { margin-top: 36px; }
 .nt-sk div { display: flex; gap: 10px; }
@@ -84,9 +85,6 @@
 .nt-menu-s > u { display: block; width: 48px; height: 5px; margin: 0 auto 42px; border-radius: 9px; background: #d6d3d1; }
 .nt .nt-op { display: flex; align-items: center; gap: 8px; width: 100%; height: 48px; padding: 0 16px; border-radius: 12px; font-size: 16px; font-weight: 500; text-align: left; }
 .nt-op svg { color: #57534e; }
-
-.nt-toast { position: absolute; left: 16px; right: 16px; top: calc(12px + env(safe-area-inset-top)); z-index: 9; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 8px 0 20px; border-radius: 12px; background: #1c1a17; color: #fff; font-size: 16px; font-weight: 500; visibility: hidden; will-change: transform; }
-.nt .nt-toast button { flex: none; height: 48px; padding: 0 12px; border-radius: 10px; color: #8fd3bf; font-weight: 600; }
 
 @media (prefers-reduced-motion: reduce) {
   .nt, .nt.closing, .nt-state, .nt .nt-none, .nt-sk u { animation: none; }

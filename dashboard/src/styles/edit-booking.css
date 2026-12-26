@@ -47,20 +47,16 @@
 /* Phần Dịch vụ / Nhân viên */
 /* Viền Figma nằm trong khung → trừ 1px viền vào khoảng đệm trên */
 /* Khoảng cách phần thu gọn theo E4 (58733:1447): viền trong 1px, đệm 16/8/32/8, tiêu đề cao 46 */
-.eb-sec { padding: 15px 8px 32px; border-top: 1px solid var(--eb-100); }
-.eb-sec:last-child { padding-bottom: 31px; border-bottom: 1px solid var(--eb-100); }
-/* Thu gọn (Figma E3): phần chỉ còn tiêu đề, đệm dưới 16 như đệm trên; co cùng lúc với hiệu ứng khép */
-.eb-sec { transition: padding-bottom .34s var(--eb-app, cubic-bezier(.3, .75, .1, 1)); }
-.eb-sec:has(.se-head[aria-expanded="false"]) { padding-bottom: 16px; }
-.eb-sec:last-child:has(.se-head[aria-expanded="false"]) { padding-bottom: 15px; }
+.eb-sec { padding: 15px 8px 16px; border-top: 1px solid var(--eb-100); }
+.eb-sec:last-child { padding-bottom: 15px; border-bottom: 1px solid var(--eb-100); }
+/* Thu gọn (Figma E3): phần chỉ còn tiêu đề, đệm dưới 16 như đệm trên. 16 còn lại của đệm 32 nằm trong phần đóng / mở (Collapse.jsx) */
 /* Phần đã thu gọn ẩn hẳn (display: flex của các khối không được đè lên hidden) */
 .eb [hidden] { display: none !important; }
 .eb .se-head { height: 46px; padding: 0 16px 0 0; margin: 0; border-radius: 12px; }
 .eb .se-title { font-size: 18px; font-weight: 600; line-height: 22px; gap: 6px; padding: 12px 16px; margin: 0; border-radius: 12px; }
 .eb .se-chev { width: 13.75px; height: 7.5px; }
 /* Figma: tiêu đề 22 → cách 8 → các dòng (cách nhau 4) → cách 8 → nút thêm */
-.eb .se { gap: 8px; }
-.eb .se-body { gap: 8px; padding-top: 0; }
+.eb .se-body { gap: 8px; padding: 8px 0 16px; }
 .eb .se-rows { gap: 4px; }
 .eb .se-row .se-l { gap: 10px; }
 .eb .se-row .se-l > div { display: flex; flex-direction: column; gap: 6px; }
@@ -75,7 +71,7 @@
 .eb-add-wrap { display: flex; }
 .eb-add { margin: 24px 16px 0; }
 
-.eb-staff-body { padding-top: 24px; }
+.eb-staff-body { padding: 24px 0 16px; }
 .eb-staff { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 48px; padding: 0 16px; border-radius: 12px; cursor: pointer; user-select: none; } /* Figma Staff: cao 48 */
 .eb-staff-nm { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .eb-staff-def { font-size: 14px; line-height: 1.35; color: var(--eb-600); }
@@ -156,7 +152,7 @@
 .eb-guest .se-head { padding-right: 16px; }
 .eb-guest-acts { display: inline-flex; align-items: center; gap: 12px; }
 .eb-more { display: grid; place-items: center; width: 32px; height: 32px; margin: -6px; padding: 0; border: 0; border-radius: 10px; background: none; cursor: pointer; }
-.eb-guest-body { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; }
+.eb-guest-body { display: flex; flex-direction: column; gap: 4px; padding: 8px 0 16px; }
 .eb-guest .se-row { gap: 16px; }
 .eb-guest .se-l { gap: 10px; }
 /* Kéo đổi thứ tự dịch vụ trong Lịch nhóm (#39) */

@@ -172,7 +172,8 @@ test('#61: dòng nhóm luôn mang tên khách đặt, dù khách có tên riêng
 
 // Thẻ "Trống lịch" (chủ chốt 25/12)
 const doneBk = () => bk({ status: 'completed', employee_id: 'e1' });
-const card = (bookings, today = true) => showEmptyCard(run(bookings, today ? '11:30' : null), today);
+const card = (bookings, today = true, flying = false) => showEmptyCard(run(bookings, today ? '11:30' : null), today, flying);
+const servingBk = () => bk({ status: 'arrived', employee_id: 'e1' });
 
 test('Trống lịch hôm nay: chỉ còn lịch đã hoàn thành → vẫn hiện thẻ', () => {
   assert.equal(card([doneBk()]), true);
@@ -184,10 +185,22 @@ test('Trống lịch hôm nay: không có lịch nào → hiện thẻ', () => {
   assert.equal(card([]), true);
 });
 
-test('Trống lịch hôm nay: còn khách chưa tới, chưa sắp xếp hoặc đang làm → không hiện', () => {
+test('Trống lịch hôm nay: còn khách chưa tới hoặc chưa sắp xếp → không hiện', () => {
   assert.equal(card([doneBk(), bk()]), false);
   assert.equal(card([doneBk(), bk({ status: 'arrived' })]), false);
-  assert.equal(card([doneBk(), bk({ status: 'arrived', employee_id: 'e1' })]), false);
+  assert.equal(card([servingBk(), bk()]), false);
+  assert.equal(card([servingBk(), bk({ status: 'arrived' })]), false);
+});
+
+test('Trống lịch hôm nay: chỉ còn khách đang làm → vẫn hiện (chủ chốt 26/12)', () => {
+  assert.equal(run([servingBk()]).serving.length, 1);
+  assert.equal(card([servingBk()]), true);
+  assert.equal(card([doneBk(), servingBk()]), true);
+});
+
+test('Trống lịch: khách cuối vừa check-in, mèo còn đang bay → chưa hiện, để chỗ đáp không bị đẩy đi', () => {
+  assert.equal(card([servingBk()], true, true), false);
+  assert.equal(card([], true, true), false);
 });
 
 test('Trống lịch ngày khác: chỉ có lịch đã hoàn thành → không hiện; không có lịch nào → hiện', () => {

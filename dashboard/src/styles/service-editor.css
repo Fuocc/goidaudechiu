@@ -11,12 +11,12 @@
 .tap-ripple { position: absolute; border-radius: 50%; pointer-events: none; background: rgba(28, 26, 23, .08); z-index: -1; }
 .tap-ripple-light { background: rgba(255, 255, 255, .18); z-index: 1; }
 
-.se { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.se { width: 100%; }
 .se-head { display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 12px 16px; margin: -4px 0; border-radius: 12px; cursor: pointer; user-select: none; }
 .se-title { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 500; color: var(--se-900); background: none; border: 0; padding: 8px 10px; margin: -8px -10px; border-radius: 10px; cursor: pointer; }
 .se-chev { display: grid; place-items: center; width: 24px; height: 24px; color: var(--se-500); transform: rotate(180deg); transition: transform .3s var(--se-app); }
 .se-chev.shut { transform: none; }
-.se-body { display: flex; flex-direction: column; gap: 4px; }
+.se-body { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; } /* 8 = khoảng dưới tiêu đề, nằm trong phần đóng / mở */
 .se-rows { display: flex; flex-direction: column; gap: 4px; position: relative; }
 
 .se-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 16px; border-radius: 12px; background: #fff; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: pan-y; transition: transform .2s var(--se-app), background-color .15s, box-shadow .2s; }

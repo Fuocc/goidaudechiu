@@ -26,13 +26,14 @@ function catElement() {
 /**
  * root: khung Home; fx: lớp phủ; ids: các lịch vừa check-in; land: landing() của dữ liệu mới
  * swap(now): đưa dữ liệu mới vào danh sách; now = React phải vẽ xong ngay trong lệnh gọi. done(): mèo đã đáp → hiện thông báo. Mỗi hàm gọi đúng một lần.
+ * end(quiet): xong hẳn, mèo đã biến mất (một lần); quiet = không bay hoặc bị dừng giữa chừng, đổi màn ngay không cần trượt.
  * still: không chạy hiệu ứng (giảm chuyển động, hoặc có màn khác đang che). Trả hàm dừng và dọn sạch.
  */
-export function playCheckIn({ root, fx, ids, land, swap, done, still = false }) {
+export function playCheckIn({ root, fx, ids, land, swap, done, end, still = false }) {
   const row = (id, cls) => root.querySelector(`.${cls}[data-booking-ids~="${CSS.escape(id)}"]`);
   const box = ids.map(id => row(id, 'ph-brow')?.querySelector('.ph-check')).find(Boolean);
   const calm = still || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (calm || !box || !box.animate) { swap(); done(); return () => {}; }
+  if (calm || !box || !box.animate) { swap(); done(); end?.(true); return () => {}; }
 
   const body = land.at && root.querySelector(`[data-m="sec:${land.at}"] .ph-secbody`);
   const shut = !!body?.hidden;
@@ -59,7 +60,7 @@ export function playCheckIn({ root, fx, ids, land, swap, done, still = false }) 
   // Ẩn rồi hiện: hết hiệu ứng là về đúng như thường, nên vẽ lại giữa chừng không để sót phần bị ẩn
   const reveal = (el, delay, duration) => el && anims.push(el.animate([{ opacity: 0 }, { opacity: 1 }], { duration, delay: Math.max(0, delay), fill: 'backwards' }));
 
-  let from = at(box), to = from, swapped = false, told = false, frame = 0;
+  let from = at(box), to = from, swapped = false, told = false, ended = false, frame = 0;
   fx.append(cat.el);
   const start = performance.now();
 
@@ -86,6 +87,8 @@ export function playCheckIn({ root, fx, ids, land, swap, done, still = false }) 
   };
   const tell = () => { if (!told) { told = true; done(); } };
 
+  const finish = (quiet) => { if (!ended) { ended = true; end?.(quiet); } };
+
   const step = () => {
     const t = performance.now() - start;
     if (!swapped) {
@@ -106,7 +109,7 @@ export function playCheckIn({ root, fx, ids, land, swap, done, still = false }) 
     });
     cat.check.style.width = `${n(16 * f.check)}px`;
     if (t >= T.toast) tell();
-    if (t < T.end) frame = requestAnimationFrame(step); else cat.el.remove();
+    if (t < T.end) frame = requestAnimationFrame(step); else { cat.el.remove(); finish(false); }
   };
   step();
 
@@ -116,5 +119,6 @@ export function playCheckIn({ root, fx, ids, land, swap, done, still = false }) 
     cat.el.remove();
     doSwap(null);
     tell();
+    finish(true);
   };
 }

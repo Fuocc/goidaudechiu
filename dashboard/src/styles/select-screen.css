@@ -69,7 +69,7 @@
 .ss-row.on .ss-ck { opacity: 1; transform: none; }
 
 /* Tóm tắt "Đã chọn N dịch vụ" trượt vào trên nút */
-.ss-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; overflow: hidden; font-size: 16px; font-weight: 500; line-height: 19px; color: #1c1a17; }
+.ss-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 16px; font-size: 16px; font-weight: 500; line-height: 19px; color: #1c1a17; }
 
 @media (prefers-reduced-motion: reduce) {
   .ss, .ss-row, .ss-pr, .ss-ck, .ss-btn, .ss-foot { transition: none; }

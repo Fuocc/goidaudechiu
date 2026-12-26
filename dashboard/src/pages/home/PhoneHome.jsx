@@ -16,7 +16,7 @@ import { toDateStr } from '../../utils/time';
 import { staffTone } from '../bookings/editBooking';
 import { getLogicalDate } from '../bookings/helpers';
 import { homeSections, showEmptyCard } from './homeSections';
-import { isOtherDay } from './weekStrip';
+import { isOtherDay } from './weekSlots';
 import WeekStrip from './WeekStrip';
 import { Bars, DayHead, Section, tapProps } from './HomeFrame';
 import { FULL, QUICK, endBoot, tapAllowed } from './homeLoading';
@@ -269,23 +269,28 @@ export default function PhoneHome({
     () => homeSections({ bookings, ...sectionOpts }),
     [bookings, employees, schedules, now, other, today] // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const empty = showEmptyCard(sections, !other);
+  const [flying, setFlying] = useState(0); // số lần check-in mèo còn đang bay
+  const empty = showEmptyCard(sections, !other, flying > 0);
 
   // Check-in xong (arrivals từ Bookings): mèo mang dấu ✓ tới chỗ mới của khách. Mỗi lần check-in chạy đúng một lần,
   // vẽ lại hay tải lại dữ liệu giữa chừng không làm chạy lại. { id, ids, landed, updated }: ids = khách đang chờ kết quả, landed = khách thật sự được check-in lần này
   const homeRef = useRef(null);
   const fxRef = useRef(null);
   const flights = useRef(new Map());
+  const slide = useRef(null); // đổi danh sách và cho các phần trượt tới chỗ mới
   const blocked = covered || chatOpen || loading || !!loadError;
   useEffect(() => {
     for (const a of arrivals) {
       if (flights.current.has(a.id)) continue;
       flights.current.set(a.id, null);
+      setFlying(n => n + 1);
+      const landed = () => { flights.current.delete(a.id); setFlying(n => n - 1); };
       const stop = playCheckIn({
         root: homeRef.current, fx: fxRef.current, ids: a.landed, still: blocked,
         land: landing(homeSections({ bookings: mergeCheckedIn(bookings, a.updated), ...sectionOpts }), a.landed),
         swap: now => (now ? flushSync(() => onArrivalSwap(a)) : onArrivalSwap(a)),
-        done: () => { flights.current.delete(a.id); onArrivalDone(a); }
+        done: () => onArrivalDone(a),
+        end: quiet => (quiet ? landed() : slide.current(landed)) // khách cuối đã tới → thẻ "Trống lịch" hiện lúc này
       });
       if (flights.current.has(a.id)) flights.current.set(a.id, stop);
     }
@@ -308,11 +313,11 @@ export default function PhoneHome({
     if (!loading) opened.current = true;
     before.current = null;
   }, [loading]);
-  // Hoàn tác check-in: dòng trượt về chỗ cũ
-  if (moveRef) moveRef.current = (change) => {
+  slide.current = (change) => {
     if (blocked || !homeRef.current || !homeRef.current.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) change();
     else moveList(homeRef.current, fxRef.current, () => flushSync(change));
   };
+  if (moveRef) moveRef.current = slide.current; // hoàn tác check-in: dòng trượt về chỗ cũ
 
   // Vuốt trái trên Home = sang Chat, trừ dải ngày vì dải tự cuộn (homeSwipe.js).
   // Nghe ở pha capture: ô check-in chặn pointerdown của nó, nhưng mỗi lần đặt tay đều phải tính lại từ đầu (#60)
@@ -385,14 +390,9 @@ export default function PhoneHome({
     <div className="ph-home" ref={homeRef} {...swipeProps}>
       <header className="ph-top">
         <div className="ph-account">
-          {/* Ảnh nằm ngoài nút như Figma: vệt chạm của nút có đệm trái 16. Chạm ảnh vẫn mở khay; bàn phím / trình đọc dùng nút */}
-          {branch && (
-            <span className="ph-branch-img tap" aria-hidden="true" onClick={() => setPickBranch(true)}>
-              <img src={branchImage(branch, branches)} alt="" />
-            </span>
-          )}
           {headerReady && (
             <button ref={branchBtn} type="button" className="ph-branch tap" aria-haspopup="dialog" onClick={() => setPickBranch(true)}>
+              {branch && <span className="ph-branch-img"><img src={branchImage(branch, branches)} alt="" /></span>}
               <Roll className="ph-branch-name" text={branchName} />
               <span className="ph-caret-slot"><CaretDown size={16} color="#44403C" /></span>
             </button>

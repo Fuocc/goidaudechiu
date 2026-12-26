@@ -1,6 +1,6 @@
 // Thẻ đã vuốt xóa nhưng còn "Hoàn tác" được: chỉ gửi lệnh xóa khi thông báo đen tắt, hoặc khi đóng màn.
 // Xóa thêm lúc thông báo còn hiện thì gộp vào cùng lượt và tính giờ lại từ đầu.
-export function createBin({ commit, onClose, wait = 4000, set = setTimeout, clear = clearTimeout }) {
+export function createBin({ commit, onClose, wait, set = setTimeout, clear = clearTimeout }) {
   let ids = [];
   let timer = null;
   const take = () => {

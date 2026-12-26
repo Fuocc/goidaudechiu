@@ -107,9 +107,10 @@ export function homeSections({ bookings = [], employees = [], schedules = [], no
   };
 }
 
-// Thẻ "Trống lịch": hôm nay hiện khi không còn lịch nào đang mở, dù đã có lịch hoàn thành (chủ chốt 25/12);
-// ngày khác chỉ hiện khi cả ngày không có lịch nào.
-export function showEmptyCard(sections, today) {
-  const open = sections.upcoming.length || sections.unassigned.length || sections.serving.length;
-  return !open && (today || !sections.finished.length);
+// Thẻ "Trống lịch": hôm nay hiện khi không còn ai chưa tới, kể cả lúc còn khách đang làm (chủ chốt 26/12);
+// khách ở "Lịch chưa sắp xếp" vẫn còn việc phải làm nên chưa hiện. Ngày khác chỉ hiện khi cả ngày không có lịch nào.
+// flying: mèo check-in còn đang bay → chờ mèo đáp xong, vì thẻ đẩy "Nhân viên" (chỗ đáp) xuống.
+export function showEmptyCard(sections, today, flying = false) {
+  if (flying || sections.upcoming.length || sections.unassigned.length) return false;
+  return today || !(sections.serving.length || sections.finished.length);
 }

@@ -12,7 +12,7 @@ const EASE = 'cubic-bezier(.3, .75, .1, 1)';
 // Thông báo B2 (Figma 58755:1406): chữ, và nút "Hoàn tác" nếu có.
 // Vuốt lên hoặc sang ngang để đóng; vuốt chưa đủ thì bật về chỗ cũ.
 // Nhiều thông báo thì xếp chồng (toastStack.js): mới nhất nằm trên, cái cũ tự hết giờ riêng.
-function B2Toast({ text, onAction, actionLabel, closeToast }) {
+function B2Toast({ text, onAction, onPress, actionLabel, closeToast }) {
   const drag = useRef(null);
   const swiped = useRef(false);
   const self = useRef(null);
@@ -72,7 +72,7 @@ function B2Toast({ text, onAction, actionLabel, closeToast }) {
       <p className="b2-toast-t">{text}</p>
       {action && (
         <button type="button" className="b2-toast-b tap tap-light"
-          onClick={e => { e.stopPropagation(); closeToast?.(); onAction(); }}>
+          onClick={e => { e.stopPropagation(); onPress(); closeToast?.(); onAction(); }}>
           <ArrowUDownLeft size={20} color="#fff" /><span>{actionLabel}</span>
         </button>
       )}
@@ -80,14 +80,24 @@ function B2Toast({ text, onAction, actionLabel, closeToast }) {
   );
 }
 
-// toastId: cùng một lỗi lặp lại chỉ hiện một lần; autoClose: thời gian hiện riêng (ms), false = tự tắt bằng phoneToast.dismiss(id); onClose: báo khi thông báo tắt
-export function phoneToast(text, { onAction, actionLabel = 'Hoàn tác', toastId, autoClose, onClose } = {}) {
+// toastId: cùng một lỗi lặp lại chỉ hiện một lần; autoClose: thời gian hiện riêng (ms), false = tự tắt bằng phoneToast.dismiss(id)
+// onClose({ acted }): báo ngay khi thông báo bắt đầu tắt; acted = tắt vì bấm nút (báo trước khi gọi onAction)
+function build(text, { onAction, actionLabel = 'Hoàn tác', toastId, autoClose, onClose } = {}) {
   const action = typeof onAction === 'function';
-  return toast(({ closeToast }) => (
-    <B2Toast text={text} onAction={onAction} actionLabel={actionLabel} closeToast={closeToast} />
-  ), { position: 'top-center', transition: slide, className: 'b2-toast', icon: false, closeButton: false,
-       hideProgressBar: true, draggable: false, closeOnClick: !action, autoClose: autoClose ?? toastDuration(text, { action }), ...(toastId ? { toastId } : {}), ...(onClose ? { onClose } : {}) });
+  let acted = false;
+  const render = ({ closeToast }) => (
+    <B2Toast text={text} onAction={onAction} onPress={() => { acted = true; }} actionLabel={actionLabel} closeToast={closeToast} />
+  );
+  return [render, { position: 'top-center', transition: slide, className: 'b2-toast', icon: false, closeButton: false,
+    hideProgressBar: true, draggable: false, closeOnClick: !action, autoClose: autoClose ?? toastDuration(text, { action }),
+    ...(toastId ? { toastId } : {}), ...(onClose ? { onClose: () => onClose({ acted }) } : {}) }];
 }
+export const phoneToast = (text, options) => toast(...build(text, options));
 phoneToast.dismiss = id => toast.dismiss(id);
+// Đổi câu của thông báo đang mở. delay: undefined = đổi ngay (mặc định thư viện chờ 100ms, thông báo vừa đóng có thể hiện lại)
+phoneToast.update = (id, text, options) => {
+  const [render, rest] = build(text, options);
+  toast.update(id, { render, ...rest, delay: undefined });
+};
 
 export const undoToast = (text, onUndo) => phoneToast(text, { onAction: onUndo });

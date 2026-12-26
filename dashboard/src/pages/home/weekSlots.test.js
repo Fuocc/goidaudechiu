@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { weekDays, weekSlots, slotOf, restSlot, fullDate, isOtherDay } from './weekStrip.js';
+import { weekDays, weekSlots, slotOf, restSlot, fullDate, isOtherDay, spread, shiftsAt } from './weekSlots.js';
 
 test('dải tuần (H1): 7 ngày từ CN tới T7, chứa ngày đang xem', () => {
   const w = weekDays('2026-08-21'); // Thứ 6
@@ -55,4 +55,36 @@ test('tên đọc cho trình đọc màn hình: đủ thứ, ngày, tháng, năm
 test('chấm vàng + toast: chỉ khi không phải hôm nay', () => {
   assert.equal(isOtherDay('2026-08-21', '2026-08-21'), false);
   assert.equal(isOtherDay('2026-08-22', '2026-08-21'), true);
+});
+
+// Căn theo lề 24px như Figma H3 (chủ chốt 26/12). hug = bề ngang cả ô ngày (số + đệm 12 mỗi bên), lấy từ Figma ở 375
+const FIGMA = [46, 42, 46, 46, 52, 44, 50];
+const edges = (hugs, width, shifts) => hugs.map((h, i) => {
+  const mid = 12 + (i + 0.5) * (width - 24) / 7 + shifts[i];
+  return [mid - h / 2, mid + h / 2];
+});
+
+test('dải ngày đứng yên: số đầu và số cuối nằm đúng lề 24, khoảng giữa các ô đều nhau (360, 375, 412)', () => {
+  for (const width of [360, 375, 412]) for (const hugs of [FIGMA, [31, 37, 38, 39, 38, 39, 36], [52, 52, 53, 52, 52, 52, 52]]) {
+    const at = edges(hugs, width, spread(hugs, width));
+    assert.ok(Math.abs(at[0][0] + 12 - 24) < 0.01, `số đầu ở ${width}`);
+    assert.ok(Math.abs(at[6][1] - 12 - (width - 24)) < 0.01, `số cuối ở ${width}`);
+    const gaps = at.slice(1).map((e, i) => e[0] - at[i][1]);
+    gaps.forEach(g => assert.ok(Math.abs(g - gaps[0]) < 0.01));
+  }
+});
+
+test('dải ngày đang kéo: các ô trượt liên tục, không giật khi qua từng ô, dừng ở ô nào cũng đúng lề', () => {
+  const hug = s => [46, 42, 53, 37, 50][((s % 5) + 5) % 5], width = 375, w = (width - 24) / 7;
+  let before = null;
+  for (let at = 40; at <= 44; at += 0.02) {
+    const now = shiftsAt(at, hug, width);
+    before?.forEach((px, s) => now.has(s) && assert.ok(Math.abs(now.get(s) - px) < 0.5, `ô ${s} giật ở ${at.toFixed(2)}`));
+    before = now;
+  }
+  for (const k of [40, 41, 42, 41.999999]) {
+    const s = shiftsAt(k, hug, width), r = Math.round(k);
+    assert.ok(Math.abs(12 + w / 2 + s.get(r) - hug(r) / 2 - 12) < 0.01);
+    assert.ok(Math.abs(12 + 6.5 * w + s.get(r + 6) + hug(r + 6) / 2 - (width - 12)) < 0.01);
+  }
 });
