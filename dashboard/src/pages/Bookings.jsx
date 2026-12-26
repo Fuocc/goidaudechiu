@@ -14,6 +14,7 @@ import { describeError } from '../utils/notify';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { useAppUI } from '../context/AppUIContext';
+import { copyName } from './bookings/copyName';
 import { WALK_IN_CUSTOMER_NAME, TIME_PICKER_MIN_HOUR } from '../config/business';
 import { useBusy } from '../hooks/useBusy';
 import { useIsMobile, MOBILE_BREAKPOINT } from '../hooks/useIsMobile';
@@ -780,7 +781,7 @@ function Bookings() {
       service_id: detailEdit.service_id,
       num_guests: 1,
       customer_id: detailEdit.customer_id,
-      customer_name: detailEdit.customer_name,
+      customer_name: copyName(detailModal, detailEdit),
       customer_phone: detailEdit.customer_phone,
       customer_email: detailEdit.customer_email,
       customer_habits: detailEdit.customer_habits,

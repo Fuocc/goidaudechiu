@@ -7,6 +7,8 @@ const { isHoldBooking } = require('./holds');
 
 // Field không gửi (undefined) → giữ giá trị cũ của lịch
 const pick = (change, booking, key) => (change[key] !== undefined ? change[key] : booking[key]);
+// Lịch khách đặt online: lưu ở màn Chi tiết không chép tên khách gõ vào hồ sơ
+const { keepOwnName } = require('./publicBooking');
 
 /**
  * Bước lên kế hoạch (thuần, không đụng DB): lịch + dịch vụ + thay đổi → trạng thái đích của từng lịch.
@@ -297,6 +299,7 @@ async function changeBooking(supabase, { source, bookingId, scope, change, confi
     const { data: cust, error: custLoadErr } = await supabase
       .from('customers').select('id, name, phone, email, habits').eq('id', customerId).single();
     if (custLoadErr || !cust) return fail(404, 'Customer not found');
+    change = keepOwnName(booking, change, cust);
     customer = cust;
   }
 

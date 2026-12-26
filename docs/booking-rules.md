@@ -9,6 +9,7 @@ Agreed rules for placing bookings. The booking guard tests (`backend/integration
 | Staff / admin (create, edit, drag, check-in) | ❌ no | warn only (same confirmation) | ✅ after a confirmation (setting) |
 
 - Online and AI bookings always need a free bed: if no bed is free (or the branch has no active beds), the booking is refused.
+- Online booking and the customer's profile (26/12): anyone can type someone else's phone number on the website, so a visitor who isn't signed in never changes an existing profile (name, email or anything else). The Booking is still saved and linked to that profile, so staff have the phone number, and it shows the name the visitor typed as the guest's own name (nothing extra when it's the same name). An email typed for an existing profile isn't kept. A phone number without a profile creates one, as before. The website's reply says only that the Booking was saved, the same for a known and an unknown number. When staff save such a Booking without editing the name, the typed name stays on the Booking and is not copied to the profile. "Nhân bản" on such a Booking uses the profile's name. Bookings made by signed-in staff work as before.
 - Buffer is added **after** the existing booking (current behaviour), as one global setting.
 - Buffer setting `buffer_time`: 0 = no buffer; not set = 0.
 - Staff overlap needs a simple confirmation ("Vẫn lưu"), no reason required. Confirmation can be turned on/off in Settings (`confirm_staff_overlap`, on when not set).
