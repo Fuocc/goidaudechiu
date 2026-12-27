@@ -8,7 +8,7 @@ import { getCustomersPage } from '../../api';
 import { getInitial } from '../../utils/format';
 import art from '../../assets/edit-booking/sheet-customer.webp';
 
-const findCustomers = q => getCustomersPage({ page: 1, pageSize: 20, search: q || undefined }).then(r => r?.data || []);
+export const findCustomers = q => getCustomersPage({ page: 1, pageSize: 20, search: q || undefined }).then(r => r?.data || []);
 
 // Màn "Chọn khách hàng" (Figma Select S1), mở từ dòng khách trong Chỉnh lịch.
 // Ô tìm điền sẵn tên đang có. Bấm một khách: gắn lịch với hồ sơ đó rồi đóng (tự lưu, có thông báo).

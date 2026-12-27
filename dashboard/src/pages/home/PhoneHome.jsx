@@ -15,6 +15,7 @@ import { headerBranchName } from '../../utils/branchName';
 import { toDateStr } from '../../utils/time';
 import { staffTone } from '../bookings/editBooking';
 import { getLogicalDate } from '../bookings/helpers';
+import { isPlaceholder } from '../bookings/serviceList';
 import { homeSections, showEmptyCard } from './homeSections';
 import { isOtherDay } from './weekSlots';
 import WeekStrip from './WeekStrip';
@@ -179,7 +180,7 @@ function StaffBody({ sections, today, onOpen, onCreate, onHold }) {
             <div key={f.employee.id} className="ph-prow tap" data-m={`f:${f.employee.id}`} {...tapProps(() => onCreate(f.employee), `Tạo lịch cho ${f.employee.name}`)}>
               <Avatar employee={f.employee} />
               <span className="ph-pname">{f.employee.name}</span>
-              <span className="ph-pright">{f.until ? `Rảnh tới ${f.until}` : today ? 'Không còn lịch' : ''}</span>
+              <span className="ph-pright">{f.left ? `Rảnh ${f.left} phút tới ${f.until}` : f.until ? `Rảnh tới ${f.until}` : today ? 'Không còn lịch' : ''}</span>
             </div>
           ))}
         </div>
@@ -200,8 +201,9 @@ function StateCard({ art, title, text, icon, onTap, tone }) {
 
 export default function PhoneHome({
   branches, filterBranch, setFilterBranch, currentDate, setCurrentDate,
-  bookings, employees, schedules, loading, loadError, onRetry, now,
+  bookings, employees, schedules, services = [], loading, loadError, onRetry, now,
   onOpen, onOpenIntent, onCreate, onCheckIn, onHold, covered = false,
+  glance = false, onGlanceTap, draft = false, // khay Lịch mới ở nấc 40%: Home chỉ để xem, cuộn được, chạm vào thì khay mở lại; draft: có nháp đang chờ
   checkingIn, arrivals = [], onArrivalSwap, onArrivalDone, moveRef
 }) {
   const { user } = useUser();
@@ -263,11 +265,12 @@ export default function PhoneHome({
     wasChat.current = chatOpen;
   }, [chatOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const sectionOpts = { employees, schedules, now: other ? null : toDateStr(now) === today ? hmNow(now) : '00:00' };
+  const longest = Math.max(0, ...services.filter(s => s.is_active !== false && !isPlaceholder(s)).map(s => Number(s.duration_minutes) || 0));
+  const sectionOpts = { employees, schedules, longest, now: other ? null : toDateStr(now) === today ? hmNow(now) : '00:00' };
   const sections = useMemo(
     // Sau giờ chốt ngày (getLogicalDate), "hôm nay" của spa đã là ngày mai trong khi đồng hồ còn ở tối nay → coi như đầu ngày
     () => homeSections({ bookings, ...sectionOpts }),
-    [bookings, employees, schedules, now, other, today] // eslint-disable-line react-hooks/exhaustive-deps
+    [bookings, employees, schedules, longest, now, other, today] // eslint-disable-line react-hooks/exhaustive-deps
   );
   const [flying, setFlying] = useState(0); // số lần check-in mèo còn đang bay
   const empty = showEmptyCard(sections, !other, flying > 0);
@@ -324,16 +327,18 @@ export default function PhoneHome({
   const [swipe] = useState(createSwipe);
   const point = (e) => ({ x: e.clientX, y: e.clientY, id: e.pointerId, week: !!e.target.closest('.ph-week') });
   const onPointerUp = (e) => {
-    if (swipe.up(point(e)) === 'chat') setChatOpen(true);
+    if (!glance && swipe.up(point(e)) === 'chat') setChatOpen(true);
   };
   // Dòng mới nhận bấm ngay khi bắt đầu hiện, không sớm hơn: lúc đó ở cùng chỗ người dùng còn đang nhìn dòng cũ
   const pressAt = useRef(null);
   const onPointerDownCapture = (e) => {
+    if (glance) { e.stopPropagation(); return; }
     swipe.down(point(e));
     pressAt.current = performance.now();
     if (pressAt.current < shownAt(e.target)) e.stopPropagation(); // khỏi tính là chạm giữ
   };
   const onClickCapture = (e) => {
+    if (glance) { e.stopPropagation(); e.preventDefault(); onGlanceTap?.(); return; }
     const row = e.target.closest('.ph-bitem, .ph-prow, .ph-card, .ph-sec:not([data-m="sec:staff"]) .ph-sechead');
     const press = e.detail ? pressAt.current : null;
     if (row && !tapAllowed({ pressAt: press, now: performance.now(), swappedAt: swappedAt.current, showAt: shownAt(row) })) { e.stopPropagation(); e.preventDefault(); }
@@ -387,7 +392,7 @@ export default function PhoneHome({
   return (
     <>
     <BeforeChange on={loading} take={() => { before.current = snapshot(homeRef.current, fxRef.current); }} />
-    <div className="ph-home" ref={homeRef} {...swipeProps}>
+    <div className={`ph-home${glance ? ' glance' : ''}`} ref={homeRef} {...swipeProps}>
       <header className="ph-top">
         <div className="ph-account">
           {headerReady && (
@@ -428,7 +433,7 @@ export default function PhoneHome({
               </>
             ) : (
               <>
-                <button type="button" className="tap on" aria-label="Lịch mới" onClick={() => onCreate()}><Plus size={24} /></button>
+                <button type="button" className="tap on" aria-label={draft ? 'Lịch mới, có bản nháp' : 'Lịch mới'} onClick={() => onCreate()}><Plus size={24} />{draft && <span className="ph-draft" aria-hidden="true" />}</button>
                 <button type="button" className="tap" aria-label="Chat" onClick={() => setChatOpen(true)}><ChatCircle size={24} /></button>
               </>
             )}

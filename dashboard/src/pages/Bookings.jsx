@@ -49,8 +49,11 @@ import { formWithViewBranch } from './bookings/bookingBranch';
 import { copiedStaffName } from './bookings/staffField';
 import DragConfirmDialog from './bookings/DragConfirmDialog';
 import PhoneHome from './home/PhoneHome';
+import { DRAFT_MS, draftAlive, guestServices, keepDraft, keptDrafts, putDraft, savedAsAsked, sentMemo, signOuts, tabStore, withoutDraft } from './home/quickSheet';
+import { canRetry, createBookingSender, newBookingProblem } from './home/quickSend';
 import { changedBy, checkInText, dayKey, freezeRows, mergeCheckedIn } from './home/checkInLanding';
 import { homeWaiting } from './home/homeLoading';
+import QuickCreateSheet from './home/QuickCreateSheet';
 import HomeCheckIn from './home/HomeCheckIn';
 import { checkInGuests, checkInSteps, checkInWindow, opensGroup, seenDates, unassignedIntent, waitingGuests } from './home/checkInSteps';
 import QuickActionsSheet from './home/QuickActionsSheet';
@@ -62,6 +65,9 @@ import { TOP_LEVEL } from '../utils/phoneTopColor';
 import '../styles/bookings.css';
 
 // Ngoài trang: rời Home rồi quay lại vẫn nhớ lần check-in nào chưa rõ kết cục
+const sendNewBooking = createBookingSender({
+  look: (ask, signal) => getBookingsRange(ask.booking_date, ask.booking_date, ask.branch_id, { signal }), memo: sentMemo(tabStore)
+});
 const sendCheckIn = createSender({
   look: (b, signal) => getBookingsRange(b.booking_date, b.booking_date, b.branch_id || b.branches?.id, { signal })
 });
@@ -815,6 +821,136 @@ function Bookings() {
     setModalOpen(true);
   };
 
+  // Điện thoại: + ở Home, hoặc bấm nhân viên đang rảnh → "Lịch mới" gõ tắt (#55)
+  const [quickNew, setQuickNew] = useState({ open: false, stage: 'full' });
+  // Các nháp của Lịch mới đang chờ (khay đã đóng): chỉ trên máy này, tự mất sau 5 phút. { sid, title, note, set, agreed, viewDate, branch, until }
+  // Mỗi khay một nháp: lưu hoặc bỏ lịch này không đụng tới nháp của lịch khác
+  const [quickDrafts, setQuickDrafts] = useState(() => keptDrafts(tabStore(), Date.now()));
+  const waitingDrafts = useRef(quickDrafts);
+  const liveDraft = useRef(null); // chữ trong khay đang mở, cất cùng để trang tải lại vẫn còn
+  const openSid = useRef(null); // khay nào đang mở
+  const storeDrafts = () => keepDraft(tabStore(), [liveDraft.current, ...waitingDrafts.current].filter(Boolean));
+  const changeDrafts = (change) => { waitingDrafts.current = change(waitingDrafts.current); setQuickDrafts(waitingDrafts.current); storeDrafts(); };
+  useEffect(() => {
+    if (!quickDrafts.length) return undefined;
+    const next = Math.min(...quickDrafts.map(d => d.until));
+    const id = setTimeout(() => changeDrafts(list => list.filter(d => Date.now() < d.until)), Math.max(0, next - Date.now()));
+    return () => clearTimeout(id);
+  }, [quickDrafts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const quickDraft = quickDrafts.find(d => draftAlive(d, filterBranch, Date.now())) || null;
+  const loadBeds = () => (bedsCacheRef.current[filterBranch] ||= getBeds(filterBranch).catch(() => []));
+  // Bấm + thì mở lại nháp; bấm một nhân viên đang rảnh là lịch mới cho người đó, nháp vẫn chờ
+  const openQuickNew = (employee) => {
+    loadBeds(); // giường tải sẵn, mở màn chọn là có ngay
+    const draft = employee ? null : waitingDrafts.current.find(d => draftAlive(d, filterBranch, Date.now())); // xét lúc bấm: có thể vừa hết 5 phút
+    if (draft) { liveDraft.current = draft; changeDrafts(list => withoutDraft(list, draft.sid)); }
+    openSid.current = draft?.sid || `${Date.now()}${Math.random()}`;
+    setQuickNew({ open: true, stage: 'full', date: toDateStr(currentDate), employee, draft, sid: openSid.current });
+  };
+  const closeQuickNew = (draft) => {
+    setQuickNew(s => ({ ...s, open: false }));
+    liveDraft.current = null;
+    openSid.current = null;
+    changeDrafts(list => (draft ? putDraft(list, stampDraft(draft)) : withoutDraft(list, quickNew.sid)));
+  };
+  const stampDraft = draft => ({ ...draft, sid: quickNew.sid, branch: filterBranch, until: Date.now() + DRAFT_MS });
+  // Chữ trong khay đổi: cất nháp; thông báo "Thử lại" của chính lịch này hết đúng thì tắt, của lịch khác thì để yên
+  const keepQuick = (draft) => {
+    liveDraft.current = draft && stampDraft(draft);
+    storeDrafts();
+    const said = quickToasts.current.get(quickNew.sid);
+    if (said && said.text !== draftText(draft)) dropQuickToast(quickNew.sid);
+  };
+  const loadQuickDay = async (date) => {
+    const loaded = date === toDateStr(currentDate); // ngày Home đang hiện → dùng luôn dữ liệu đã tải
+    const [rows, scheds, beds] = await Promise.all([
+      loaded ? bookings : getBookingsRange(date, date, filterBranch || undefined),
+      loaded ? employeeSchedules : getEmployeeSchedules({ date_from: date, date_to: date }), loadBeds()
+    ]);
+    return { bookings: (rows || []).filter(b => b.status !== 'cancelled'), schedules: scheds || [], beds: (beds || []).filter(b => b.branch_id === filterBranch),
+      hours: dayHours(branches.find(b => b.id === filterBranch)?.opening_hours, date) };
+  };
+  // Thông báo "Thử lại" của lần tạo lịch chưa thành: giữ tới khi bấm, vuốt đi, sửa chữ trong khay hoặc lưu được
+  const quickToasts = useRef(new Map()); // sid → { id, text }
+  const draftText = d => JSON.stringify(d && [d.title.text.trim(), d.title.off, d.note.trim(), d.set, d.agreed]);
+  const dropQuickToast = (sid) => { const said = quickToasts.current.get(sid); if (said) phoneToast.dismiss(said.id); quickToasts.current.delete(sid); };
+  const quickFailed = (q, still, sid) => (err) => {
+    if (!still()) return; // đã đăng xuất: không nói tên khách với người sau
+    const text = newBookingProblem(err, q.customer?.name || q.name);
+    dropQuickToast(sid);
+    if (!canRetry(err)) { phoneToast(text); return; }
+    const own = [liveDraft.current, ...waitingDrafts.current].find(d => d?.sid === sid) || null;
+    const said = { id: `quicknew-${sid}-${Date.now()}`, text: draftText(own) };
+    quickToasts.current.set(sid, said);
+    phoneToast(text, { toastId: said.id, autoClose: false, actionLabel: 'Thử lại', onAction: () => { if (still()) createQuick(q, true); } });
+  };
+  const quickSaved = (q, sent, sid) => (saved) => {
+    savedSids.current.add(sid);
+    dropQuickToast(sid);
+    // "Thử lại" bấm lúc khay đã đóng, hoặc đang gõ lịch khác: chỉ khay và nháp của lịch này là xong
+    const other = !!openSid.current && openSid.current !== sid;
+    if (!other) { liveDraft.current = null; openSid.current = null; }
+    setQuickNew(s => (s.sid === sid ? { ...s, open: false } : s));
+    changeDrafts(list => withoutDraft(list, sid));
+    const first = [saved].flat()[0];
+    const asked = { guests: q.guests, staff: q.team || [q.staffId], services: q.perGuest || Array(q.guests).fill(q.serviceIds), arrived: !!q.arrived };
+    if (first?.id && (sent.edited || !savedAsAsked(asked, saved))) { // đã lưu nhưng khác lúc bấm → mở đúng lịch đó để sửa, như khi bấm một thông báo
+      phoneToast(sent.edited ? 'Lịch bạn bấm lúc nãy đã lưu rồi, trước khi sửa. Xem lại nhé' : 'Đã lưu, nhưng khác với bạn chọn. Xem lại nhé');
+      if (other) return true; // đang gõ lịch khác: không kéo người dùng đi
+      setLoadedKey(null);
+      setCurrentDate(new Date(`${first.booking_date}T00:00:00`));
+      setPendingGoto({ bookingId: first.id, groupId: first.group_booking_id, key: dayKey(first.booking_date, filterBranch) });
+      return true;
+    }
+    const release = holdRefresh(); // tin báo lịch mới tới lúc khay còn đang xuống: chờ, để dòng mới vào một lần
+    // Khay xuống xong mới đưa lịch mới vào: các dòng khác nhường chỗ, dòng mới mờ dần vào
+    const day = toDateStr(currentDate);
+    setTimeout(async () => {
+      const seq = ++refreshSeqRef.current;
+      const rows = await getBookingsRange(day, day, filterBranch || undefined).catch(() => null);
+      const same = toDateStr(currentDateRef.current) === day && filterBranchRef.current === filterBranch; // có thể đã đổi ngày / chi nhánh
+      if (rows && same && seq >= shownSeqRef.current) { // kết quả về trễ không đè lên danh sách mới hơn
+        shownSeqRef.current = seq;
+        slideHome(() => showBookings(rows.filter(b => b.status !== 'cancelled')));
+      }
+      release();
+      if (!rows) refreshBookingsOnly();
+    }, 350);
+    return true;
+  };
+  const creating = useRef(null); // lần tạo lịch đang chạy
+  const savedSids = useRef(new Set()); // khay đã lưu xong: "Thử lại" còn chờ của khay đó thì thôi
+  // later: "Thử lại" bấm lúc lịch khác còn đang lưu → gửi ngay sau lịch đó, không bỏ qua
+  const createQuick = async (q, later = false) => {
+    const holdId = services.find(s => normalize(s.name).includes(PLACEHOLDER_NORMALIZED))?.id;
+    const perGuest = guestServices(q.perGuest, q.guests, holdId);
+    const known = bookingsRef.current.map(b => b.id), sid = quickNew.sid;
+    const sent = { edited: false }; // lần trước chưa rõ, nay thấy đã lưu, mà chữ đã sửa
+    // Đăng xuất hoặc đổi người trong lúc chờ → bỏ: không gửi, không hỏi, không báo gì cho người sau
+    const user = signedInUser(), round = signOuts();
+    const still = () => signedInUser() === user && signOuts() === round;
+    const stop = () => { if (!still()) throw Object.assign(new Error('đã đổi người'), { status: 401 }); }; // như máy chủ từ chối: không gửi, không nhớ lại
+    while (later && creating.current) await creating.current;
+    if (!still() || savedSids.current.has(sid)) return undefined;
+    const save = async (form) => {
+      stop();
+      const r = await sendNewBooking(form, signal => { stop(); return createBooking(form, { signal }); }, known, sid).finally(stop);
+      sent.edited = !!r.edited;
+      return r.saved;
+    };
+    const job = run('create', () => submitBooking({
+      branch_id: filterBranch, service_id: q.serviceIds[0] || '', service_ids: q.serviceIds, num_guests: q.guests,
+      customer_id: q.customer?.id || '', customer_name: q.customer?.name || q.name, customer_phone: q.customer?.phone || '', customer_email: '',
+      employee_id: q.staffId, booking_date: q.date, start_time: q.start, end_time: q.end, notes: q.notes,
+      ...(q.team ? { guest_staff: q.team } : {}), // nhân viên của từng khách, theo thứ tự; khách thiếu thì máy chủ tự xếp
+      ...(perGuest ? { guest_services: perGuest } : {}), // dịch vụ của từng khách khi khác nhau
+      ...(q.arrived ? { arrived: true } : {}) // khách lạ đã có dịch vụ và nhân viên: máy chủ lưu thẳng "Đã tới" (khách đầu của nhóm)
+    }, quickSaved(q, sent, sid), { save, failed: quickFailed(q, still, sid) }));
+    const ended = job.catch(() => {}).then(() => { if (creating.current === ended) creating.current = null; });
+    creating.current ??= ended;
+    return job;
+  };
+
   const handleDuplicate = () => {
     if (!detailModal || !detailEdit) return;
 
@@ -1072,13 +1208,15 @@ function Bookings() {
     setSearchSuggestions({ type: null, data: [], loading: false });
   };
 
+  const formState = useRef(null);
+  formState.current = bookForm;
   const handleBookSubmit = (e) => {
     e.preventDefault();
     // Khóa ngay từ đầu (kể cả bước tìm "Khách lạ") → bấm "Tạo" liên tục không sinh nhiều lịch trùng
     return run('create', () => submitBooking());
   };
 
-  const submitBooking = async () => {
+  const submitBooking = async (bookForm = formState.current, done = () => { setModalOpen(false); }, { save = createBooking, failed = err => toast.error('Lỗi: ' + err.message) } = {}) => {
     // Auto-assign "Khách lạ" if customer is empty
     let finalCustomerId = bookForm.customer_id;
     let finalCustomerName = bookForm.customer_name;
@@ -1086,7 +1224,7 @@ function Bookings() {
 
     if (!finalCustomerName && !finalCustomerId) {
       try {
-        const allCustomers = await getCustomers(WALK_IN_CUSTOMER_NAME);
+        const allCustomers = await within(4000, () => getCustomers(WALK_IN_CUSTOMER_NAME));
         const khachLa = allCustomers.find(c => normalize(c.name).includes(WALK_IN_NORMALIZED));
         if (khachLa) {
           finalCustomerId = khachLa.id;
@@ -1146,13 +1284,13 @@ function Bookings() {
       }
 
       // NV được chọn bận / ngoài ca, hết giường, không còn ai rảnh → hỏi "Vẫn lưu?" (giữ đúng NV đã chọn)
-      const created = await saveConfirmingConflict(allow => createBooking(allow ? { ...finalForm, allow_conflict: true } : finalForm));
+      const created = await saveConfirmingConflict(allow => save(allow ? { ...finalForm, allow_conflict: true } : finalForm));
       if (!created) return; // chọn không lưu → giữ form để chỉnh tiếp
       notify('Đặt lịch thành công!');
-      setModalOpen(false);
+      if (done(created)) return;
       loadBookings();
     } catch (err) {
-      toast.error('Lỗi: ' + err.message);
+      failed(err);
     }
   };
 
@@ -2199,17 +2337,25 @@ function Bookings() {
           moveRef={homeMoveRef}
           employees={employees}
           schedules={employeeSchedules}
+          services={services}
+          glance={quickNew.open && quickNew.stage === 'peek'}
+          onGlanceTap={() => setQuickNew(s => ({ ...s, stage: 'full' }))}
+          draft={!!quickDraft}
           loading={homeWaiting({ branchesReady, loadedKey, date: toDateStr(currentDate), branch: filterBranch })}
           loadError={loadError}
           onRetry={handleRetryLoad}
           now={now}
           onOpen={handleOpenDetail}
           onOpenIntent={openHomeIntent}
-          onCreate={employee => openBookingModal(toDateStr(currentDate), employee)}
+          onCreate={openQuickNew}
           onCheckIn={handleHomeCheckIn}
           onHold={row => setQuickRow({ row, open: true })}
-          covered={modalOpen || !!detailModal || !!checkInStep?.open || !!quickRow?.open}
+          covered={modalOpen || !!detailModal || !!checkInStep?.open || !!quickRow?.open || quickNew.open}
         />
+        <QuickCreateSheet open={quickNew.open} init={quickNew} today={toDateStr(new Date())} homeDay={toDateStr(getLogicalDate())} services={services} employees={employees}
+          hoursOf={d => dayHours(branches.find(b => b.id === filterBranch)?.opening_hours, d)} loadDay={loadQuickDay} busy={isBusy('create')}
+          stage={quickNew.stage} onStage={stage => setQuickNew(s => ({ ...s, stage }))} onCreate={createQuick} onClose={closeQuickNew}
+          onKeep={keepQuick} />
         <HomeCheckIn step={checkInStep} services={services} staffRows={checkInStep?.staffRows} onAnswer={answerCheckIn} />
         <QuickActionsSheet open={!!quickRow?.open} row={quickRow?.row} services={services} onPick={handleQuickPick}
           onClose={() => setQuickRow(q => (q ? { ...q, open: false } : q))} />

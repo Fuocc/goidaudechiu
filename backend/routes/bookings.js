@@ -17,6 +17,8 @@ const { checkInBooking } = require('../lib/checkIn');
 const { changeBooking, staffChange, changeStatus, restoreBookings, restoreCustomer, leaveGroup, planNewServices } = require('../lib/bookingChange');
 const { UNDO_MAX_AGE_MS, fingerprintRow, verifyUndoAction, signUndoAction, checkInUndo, groupSaveUndo, pickRestorable } = require('../lib/undoToken');
 const { SERVICE_LIST_SELECT, withServiceList, serviceNames } = require('../lib/serviceList');
+const { planGuestChoices, namedFirst, arrivedProblem } = require('../lib/guestChoices');
+const { endTime } = require('../lib/timeOfDay');
 
 // ---- Kiểm tra dữ liệu đầu vào (dùng cho request từ landing page / chưa đăng nhập) ----
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -688,6 +690,8 @@ router.put('/:id', async (req, res) => {
  *   service_id (nullable for Skip),
  *   duration_minutes (required if service_id is null),
  *   num_guests,
+ *   guest_staff: [id | null, …], guest_services: [[id, …], …], arrived: true — chỉ nhân viên: lựa chọn riêng từng khách,
+ *     khách đầu đang ở đây (#55, docs/booking-rules.md › "New booking, one choice per guest"),
  *   customer_name, customer_phone, customer_email,
  *   booking_date, start_time, end_time, notes
  */
@@ -814,6 +818,36 @@ router.post('/', bookingRateLimiter, async (req, res) => {
       const endH = Math.floor(endMinutes / 60);
       const endM = endMinutes % 60;
       end_time = `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
+    }
+
+    // 2b) Nhân viên chọn riêng cho từng khách (#55). Khách online không có các field này: req.body đã dựng lại ở trên.
+    // Kiểm tra trước khi tạo / sửa hồ sơ khách để request sai không để lại dữ liệu
+    const { guest_staff: guestStaff, guest_services: guestServices } = isPublic ? {} : req.body;
+    const arrived = !isPublic && req.body.arrived === true;
+    let choices = null;
+    if (guestStaff !== undefined || guestServices !== undefined || arrived) {
+      const staffIds = [guestStaff].flat().filter(id => typeof id === 'string' && id);
+      const serviceIds = [guestServices, serviceRows?.map(r => r.service_id), service_id].flat(2).filter(id => typeof id === 'string' && id);
+      const [emps, menu] = await Promise.all([
+        staffIds.length ? supabase.from('employees').select('id, branch_id, is_active').in('id', [...new Set(staffIds)]) : { data: [] },
+        serviceIds.length ? supabase.from('services').select('id, name, price, duration_minutes').in('id', [...new Set(serviceIds)]) : { data: [] }
+      ]);
+      if (emps.error || menu.error) throw emps.error || menu.error;
+      const catalog = menu.data || [];
+      const plan = planGuestChoices({
+        guests: Array.from({ length: guestCount }, () => ({})), services: guestServices, staff: guestStaff,
+        catalog, employees: emps.data || [], branchId: branch_id
+      });
+      if (plan.refused) return res.status(400).json({ error: plan.refused });
+      choices = plan.guests;
+      if (arrived) {
+        const problem = arrivedProblem({
+          date: booking_date, start: start_time, catalog,
+          services: choices[0].services || { rows: serviceRows || (service_id ? [{ service_id }] : []) },
+          employeeId: guestStaff ? choices[0].employeeId : req.body.employee_id
+        });
+        if (problem) return res.status(400).json({ error: problem });
+      }
     }
 
     // 3) Find or create customer
@@ -990,13 +1024,16 @@ router.post('/', bookingRateLimiter, async (req, res) => {
     //    (không ai rảnh mà vẫn lưu → lịch chưa xếp NV).
     const groupBookingId = guestCount > 1 ? crypto.randomUUID() : null;
     const clientIpField = ip && (await supportsClientIp(supabase)) ? { client_ip: ip } : {};
+    // Không gửi guest_staff → chỉ khách đầu được chọn NV (employee_id), như trước
+    const staffOf = (ref) => (guestStaff ? choices[ref].employeeId : ref === 0 && !isPublic ? req.body.employee_id || null : null);
+    const servicesOf = (ref) => choices?.[ref].services || null;
     const items = Array.from({ length: guestCount }, (_, ref) => ({
       ref,
       start: start_time,
-      end: end_time,
-      employeeId: ref === 0 && !isPublic ? req.body.employee_id || null : null,
+      end: servicesOf(ref) ? endTime(start_time, servicesOf(ref).duration) : end_time,
+      employeeId: staffOf(ref),
       // Để check-in từ Home biết có cần hỏi lại NV (#52). Nhân bản lịch gửi false khi NV chép theo là do app tự xếp
-      employeePicked: ref === 0 && !isPublic && !!req.body.employee_id && req.body.employee_picked !== false,
+      employeePicked: !!staffOf(ref) && (!!guestStaff || req.body.employee_picked !== false),
       autoEmployee: true,
       name: finalTemporaryName || customer_name
     }));
@@ -1005,13 +1042,14 @@ router.post('/', bookingRateLimiter, async (req, res) => {
       source: isPublic ? 'web' : 'staff',
       branchId: branch_id,
       date: booking_date,
-      items,
+      items: guestStaff ? namedFirst(items) : items,
       override: !isPublic && req.body.allow_conflict === true,
       build: (assignments) => ({
-        inserts: assignments.map(({ employee_id, employee_picked, bed_id }) => ({
+        // Ghi theo thứ tự khách, không theo thứ tự xếp
+        inserts: [...assignments].sort((a, b) => a.ref - b.ref).map(({ ref, employee_id, employee_picked, bed_id }) => ({
           customer_id: isTemporary ? null : customer.id,
           temporary_name: isTemporary ? finalTemporaryName : null,
-          service_id: firstServiceId,
+          service_id: servicesOf(ref)?.rows[0].service_id || firstServiceId,
           employee_id,
           employee_picked,
           bed_id,
@@ -1020,14 +1058,14 @@ router.post('/', bookingRateLimiter, async (req, res) => {
           ...visitorName,
           booking_date,
           start_time,
-          end_time,
-          status: spamFlag.status,
-          total_price: price,
+          end_time: items[ref].end,
+          status: arrived && ref === 0 ? 'arrived' : spamFlag.status,
+          total_price: servicesOf(ref)?.price ?? price,
           notes: notes || null,
           internal_note: spamFlag.internalNote,
           group_booking_id: groupBookingId,
           ...clientIpField,
-          ...(serviceRows ? { _services: serviceRows } : {})
+          ...(servicesOf(ref) || serviceRows ? { _services: servicesOf(ref)?.rows || serviceRows } : {})
         }))
       })
     });

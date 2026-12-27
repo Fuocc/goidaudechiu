@@ -1,6 +1,6 @@
 import 'react-toastify/dist/ReactToastify.css';
 import { ToastContainer } from 'react-toastify';
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth, useUser } from '@clerk/clerk-react';
 import Login from './pages/Login';
@@ -10,6 +10,7 @@ import Employees from './pages/Employees';
 import Services from './pages/Services';
 import BootHome from './pages/home/BootHome';
 import { bootAsHome, rememberSignedIn, wasSignedIn } from './pages/home/homeLoading';
+import { forgetTab, tabStore } from './pages/home/quickSheet';
 import { useIsMobile } from './hooks/useIsMobile';
 import Bookings from './pages/Bookings';
 import Branches from './pages/Branches';
@@ -41,6 +42,7 @@ function App() {
   const isMobile = useIsMobile();
   const allowed = !!userId && VALID_ROLES.includes(userRole);
   useLayoutEffect(() => { if (isLoaded) rememberSignedIn(allowed); }, [isLoaded, allowed]);
+  useEffect(() => { if (isLoaded && !userId) forgetTab(tabStore()); }, [isLoaded, userId]); // nháp "Lịch mới" có tên khách
 
   // Mỗi request API tự lấy token mới nhất từ Clerk (không lưu token vào localStorage).
   // useLayoutEffect (không phải useEffect): React chạy mọi layout effect trước useEffect của component con

@@ -93,7 +93,7 @@ export const getBookingsRange = (dateFrom, dateTo, branchId, options) => {
   return request(`/bookings?${query}`, options);
 };
 export const getBooking = (id, options) => request(`/bookings/${id}`, options);
-export const createBooking = (data) => request('/bookings', { method: 'POST', body: JSON.stringify(data) });
+export const createBooking = (data, options) => request('/bookings', { ...options, method: 'POST', body: JSON.stringify(data) });
 // scope: 'group' (Cả nhóm) | 'booking' (Chỉ khách này); lịch thuộc nhóm mà không gửi → 409 SCOPE_REQUIRED
 export const updateBookingStatus = (id, status, { scope, allow_conflict } = {}) =>
   request(`/bookings/${id}/status`, { method: 'PUT', body: JSON.stringify({ status, scope, allow_conflict }) });

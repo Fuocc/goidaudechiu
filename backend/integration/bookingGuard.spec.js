@@ -1795,6 +1795,38 @@ describe('Nhân viên tạo lịch nhiều dịch vụ (#40)', () => {
   });
 });
 
+describe('Tạo nhóm, lựa chọn riêng từng khách (#55)', () => {
+  const book = (body, role = 'admin') => h.http('POST', '', { role, body: {
+    branch_id: h.ctx.branch.id, num_guests: 2, booking_date: h.TEST_DATE, start_time: '14:00', temporary_name: h.TEST_PREFIX + 'Per guest', ...body
+  } });
+
+  test('dịch vụ và nhân viên khác nhau → mỗi khách một dòng đúng, cùng nhóm', T, async () => {
+    const [a, b] = h.ctx.services.filter(s => !/giữ chỗ/i.test(s.name) && s.duration_minutes > 0);
+    const [e1, e2] = [h.employee(1).id, h.employee(2).id];
+    const r = await book({ service_ids: [a.id], guest_services: [[a.id], [b.id, a.id]], guest_staff: [e1, e2] });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    const rows = await Promise.all(r.data.map(x => h.bookingRow(x.id)));
+    assert.deepEqual(rows.map(x => [x.employee_id, x.employee_picked]), [[e1, true], [e2, true]]);
+    assert.deepEqual(rows.map(x => String(x.end_time).slice(0, 5)), [a.duration_minutes, a.duration_minutes + b.duration_minutes].map(m => h.toHHMM(14 * 60 + m)));
+    assert.equal(rows[0].group_booking_id, rows[1].group_booking_id);
+  });
+
+  test('khách đầu ai cũng được, khách sau chọn người → không giành nhau', T, async () => {
+    const wanted = h.employee(0).id;
+    const r = await book({ service_id: h.service('Ý dễ chịu').id, guest_staff: [null, wanted] });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal(r.data[1].employee_id, wanted);
+    assert.notEqual(r.data[0].employee_id, wanted);
+  });
+
+  test('"Đã tới" cho ngày khác → 400, không tạo lịch', T, async () => {
+    const before = (await h.activeBookings()).length;
+    const r = await book({ service_id: h.service('Ý dễ chịu').id, num_guests: 1, employee_id: h.employee(0).id, arrived: true });
+    assert.equal(r.status, 400, JSON.stringify(r.data));
+    assert.equal((await h.activeBookings()).length, before);
+  });
+});
+
 describe('AI nhiều dịch vụ (#42)', () => {
   const hhmm = (t) => String(t).slice(0, 5);
   async function listOf(id) {

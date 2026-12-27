@@ -232,3 +232,11 @@ test('nhân viên tự gõ tên mới: đổi hồ sơ như cũ', async () => {
   assert.equal(db.customers[0].name, 'TEST · Lan Anh');
   assert.equal(db.bookings[0].temporary_name, null);
 });
+
+test('web gửi kèm lựa chọn từng khách hoặc "Đã tới" (#55) → bị bỏ qua hẳn', async () => {
+  const res = await post(form({ num_guests: 2, guest_staff: ['e3', 'e3'], guest_services: [['zzz'], []], arrived: true, employee_id: 'e3' }));
+  assert.equal(res.status, 201);
+  assert.equal(db.bookings.length, 2);
+  assert.ok(db.bookings.every(b => b.status !== 'arrived' && b.service_id === 's1' && b.end_time === '15:00' && !b.employee_picked));
+  assert.notDeepEqual(db.bookings.map(b => b.employee_id), ['e3', 'e3']);
+});

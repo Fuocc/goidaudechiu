@@ -11,6 +11,7 @@ import art from '../../assets/edit-booking/sheet-staff.webp';
 // Màn "Chọn nhân viên" (Figma Select S2): tìm theo tên, người bận ghi "Bận tới …".
 // Bấm một người: chọn rồi đóng. Người đang được gán có dấu tích xanh; bấm lại thì bỏ gán (về Nhân viên trống).
 // confirm (check-in): app đang hỏi ai phục vụ → bấm người có dấu tích là xác nhận người đó, không bỏ gán.
+// rows = null: đang tải người rảnh / bận → màn mở ngay với các vạch chờ.
 // onClose(undefined) = đóng không đổi; onClose(id | '') = gán nhân viên mới.
 export default function StaffPickerScreen({ open, rows, current, confirm = false, onClose }) {
   const [q, setQ] = useState('');
@@ -23,7 +24,7 @@ export default function StaffPickerScreen({ open, rows, current, confirm = false
   }, [open]);
 
   const needle = normalize(q).trim();
-  const list = staffPickerRows(rows).filter(r => !needle || normalize(r.name).includes(needle));
+  const list = staffPickerRows(rows || []).filter(r => !needle || normalize(r.name).includes(needle));
   const choose = id => onClose(id === current && !confirm ? '' : id);
 
   useBackClose(open, () => onClose(undefined), LEVEL.picker);
@@ -51,7 +52,8 @@ export default function StaffPickerScreen({ open, rows, current, confirm = false
             </button>
           );
         })}
-        {!list.length && <div className="ss-empty">Không có nhân viên nào khớp</div>}
+        {!rows && [0, 1, 2, 3, 4].map(i => <div key={i} className="ss-wait" aria-hidden="true" style={{ '--pulse': `${i * 0.12}s` }}><i /><i /></div>)}
+        {rows && !list.length && <div className="ss-empty">Không có nhân viên nào khớp</div>}
       </div>
     </SelectScreen>
   );

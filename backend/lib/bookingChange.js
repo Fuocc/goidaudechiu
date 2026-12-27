@@ -11,6 +11,7 @@ const LIST_FOR_CHANGE = 'booking_services(position, service_id, price, duration_
 
 // Dịch vụ "Giữ chỗ" (dashboard tạo lịch không chọn dịch vụ) — bị bỏ khi lịch có dịch vụ thật
 const PLACEHOLDER_SERVICE_NAME = 'giữ chỗ';
+const isPlaceholderId = (id, catalog) => (catalog.find(s => s.id === id)?.name || '').trim().toLowerCase() === PLACEHOLDER_SERVICE_NAME;
 
 /**
  * Danh sách dịch vụ mới từ service_ids (thuần, #38). Dịch vụ đã có trên lịch giữ giá + thời lượng lúc chọn;
@@ -19,8 +20,7 @@ const PLACEHOLDER_SERVICE_NAME = 'giữ chỗ';
  */
 function planServiceList(booking, serviceIds, catalog = []) {
   if (!Array.isArray(serviceIds) || serviceIds.length === 0) return { refused: 'Lịch phải có ít nhất 1 dịch vụ' };
-  const byId = new Map(catalog.map(s => [s.id, s]));
-  const isPlaceholder = (id) => (byId.get(id)?.name || '').trim().toLowerCase() === PLACEHOLDER_SERVICE_NAME;
+  const isPlaceholder = (id) => isPlaceholderId(id, catalog);
   const ids = serviceIds.some(id => !isPlaceholder(id)) ? serviceIds.filter(id => !isPlaceholder(id)) : serviceIds;
   const current = guardRows(booking);
   const unused = [...current];
@@ -945,4 +945,4 @@ function planNewServices(serviceIds, catalog = []) {
   };
 }
 
-module.exports = { planNewServices, planLeaveGroup, leaveGroup, guardUpdate, planChange, staffChange, WAITING, planCheckIn, planStatusChange, planRestore, planReassign, changeBooking, changeStatus, restoreBookings, restoreCustomer, placementSent, reassignEmployee, writeSet, RESTORE_FIELDS };
+module.exports = { planServiceList, isPlaceholderId, planNewServices, planLeaveGroup, leaveGroup, guardUpdate, planChange, staffChange, WAITING, planCheckIn, planStatusChange, planRestore, planReassign, changeBooking, changeStatus, restoreBookings, restoreCustomer, placementSent, reassignEmployee, writeSet, RESTORE_FIELDS };

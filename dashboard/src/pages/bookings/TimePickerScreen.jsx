@@ -19,8 +19,9 @@ const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.ge
 // Chọn một giờ là xong: dấu tích hiện lên rồi màn tự đóng (không còn nút "Cập nhật ngày và giờ", Figma 30/11).
 // loadDay(date) → { bookings, schedules, beds, hours } của chi nhánh ngày đó.
 // onClose(undefined) = không đổi; onClose({ date, start, employee_id? }) = đổi ngày giờ (và nhân viên nếu chọn ở D6).
+// from = chưa chọn giờ thì mở ở giờ trống đầu tiên từ mốc này ("tối nay" → từ 18:00).
 // allowPast = lịch đã xong / đã hủy: S6 cho chọn cả ngày đã qua.
-export default function TimePickerScreen({ open, date, start, duration, employeeId, employees, loadDay, onDot, onClose, allowPast = false }) {
+export default function TimePickerScreen({ open, date, start, duration, employeeId, employees, loadDay, onDot, onClose, allowPast = false, nowRoundsUp = false, from = '' }) {
   const [day, setDay] = useState(date);
   const [sel, setSel] = useState(hhmm(start));
   const [staff, setStaff] = useState(undefined); // nhân viên đổi ở D6
@@ -48,6 +49,8 @@ export default function TimePickerScreen({ open, date, start, duration, employee
   useLayoutEffect(() => {
     const sc = scrollRef.current;
     const el = sc?.querySelector('.ss-time.on');
+    const near = !el && from && [...(sc?.querySelectorAll('.ss-time[data-free]') || [])].find(x => x.dataset.free >= from);
+    if (near) { sc.scrollTop = Math.max(0, near.offsetTop - 8); return; }
     if (!el) return;
     sc.scrollTop = Math.max(0, el.offsetTop - sc.clientHeight * 0.4);
   }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -77,6 +80,7 @@ export default function TimePickerScreen({ open, date, start, duration, employee
     pickAndClose(o.time, r.employee_id || staff);
   };
   const startNow = () => {
+    if (nowRoundsUp) { onClose({ date: today, now: true }); return; } // Lịch mới tự tính mốc tới, lúc bấm Tạo lịch
     const m = Math.floor(nowMinutes() / 5) * 5;
     onClose({ date: today, start: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` });
   };
@@ -99,7 +103,7 @@ export default function TimePickerScreen({ open, date, start, duration, employee
         <h3 className="ss-times-h">Chọn giờ bắt đầu</h3>
         <div className="ss-time-list" role="radiogroup" aria-label="Giờ bắt đầu">
           {options.map(o => (
-            <button key={o.time} type="button" role="radio" aria-checked={sel === o.time}
+            <button key={o.time} type="button" role="radio" aria-checked={sel === o.time} data-free={o.dot ? undefined : o.time}
               className={`ss-time tap ${sel === o.time ? 'on' : ''}`} onClick={() => tap(o)}>
               <span className="ss-time-t">{o.time}</span>
               <span className="ss-time-i">

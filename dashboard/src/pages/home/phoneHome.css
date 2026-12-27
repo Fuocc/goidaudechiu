@@ -212,7 +212,7 @@
 .ph-acct-gap { width: 35px; }
 
 /* Thanh dưới (Bottom bar 58821:6704): dải kính mờ cao 80 phủ đáy màn (mờ dần lên trên) + cụm nút kính 96×48 bo 15 */
-.ph-bottom { --ph-s400: #a8a29e; --ph-s900: #1c1a17;
+.ph-bottom { --ph-teal: #25836b; --ph-s400: #a8a29e; --ph-s900: #1c1a17;
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10000; height: calc(80px + env(safe-area-inset-bottom, 0px));
   display: flex; justify-content: center; padding-top: 11px; pointer-events: none; }
 .ph-glass { position: absolute; inset: 0;
@@ -228,6 +228,10 @@
 .ph-fbar button > svg { position: relative; z-index: 1; }
 /* Nút đang chọn: ô trắng 80% bo 13, lùi vào 3px */
 .ph-fbar button.on { color: var(--ph-s900); }
+/* Chấm trên nút +: có bản nháp đang chờ (Lịch mới, giữ 5 phút) */
+.ph-draft { position: absolute; z-index: 1; top: 9px; right: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--ph-teal); box-shadow: 0 0 0 2px #fff; }
+/* Khay Lịch mới che 40% dưới: thêm chỗ để cuộn tới dòng cuối */
+.ph-home.glance { padding-bottom: 40vh; }
 .ph-fbar button.on::before { content: ""; position: absolute; inset: 3px 2.56px 3px 3px; border-radius: 13px; background: rgba(255, 255, 255, .8);
   box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
 

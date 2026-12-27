@@ -2,18 +2,20 @@
 // guard = false → hàm ghi bản cũ, bỏ qua "expect" (chưa chạy 2026-12-25_booking_guard_expect.sql);
 // guard = 'status' → bản đầu của file đó, chỉ so trạng thái + ngày, bỏ qua NV / chi nhánh / giờ.
 // onWrite(tables) chạy ngay trước mỗi lần ghi thật → giả lập người khác vừa đổi lịch.
+// services = thực đơn khác; beds = số giường của br1; hours = ca làm của mọi người.
 // column = false → database chưa có cột employee_picked (chưa chạy file SQL), báo lỗi như Postgres.
-function fakeDb({ date, bookings = [], customers = [], column = true, guard = true, onWrite = () => { }, shifts = ['e1', 'e2', 'e3', 'e4'] } = {}) {
+function fakeDb({ date, bookings = [], customers = [], column = true, guard = true, onWrite = () => { }, shifts = ['e1', 'e2', 'e3', 'e4'],
+  services, beds, hours = ['09:00', '22:00'] } = {}) {
   const tables = {
     bookings: bookings.map(b => ({ ...b })),
     employees: [
       { id: 'e1', name: 'Mai', branch_id: 'br1', is_active: true }, { id: 'e2', name: 'Vy', branch_id: 'br1', is_active: true },
       { id: 'e3', name: 'Tí', branch_id: 'br2', is_active: true }, { id: 'e4', name: 'Lan', branch_id: 'br1', is_active: true }
     ],
-    services: [{ id: 's1', name: 'Ý dễ chịu', duration_minutes: 60, price: 300000 }],
+    services: services || [{ id: 's1', name: 'Ý dễ chịu', duration_minutes: 60, price: 300000 }],
     branches: [{ id: 'br1', opening_hours: null }, { id: 'br2', opening_hours: null }],
-    beds: [{ id: 'g1', branch_id: 'br1', is_active: true }, { id: 'g2', branch_id: 'br1', is_active: true }, { id: 'g3', branch_id: 'br2', is_active: true }],
-    employee_schedules: shifts.map(id => ({ employee_id: id, date, start_time: '09:00', end_time: '22:00', is_day_off: false })),
+    beds: beds ? Array.from({ length: beds }, (_, i) => ({ id: `g${i + 1}`, branch_id: 'br1', is_active: true })) : [{ id: 'g1', branch_id: 'br1', is_active: true }, { id: 'g2', branch_id: 'br1', is_active: true }, { id: 'g3', branch_id: 'br2', is_active: true }],
+    employee_schedules: shifts.map(id => ({ employee_id: id, date, start_time: hours[0], end_time: hours[1], is_day_off: false })),
     settings: [],
     customers: customers.map(c => ({ ...c }))
   };

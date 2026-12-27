@@ -212,3 +212,9 @@ test('khách đặt online bằng SĐT có hồ sơ: dòng mang tên khách gõ'
   const s = run([bk({ id: 'a', customers: { name: 'Lan' }, temporary_name: 'Chị Vy' })]);
   assert.equal(s.upcoming[0].name, 'Chị Vy');
 });
+
+test('rảnh ít hơn dịch vụ dài nhất: nói còn mấy phút; đủ dài thì như cũ (chủ chốt 26/12)', () => {
+  const rows = [bk({ employee_id: 'e1', start_time: '10:45:00', end_time: '11:30:00' }), bk({ employee_id: 'e2', start_time: '11:30:00', end_time: '12:00:00' }), bk({ employee_id: 'e3', start_time: '10:00:00', end_time: '11:00:00' })];
+  const free = homeSections({ bookings: rows, employees, schedules, now: '10:00', longest: 90 }).free.map(f => [f.employee.id, f.until, f.left]);
+  assert.deepEqual(free, [['e1', '10:45 AM', 45], ['e2', '11:30 AM', undefined], ['e3', '10:00 AM', undefined], ['e4', null, undefined]]);
+});

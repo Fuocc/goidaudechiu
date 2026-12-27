@@ -46,7 +46,8 @@ const bookingRows = (list, contactName) => byCustomer(list).map(members => ({
   note: members[0].notes || '', time: hm12(hm(members[0].start_time))
 }));
 
-export function homeSections({ bookings = [], employees = [], schedules = [], now = null }) {
+// longest = số phút của dịch vụ dài nhất: rảnh ít hơn chừng đó thì nói rõ còn rảnh mấy phút (left), vì chưa chắc đủ cho mọi dịch vụ (chủ chốt 26/12)
+export function homeSections({ bookings = [], employees = [], schedules = [], now = null, longest = 0 }) {
   const live = bookings.filter(b => b.status !== 'cancelled' && !isHoldBooking(b));
   const arrived = live.filter(b => b.status === 'arrived');
 
@@ -94,7 +95,8 @@ export function homeSections({ bookings = [], employees = [], schedules = [], no
     const next = live
       .filter(b => b.employee_id === e.id && ['pending', 'confirmed'].includes(b.status) && hm(b.start_time) >= now)
       .sort(byStart)[0];
-    return { employee: e, until: next ? hm12(hm(next.start_time)) : null };
+    const left = next ? mins(next.start_time) - mins(now) : 0;
+    return { employee: e, until: next ? hm12(hm(next.start_time)) : null, ...(left > 0 && left < longest ? { left } : {}) };
   });
 
   return {
