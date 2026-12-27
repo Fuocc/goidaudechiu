@@ -42,7 +42,8 @@ const placementSent = (change) => PLACEMENT_KEYS.some(k => change[k] !== undefin
 const INFO_KEYS = ['notes', 'internal_note', 'customer_id', 'temporary_name', 'customer_update'];
 
 /**
- * Body của PUT /bookings/:id → change cho changeBooking (thuần). Có ô đặt lịch nào thì phải gửi đủ như trước giờ.
+ * Body của PUT /bookings/:id → change cho changeBooking (thuần). Có ô đặt lịch nào thì phải gửi đủ, trừ nhân viên:
+ * không gửi employee_id = giữ người đang xếp trong database, null / rỗng = bỏ nhân viên.
  * @returns {{ change, seen? } | { error }}
  * seen (tùy chọn) = [{ id, notes }] hoặc [{ id, customer_id, temporary_name, customer_name }]: giá trị lúc người dùng bắt đầu gõ.
  */
@@ -51,18 +52,31 @@ function staffChange(body = {}) {
   if (seen !== undefined && !(Array.isArray(seen) && seen.length <= 50 && seen.every(v => v && typeof v === 'object' && typeof v.id === 'string'))) {
     return { error: 'seen must be an array of { id, … }' };
   }
-  const result = changeOf(body);
+  const cu = onlyFields(body.customer_update);
+  if (cu.error) return cu;
+  const result = changeOf({ ...body, customer_update: cu.value });
   return seen === undefined || result.error ? result : { ...result, seen };
 }
 
+// customer_update.only = tên các ô thật sự muốn đổi. Điện thoại gửi kèm cả hồ sơ cho máy chủ cũ (ô nào thiếu là bị xóa);
+// máy chủ này chỉ lấy ô được nêu, phần còn lại của hồ sơ giữ bản đang lưu. Không có only → như trước.
+const CUSTOMER_KEYS = ['name', 'phone', 'email', 'habits'];
+function onlyFields(cu) {
+  if (!cu || typeof cu !== 'object' || cu.only === undefined) return { value: cu };
+  const { only } = cu;
+  if (!Array.isArray(only) || !only.length || !only.every(k => CUSTOMER_KEYS.includes(k))) {
+    return { error: `customer_update.only must list some of: ${CUSTOMER_KEYS.join(', ')}` };
+  }
+  return { value: Object.fromEntries(only.map(k => [k, cu[k]])) };
+}
 function changeOf(body) {
   const { service_id, service_ids, branch_id, booking_date, start_time, end_time } = body;
   const info = Object.fromEntries(INFO_KEYS.map(k => [k, body[k]]));
   if (!placementSent(body) && INFO_KEYS.some(k => body[k] !== undefined)) return { change: info };
   // service_ids (có thứ tự, #38) hoặc service_id (= danh sách 1 dịch vụ)
   if (service_ids !== undefined && !Array.isArray(service_ids)) return { error: 'service_ids must be an array' };
-  if ((!service_id && service_ids === undefined) || !branch_id || !start_time || !('employee_id' in body)) {
-    return { error: 'service_id (or service_ids), branch_id, start_time, employee_id are required' };
+  if ((!service_id && service_ids === undefined) || !branch_id || !start_time) {
+    return { error: 'service_id (or service_ids), branch_id, start_time are required' };
   }
   return {
     change: {
@@ -70,7 +84,7 @@ function changeOf(body) {
       ...(service_ids !== undefined ? { service_ids } : { service_id }),
       branch_id, booking_date, start_time, end_time,
       // employee_id rỗng / null = lịch chưa xếp nhân viên (cột "Chưa xếp NV")
-      employee_id: body.employee_id || null,
+      ...('employee_id' in body ? { employee_id: body.employee_id || null } : {}),
       // "Hoàn tác" trên điện thoại trả luôn ghi nhận ai đã chọn NV; các lần sửa khác không gửi
       ...(typeof body.employee_picked === 'boolean' ? { employee_picked: body.employee_picked } : {})
     }

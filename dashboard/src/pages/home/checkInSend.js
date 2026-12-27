@@ -43,7 +43,8 @@ export function createSender({ look, limit = 12000, lookLimit = 4000 }) {
     const came = b => now.get(b.id)?.status === 'arrived';
     // Máy chủ check-in cả nhóm một lần hoặc không ai. Người đã tới, người còn chờ → máy khác vừa check-in riêng một khách,
     // còn lệnh của mình chưa được lưu: những người còn chờ vẫn phải gửi
-    if (guests.some(came) && guests.some(waits) && guests.every(b => came(b) || waits(b))) return 'rest';
+    // (người vừa bị hủy / đã xong thì máy chủ tự bỏ qua, người vừa dời ngày thì máy chủ từ chối và nói rõ)
+    if (guests.some(came) && guests.some(waits)) return 'rest';
     if (now.get(booking.id)?.status !== 'arrived') {
       if (guests.every(b => now.get(b.id)?.status === b.status)) return null; // vẫn chờ
       throw Object.assign(new Error('changed'), { changed: true });

@@ -1,6 +1,6 @@
 import { noteToSend } from './noteEdit';
 import { forgetTry, seenValues } from './resend';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   CaretLeft, CaretDown, PersonSimpleRun, CalendarDots, NoteBlank, Check,
   Warning, Users
@@ -26,6 +26,10 @@ import EditSheet, { SheetLine } from './EditSheet';
 import { useBackClose } from '../../hooks/useBackClose';
 import { LEVEL } from '../../utils/backLayers';
 import { applyPicks, initialServiceIds, resetToPlaceholder, serviceLookup, summarize } from './serviceList';
+import { SLIDE_MS, openWork } from './openWork';
+import { PAY_LOCK_MS, createPayLock } from './payLock';
+import { bottomAction } from './serviceEnd';
+import { useServiceEnded } from '../../hooks/useServiceEnded';
 import {
   STATUS_OPTIONS, busyStaffSheet, conflictSheet, contactName, dateLabel, guestLine, hm12, primaryAction,
   screenStatus, staffAvailability, statusChange, statusMeta
@@ -49,8 +53,8 @@ const toHHMM = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m %
 // (Bookings.jsx) với các khay hỏi (nhóm, vướng mắc) ở đây.
 export default function EditBookingScreen({
   booking, edit, members, services, lookup, employees, schedules, dayBookings, loadedDate,
-  isModified, busy, onEditChange, onDateTime, onServiceIds, onSave, onStatus, onClose, loadDay,
-  group = false, onOpenGuest, onOpenGroup, onAddGuest, intent = null, onAutoSave = async () => true, searchCustomers, saveCustomer,
+  isModified, busy, onEditChange, onDateTime, onServiceIds, onSave, onStatus, onClose, loadDay, onRefreshDay, onRefreshServices,
+  group = false, onOpenGuest, onOpenGroup, onAddGuest, intent = null, onIntentUsed, onAutoSave = async () => true, searchCustomers, saveCustomer,
   onGuestServices = async () => true,
   onGuestStaff = async () => true,
   onLeaveGroup = async () => true
@@ -115,7 +119,11 @@ export default function EditBookingScreen({
   const total = summarize(ids, lookup).price;
   // Lịch nhóm (Figma G1): mỗi khách một khối; sửa ngày giờ / ghi chú / trạng thái áp cho cả nhóm
   const guests = useMemo(() => (group ? groupGuests(members, services) : []), [group, members, services]);
-  const action = group ? groupAction(status, groupTotal(guests)) : primaryAction(status, total);
+  // Đã tới: "Đóng" tới khi hết giờ dịch vụ (cả nhóm: tới khi người cuối cùng xong), rồi mới "Thanh toán" (chủ chốt 27/12)
+  // Giờ xong lấy theo danh sách trong ngày: máy khác vừa đổi dịch vụ / giờ thì nút theo luôn
+  const live = dayBookings?.find(b => b.id === booking.id && b.status === booking.status) || booking;
+  const ended = useServiceEnded(group ? members : [live]);
+  const action = bottomAction(group ? groupAction(status, groupTotal(guests)) : primaryAction(status, total), ended);
   // Tên / khách đặt sửa ở đâu: Lịch nhóm → khách đầu (khách đặt) cho cả nhóm; Chỉnh lịch → lịch này
   const contactBooking = group ? (guests[0]?.booking || booking) : booking;
   const shownName = group ? (guests[0]?.name || contact) : name;
@@ -137,7 +145,9 @@ export default function EditBookingScreen({
   ), [gm, employees, schedules, dayBookings, loadedDate]);
 
   // --- Khay hỏi: trả Promise, đóng khay = null ---
+  // Màn đã rời đi (quay lại, xoay ngang) thì không còn chỗ để hỏi: trả lời "không", để việc đang lưu kết thúc chứ không treo
   const ask = (type, data = {}, initialPick = null) => new Promise(resolve => {
+    if (!mounted.current) { resolve(null); return; }
     answerRef.current?.(null);
     answerRef.current = resolve;
     setPick(initialPick);
@@ -197,10 +207,11 @@ export default function EditBookingScreen({
   useBackClose(true, goBack, LEVEL.edit);
   const openGuest = (member, intentKey) => leave(() => onOpenGuest?.(member, intentKey));
 
-  const changeStatus = async (to) => {
+  // ready: màn đã trượt vào xong; việc gửi ngay lúc mở thì đợi tới đó mới hiện kết quả hoặc câu hỏi
+  const changeStatus = async (to, ready) => {
     if (busy || !to || statusChange(status, to).kind === 'none') return;
     if (!(await saveEdits())) return;
-    await onStatus(to, askers);
+    await onStatus(to, ready ? { ...askers, ready } : askers);
     afterPrompts();
   };
 
@@ -245,7 +256,10 @@ export default function EditBookingScreen({
 
   // Tên khách: sửa tại chỗ, rời ô (hoặc Enter) thì tự lưu kèm thông báo. Bỏ trống → trả lại tên cũ.
   const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; answerRef.current?.(null); answerRef.current = null; };
+  }, []);
   const nameTry = useRef({}); // lần lưu chưa thành của ô này: giá trị lúc bắt đầu gõ (resend.js)
   const noteTry = useRef({});
   // Bắt đầu gõ: nhớ giá trị đang hiện (cả nhóm: của mọi khách), để tải lại giữa chừng không làm quên là chữ này thay bản nào
@@ -314,35 +328,65 @@ export default function EditBookingScreen({
 
   // Ghi chú và trạng thái sửa ngay trên màn này → làm sau khi màn trượt vào (các màn chọn đã mở sẵn từ đầu, xem intent ở trên)
   useEffect(() => {
-    if (intent !== 'note' && !intent?.startsWith('status:')) return undefined;
-    const t = setTimeout(() => {
-      if (intent === 'note') noteRef.current?.focus();
-      else changeStatus(intent.slice(7));
-    }, 380);
+    const work = openWork(intent);
+    if (!work) return undefined;
+    // Chỉ làm một lần: màn dựng lại (xoay ngang rồi xoay về) thì không gửi lần nữa
+    const go = () => {
+      onIntentUsed?.();
+      if (work.note) noteRef.current?.focus();
+      else changeStatus(work.to, work.wait ? undefined : new Promise(resolve => setTimeout(resolve, SLIDE_MS)));
+    };
+    if (!work.wait) { go(); return undefined; }
+    const t = setTimeout(go, work.wait);
     return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Nút vừa đổi thành "Đóng" (check-in xong: sáng dần lên) hoặc "Thanh toán" → chưa nhận bấm (payLock.js).
+  // Đặt trước khi vẽ nên không có khe hở. settling: số thứ tự của lần khóa đang chạy, 0 = không khóa
+  const [payLock] = useState(createPayLock);
+  const [settling, setSettling] = useState(0);
+  const button = action.close ? 'close' : action.to;
+  useLayoutEffect(() => {
+    if (payLock.see({ busy: !!busy, button })) setSettling(n => n + 1);
+    else if (button !== 'close' && button !== 'completed') setSettling(0);
+  }, [busy, button, payLock]);
+  useEffect(() => {
+    if (!settling) return undefined;
+    const t = setTimeout(() => setSettling(0), PAY_LOCK_MS);
+    return () => clearTimeout(t);
+  }, [settling]);
+
+  // Cảm ứng: nhấc tay ở ngoài nút vẫn báo cho nút, nên phải so chỗ nhấc tay với khung nút
+  const pressCta = (e) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    payLock.press();
+    window.addEventListener('pointerup', (up) => {
+      if (up.clientX < box.left || up.clientX > box.right || up.clientY < box.top || up.clientY > box.bottom) payLock.drop();
+    }, { once: true });
+  };
 
   const showStaffButton = !employee && !['arrived', 'completed'].includes(status);
   const sheetOpen = !!sheet && !sheet.closing;
 
   return (
     <div className="eb" ref={frameRef} role="dialog" aria-modal="true" aria-label={group ? 'Lịch nhóm' : 'Chỉnh lịch'}>
-      <div className="eb-scroll" ref={scrollRef} onScroll={onScroll}>
-        <div className="eb-hero" ref={heroRef}>
-          <img className="eb-hero-img" src={group && status === 'booked' ? heroGroup : HERO[status]} alt="" aria-hidden="true" />
-          <div className="eb-top">
-            <button type="button" className="eb-back tap" aria-label="Quay lại" onClick={goBack}>
-              <CaretLeft size={24} />
-            </button>
-            <h2 className="eb-title">{group ? 'Lịch nhóm' : 'Chỉnh lịch'}</h2>
-          </div>
-          <button type="button" className="eb-pill tap" onClick={openStatusSheet} aria-label={`Trạng thái: ${meta.label}`}>
-            <span className="eb-dot" style={{ background: meta.dot }} />
-            <span className="eb-pill-l"><Roll text={meta.label} /></span>
-            <CaretDown size={20} color="#44403C" />
+      <div className="eb-hero" ref={heroRef}>
+        <img className="eb-hero-img" src={group && status === 'booked' ? heroGroup : HERO[status]} alt="" aria-hidden="true" />
+        <div className="eb-top">
+          <button type="button" className="eb-back tap" aria-label="Quay lại" onClick={goBack}>
+            <CaretLeft size={24} />
           </button>
+          <h2 className="eb-title">{group ? 'Lịch nhóm' : 'Chỉnh lịch'}</h2>
         </div>
+        <button type="button" className="eb-pill tap" onClick={openStatusSheet} aria-label={`Trạng thái: ${meta.label}`}>
+          <span className="eb-dot" style={{ background: meta.dot }} />
+          <span className="eb-pill-l"><Roll text={meta.label} /></span>
+          <CaretDown size={20} color="#44403C" />
+        </button>
+      </div>
 
+      <div className="eb-body">
+      <div className="eb-scroll" ref={scrollRef} onScroll={onScroll}>
         <div className="eb-sheet" data-keyboard-pad>
           <div className="eb-details">
             <label className="eb-name tap" data-field>
@@ -436,10 +480,12 @@ export default function EditBookingScreen({
           </>)}
         </div>
       </div>
+      </div>
 
       <div className={`eb-bar ${barAway ? 'away' : ''}`}>
-        <button type="button" className="eb-cta tap tap-light" disabled={action.disabled || busy}
-          onClick={() => changeStatus(action.to)}>
+        <button type="button" className={`eb-cta tap tap-light ${settling ? 'settling' : ''}`} disabled={action.disabled || busy} aria-disabled={settling ? true : undefined}
+          onPointerDown={pressCta} onPointerCancel={() => payLock.drop()}
+          onClick={() => { if (payLock.tap()) { if (action.close) goBack(); else changeStatus(action.to); } }}>
           <Roll text={busy ? 'Đang lưu…' : action.label} />
         </button>
       </div>
@@ -466,6 +512,7 @@ export default function EditBookingScreen({
         open={picker.open}
         focusId={picker.focusId}
         services={services}
+        onRefresh={onRefreshServices}
         initial={ids}
         onClose={picked => {
           setPicker(p => ({ ...p, open: false }));
@@ -490,6 +537,7 @@ export default function EditBookingScreen({
           open={guestPicker.open}
           focusId={guestPicker.focusId}
           services={services}
+          onRefresh={onRefreshServices}
           initial={guestPicker.member ? initialServiceIds(guestPicker.member) : []}
           onClose={picked => {
             const m = guestPicker.member;
@@ -529,10 +577,10 @@ export default function EditBookingScreen({
       </EditSheet>
 
       {/* Chọn nhân viên (Figma S2) */}
-      <StaffPickerScreen open={!!staffPicker} confirm={staffPicker === 'confirm'} rows={staffRows} current={edit.employee_id || ''} onClose={closeStaffPicker} />
+      <StaffPickerScreen open={!!staffPicker} confirm={staffPicker === 'confirm'} rows={staffRows} current={edit.employee_id || ''} onRefresh={onRefreshDay} onClose={closeStaffPicker} />
       {/* Lịch nhóm: chọn nhân viên cho một khách, lưu ngay cho khách đó */}
       {group && (
-        <StaffPickerScreen open={guestStaff.open} rows={guestStaffRows} current={gm?.employee_id || ''}
+        <StaffPickerScreen open={guestStaff.open} rows={guestStaffRows} current={gm?.employee_id || ''} onRefresh={onRefreshDay}
           onClose={chosen => {
             setGuestStaff(p => ({ ...p, open: false }));
             if (gm && chosen !== undefined && chosen !== (gm.employee_id || '')) onGuestStaff(gm, chosen, askers).then(afterPrompts);
@@ -588,9 +636,11 @@ function ConflictSheet({ open, data, staffRows, pick, setPick, onAnswer, employe
   const picked = canPick && pick ? employeeName(pick) : '';
 
   let actions;
-  if (variant === 'group') {
-    // Check-in cả nhóm không phải lưu thay đổi → cùng chữ với khay check-in ở Home
-    actions = [{ key: 'save', label: data.checkIn ? 'Vẫn lưu' : 'Lưu thay đổi', primary: true }, { key: 'back', label: data.checkIn ? 'Không lưu' : 'Bỏ thay đổi' }];
+  if (data.checkIn) {
+    // Check-in: như khay ở Home. Giờ là lúc này nên không có "Chọn giờ khác"
+    actions = [{ key: 'save', label: 'Vẫn lưu', primary: true }, { key: 'back', label: 'Không lưu' }];
+  } else if (variant === 'group') {
+    actions = [{ key: 'save', label: 'Lưu thay đổi', primary: true }, { key: 'back', label: 'Bỏ thay đổi' }];
   } else if (picked) {
     actions = [
       { key: 'with', label: `Lưu với ${picked}`, primary: true },

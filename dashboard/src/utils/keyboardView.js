@@ -15,6 +15,10 @@ export function fullHeight(prev, { width, view, typing, settled = false }) {
   return { width, full: Math.max(view, keep) };
 }
 
+// Màn thấp (máy nằm ngang, chia đôi màn hình): đầu trang của Chỉnh lịch gọn lại còn một hàng.
+// Xét theo chiều cao khi KHÔNG có bàn phím, nên bàn phím mở trên máy đứng không làm nó đổi giữa lúc gõ.
+export const isLowScreen = full => full < 480;
+
 // Cuộn thêm bao nhiêu để ô nằm trọn giữa viewTop và viewBottom. Ô cao hơn chỗ trống → ưu tiên mép trên.
 export function scrollDelta({ top, bottom, viewTop, viewBottom }) {
   const over = bottom + GAP - viewBottom;

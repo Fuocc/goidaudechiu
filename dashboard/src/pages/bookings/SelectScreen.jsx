@@ -3,6 +3,8 @@ import { CaretLeft, MagnifyingGlass, X } from '@phosphor-icons/react';
 import { installTapRipple } from '../../components/motion/tapRipple';
 import { usePhoneTopColor } from '../../hooks/usePhoneTopColor';
 import { useKeyboardView } from '../../hooks/useKeyboardView';
+import { usePullRefresh } from '../../hooks/usePullRefresh';
+import { PullIcon, PullLine } from '../../components/PullRefresh';
 import { TOP_LEVEL } from '../../utils/phoneTopColor';
 import '../../styles/service-editor.css';
 import '../../styles/select-screen.css';
@@ -10,7 +12,8 @@ import '../../styles/select-screen.css';
 // Khung chung của các màn "Chọn …" trên điện thoại (Figma Select 58744:989: S2 nhân viên, S3/S4 dịch vụ, S5 giờ).
 // Trượt vào từ bên phải. Trên: hình đầu trang (bản dựng sẵn từ Figma) và nút quay lại kính mờ 48px.
 // Dưới: tấm trắng bo 20 gồm phần đầu (tiêu đề + ô tìm, hoặc head tùy ý; false = không có), phần cuộn và thanh dưới cùng.
-export default function SelectScreen({ open, art, label, title, head, search, onBack, scrollRef, footer, className = '', children }) {
+// onRefresh() → Promise: kéo xuống ở đầu trang để tải lại; chữ đang tìm và thứ đang chọn giữ nguyên. Không có = màn không kéo được (form Thêm khách).
+export default function SelectScreen({ open, art, label, title, head, search, onBack, onRefresh, scrollRef, footer, className = '', children }) {
   const inputRef = useRef(null);
   const heroRef = useRef(null);
   const frameRef = useRef(null);
@@ -18,17 +21,20 @@ export default function SelectScreen({ open, art, label, title, head, search, on
   const listRef = scrollRef || ownScrollRef;
   useKeyboardView(open, frameRef, listRef); // gõ: nút dưới cùng nằm sau bàn phím
   usePhoneTopColor(open, heroRef, TOP_LEVEL.picker, '::before'); // vùng tai thỏ tô bằng .ss-hero::before
+  usePullRefresh(open && !!onRefresh, frameRef, listRef, onRefresh);
   useEffect(() => { installTapRipple(); }, []);
 
   return (
-    <div className={`ss ${className} ${open ? 'open' : ''}`} aria-hidden={!open} ref={frameRef} role="dialog" aria-label={label || title}>
-      <div className="ss-hero" ref={heroRef}>
-        <img className="ss-art" src={art} alt="" aria-hidden="true" />
+    <div className={`ss ${className} ${open ? 'open' : ''}`} aria-hidden={!open} data-pull-frame ref={frameRef} role="dialog" aria-label={label || title}>
+      <div className="ss-hero" data-pull="move" ref={heroRef}>
+        <img className="ss-art" data-pull="art" src={art} alt="" aria-hidden="true" />
         <button type="button" className="ss-back tap" aria-label="Quay lại" onClick={onBack}>
           <CaretLeft size={26} color="#1C1A17" />
         </button>
+        <PullIcon />
       </div>
-      <div className="ss-sheet">
+      <div className="ss-sheet" data-pull="move">
+        <PullLine />
         {head !== false && <div className="ss-head">
           {head || <h2 className="ss-title">{title}</h2>}
           {search && (

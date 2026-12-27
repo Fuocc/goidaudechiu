@@ -66,7 +66,7 @@ test('PUT /bookings/:id: chỉ ghi chú / khách đặt thì không cần ô đ�
   assert.equal(staffChange({ customer_id: null, temporary_name: 'Lan' }).change.customer_id, null);
   assert.match(staffChange({}).error, /required/); // không có gì để lưu
   assert.match(staffChange({ start_time: '15:00' }).error, /required/);
-  assert.match(staffChange({ service_id: 's1', branch_id: 'br1', start_time: '15:00' }).error, /required/); // thiếu employee_id
+  assert.equal('employee_id' in staffChange({ service_id: 's1', branch_id: 'br1', start_time: '15:00' }).change, false); // không gửi nhân viên → giữ người đang xếp
   assert.match(staffChange({ service_ids: 's1' }).error, /array/);
   const full = staffChange({ ...sameSlot, employee_id: '', employee_picked: true, notes: 'x' });
   assert.equal(full.change.employee_id, null);

@@ -91,3 +91,33 @@ test('cả nhóm: khách vừa vào nhóm (chưa có trong seen) → từ chối
   away.all().push(bk('b3', { booking_date: '2027-03-02' }), bk('b4', { status: 'cancelled' }));
   assert.equal((await save(away, { notes: 'chung', seen: [b1, b2], scope: 'group' })).ok, true);
 });
+
+test('đổi giờ không kèm nhân viên → giữ người đang xếp (máy khác vừa đổi), không đòi gửi, không ghi lại người cũ', async () => {
+  const time = { service_id: 's1', branch_id: 'br1', booking_date: DATE, start_time: '16:00', end_time: '17:00' };
+  const { change, error } = staffChange(time);
+  assert.equal(error, undefined);
+  assert.equal('employee_id' in change, false);
+  assert.equal(staffChange({ ...time, employee_id: '' }).change.employee_id, null, 'gửi trống = chưa xếp nhân viên');
+  assert.match(staffChange({ employee_id: 'e1' }).error, /are required/);
+
+  const db = setup({ bookings: [bk('b1', { employee_id: 'e2', group_booking_id: null })] });
+  const r = await changeBooking(db, { source: 'staff', bookingId: 'b1', change, confirm: true });
+  assert.equal(r.ok, true);
+  assert.deepEqual([db.row('b1').start_time.slice(0, 5), db.row('b1').employee_id, db.row('b1').employee_picked], ['16:00', 'e2', false]);
+  assert.equal(r.before.employee_id, 'e2');
+});
+
+test('customer_update.only: chỉ ghi các ô được nêu, phần gửi kèm (cho máy chủ cũ) bỏ qua; tên ô lạ thì từ chối', async () => {
+  const cu = { name: 'Hoa Mai', phone: 'số cũ trên màn', email: '', habits: null, only: ['name'] };
+  assert.deepEqual(staffChange({ customer_id: 'c1', customer_update: cu }).change.customer_update, { name: 'Hoa Mai' });
+  const db = setup();
+  assert.equal((await save(db, { customer_id: 'c1', temporary_name: null, customer_update: cu, scope: 'group' })).ok, true);
+  const { name, phone, email, habits } = db.customer('c1');
+  assert.deepEqual({ name, phone, email, habits }, { name: 'Hoa Mai', phone: '0913', email: 'h@x.vn', habits: 'nước ấm' });
+  for (const only of [[], 'name', ['role'], ['name', 'id'], ['__proto__'], [null], {}, null]) {
+    assert.match(staffChange({ customer_id: 'c1', customer_update: { ...cu, only } }).error || '', /only/, JSON.stringify(only));
+  }
+  // có kèm ô đặt lịch cũng vậy; không có only thì như trước
+  assert.deepEqual(staffChange({ service_id: 's1', branch_id: 'br1', start_time: '15:00', customer_update: cu }).change.customer_update, { name: 'Hoa Mai' });
+  assert.deepEqual(staffChange({ customer_update: { name: 'A', phone: '1' } }).change.customer_update, { name: 'A', phone: '1' });
+});

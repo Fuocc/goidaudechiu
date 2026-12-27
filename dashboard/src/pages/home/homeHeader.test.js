@@ -32,3 +32,18 @@ test('ảnh tài khoản 35 nhưng vùng chạm 48; khung chờ chừa đúng 35
   assert.equal(48 + 2 * px('.ph-acct-btn', 'margin')[1], 35);
   assert.equal(px('.ph-acct-gap', 'width')[0], 35);
 });
+
+test('đầu trang đứng yên khi cuộn (chủ 27/12): nền kín cả vùng tai thỏ, góc bo khớp thân, trên mọi lớp của thân và dưới các khay', () => {
+  const top = rule('.ph-top'), corner = rule('.ph-top::after');
+  assert.match(top, /position: sticky; top: var\(--safe-area-top\)/);
+  assert.match(top, /background: var\(--ph-s100\)/);
+  assert.match(rule('.ph-top::before'), /bottom: 100%; height: var\(--safe-area-top\); background: inherit/);
+  const layer = px('.ph-top', 'z-index')[0];
+  assert.ok(layer > px('.ph-fx', 'z-index')[0], 'mèo check-in và dòng đang rời đi chạy bên dưới');
+  assert.ok(layer < 1000, 'khay và thông báo vẫn nằm trên');
+  assert.match(corner, /top: 100%/);
+  assert.match(corner, /pointer-events: none/);
+  assert.equal(px('.ph-top::after', 'height')[0], px('.ph-sheet', 'border-radius')[0]);
+  assert.deepEqual(px('.ph-top::after', 'border-radius'), px('.ph-sheet', 'border-radius'));
+  assert.ok(!/overflow/.test(rule('.ph-home')), 'khung bao mà cắt hoặc cuộn thì đầu trang không dính được nữa');
+});

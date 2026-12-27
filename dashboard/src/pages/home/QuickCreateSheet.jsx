@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Bed, CalendarDots, Clock, PersonSimpleRun, SpinnerGap, User, Warning } from '@phosphor-icons/react';
 import CreateCustomerScreen from '../bookings/CreateCustomerScreen';
 import CustomerPickerScreen, { findCustomers } from '../bookings/CustomerPickerScreen';
@@ -16,7 +16,7 @@ import { rubber, runSpring } from '../../components/motion/spring';
 import { fullHeight, isKeyboardOpen } from '../../utils/keyboardView';
 import TitleField from './TitleField';
 import { arrivedGuests, bothTitles, clearCode, fullTitle, keepIds, keptParts, moveOff, nowMark, pickWord, pillsOf, readTitle, withWord, shortDate, shortTime } from './quickTitle';
-import { MAX_GUESTS, peekAt, restAt, startDay } from './quickSheet';
+import { MAX_GUESTS, guestRow, peekAt, restAt, startDay } from './quickSheet';
 import './quickCreate.css';
 
 const EMPTY = { customer: null, date: null, time: null, staff: null, service: [] };
@@ -51,9 +51,9 @@ function NoteField({ value, inputRef, onChange }) {
  * Cả khay chỉ có một vùng cuộn (.qc-main), không hiện thanh cuộn.
  * today = ngày thật ("hôm nay", "Bây giờ"); homeDay = ngày Home coi là hôm nay, sau giờ chốt là ngày mai.
  * stage: 'full' | 'peek' (còn 40% màn để liếc Home), đổi qua onStage. init.draft: nháp mở lại. onClose(nháp hoặc null).
- * onCreate(form) → true khi đã tạo xong. loadDay(date) như màn Chọn giờ (S5).
+ * onCreate(form) → true khi đã tạo xong. loadDay(date, fresh) như màn Chọn giờ (S5).
  */
-export default function QuickCreateSheet({ open, init, today, homeDay = today, services = [], employees = [], hoursOf, loadDay, busy, stage = 'full', onStage, onCreate, onKeep, onClose }) {
+export default function QuickCreateSheet({ open, init, today, homeDay = today, services = [], employees = [], hoursOf, loadDay, onRefreshServices, busy, stage = 'full', onStage, onCreate, onKeep, onClose }) {
   const [shown, setShown] = useState(false);
   const [title, setTitle] = useState(BLANK);
   const [note, setNote] = useState('');
@@ -308,6 +308,14 @@ export default function QuickCreateSheet({ open, init, today, homeDay = today, s
   // "Không hẹn trước" = gõ "kl": bỏ tên, giữ các chữ khác
   const pickWalkIn = () => guestPicked(null, guests > 1 ? `${guests}kl` : 'kl', keptParts(title.text, live, ['guests']));
   const asked = useRef(0); // lần tải người rảnh gần nhất: trả lời trễ của lần trước thì bỏ
+  const freeStaff = async (fresh = false) => {
+    const s = start || '09:00', day = await loadDay(date, fresh);
+    return staffAvailability({ employees, schedules: day.schedules, bookings: day.bookings, start: s, end: hhmm(toMin(s) + minutes) });
+  };
+  const refreshStaff = async () => { // kéo để tải lại
+    const n = ++asked.current, rows = await freeStaff(true);
+    if (n === asked.current) setStaffRows(rows);
+  };
   const openPicker = async (kind) => {
     if (stage !== 'full') onStage('full');
     if (sheetRef.current?.contains(document.activeElement)) document.activeElement.blur(); // đóng bàn phím
@@ -316,11 +324,9 @@ export default function QuickCreateSheet({ open, init, today, homeDay = today, s
     if (kind === 'staff') setStaffRows(null);
     setPicker(kind);
     if (kind !== 'staff') return;
-    const s = start || '09:00';
     let rows;
     try {
-      const day = await loadDay(date);
-      rows = staffAvailability({ employees, schedules: day.schedules, bookings: day.bookings, start: s, end: hhmm(toMin(s) + minutes) });
+      rows = await freeStaff();
     } catch {
       rows = employees.map(e => ({ id: e.id, name: e.name, free: false, label: 'Chưa rõ lịch' })); // vẫn chọn được, trùng giờ thì lúc lưu sẽ hỏi
     }
@@ -528,13 +534,12 @@ export default function QuickCreateSheet({ open, init, today, homeDay = today, s
   const dayName = d => (d === today ? 'Hôm nay' : d === addDay(today, 1) ? 'Ngày mai' : `${dateLabel(d)}${d.slice(0, 4) === today.slice(0, 4) ? '' : `, ${d.slice(0, 4)}`}`);
   const staffName = id => employees.find(e => e.id === id)?.name || '';
   const say = text => (text.length > 30 ? text : <Roll text={text} />); // chữ dài thì xuống dòng, không cuộn
-  // "C Thuỷ", "A Bảo": dòng Khách nói tên sẽ lưu
-  const titled = !set.customer && !live.linked && fullTitle(live.guest) !== live.guest ? fullTitle(live.guest) : null;
-  const who = set.customer ? set.customer.name : titled || 'Khách lạ';
+  // Dòng Khách nói tên sẽ lưu ("C Thuỷ" → "Chị Thuỷ"), khách mới hay khách cũ. Tên đang gõ thì không cuộn từng chữ
+  const who = guestRow({ customer: set.customer, name: fullTitle(live.guest) }).map((part, i, all) => <Fragment key={i}>{i > 0 && <> <span className="dot">·</span> </>}{all.length > 1 ? part : say(part)}</Fragment>);
   const button = { disabled: !dirty || busy, onClick: () => submit() };
   const rows = [
     { key: 'guests', icon: PersonSimpleRun, set: !!set.customer || guests > 1, past: (noGuest && !typing) || !!live.either || strayNow || guests > MAX_GUESTS, label: live.either ? 'Khách, chưa rõ mấy khách' : noGuest ? 'Khách, chưa có tên' : 'Khách',
-      text: strayNow ? say(`Chưa rõ "${title.text.slice(live.stray.start, live.stray.end)}"`) : live.either ? say(`Chưa rõ ${live.either.options.join(' hay ')} khách`) : noGuest && !typing ? say('Chưa có tên khách') : guests > MAX_GUESTS ? say(`${guests} khách, tối đa ${MAX_GUESTS}`) : guests > 1 ? <>{titled || say(who)} <span className="dot">·</span> <Roll text={String(guests)} /></> : titled || say(set.customer ? who : '1 khách lạ') },
+      text: strayNow ? say(`Chưa rõ "${title.text.slice(live.stray.start, live.stray.end)}"`) : live.either ? say(`Chưa rõ ${live.either.options.join(' hay ')} khách`) : noGuest && !typing ? say('Chưa có tên khách') : guests > MAX_GUESTS ? say(`${guests} khách, tối đa ${MAX_GUESTS}`) : guests > 1 ? <>{who} <span className="dot">·</span> <Roll text={String(guests)} /></> : who },
     { key: 'date', icon: CalendarDots, set: date !== today, label: oddDay ? 'Ngày, chưa hiểu ngày' : unsureDay || unsureNote ? 'Ngày, chưa rõ' : 'Ngày', past: gone || oddDay || unsureDay || unsureNote, text: unsureNote ? say(`Chưa rõ "${title.text.slice(live.dayAsk.start, live.dayAsk.end)}"`) : unsureDay ? say(`Chưa rõ "${title.text.slice(live.unclear.start, live.unclear.end)}"`) : oddDay ? say('Chưa hiểu ngày') : <>{say(date === today ? 'Hôm nay' : `${dateLabel(date)}${date.slice(0, 4) === today.slice(0, 4) ? '' : `, ${date.slice(0, 4)}`}`)}{gone && <> <span className="dot">·</span> Đã qua</>}</> },
     { key: 'time', icon: Clock, set: !!time, past: past || odd || unsureTime, label: odd ? 'Giờ, chưa hiểu giờ' : unsureTime ? 'Giờ, chưa rõ' : past ? 'Giờ, đã qua giờ này' : 'Giờ',
       text: odd ? say('Chưa hiểu giờ') : unsureTime ? say(live.timeAsk.options.length > 1 ? `Chưa rõ ${live.timeAsk.options.slice(0, 2).map(o => hm12(o.value)).join(' hay ')}` : `Chưa rõ "${live.timeAsk.word}"`) : !start ? say('Chọn giờ') : <>
@@ -576,8 +581,8 @@ export default function QuickCreateSheet({ open, init, today, homeDay = today, s
           const said = put({ ...(r.date !== date ? { date: r.date } : {}), time: r.now ? null : r.start, now: r.now });
           if (go) submit({ ...said, dateOk: true, timeOk: true });
         }} />
-      <StaffPickerScreen open={picker === 'staff'} rows={staffRows} current={staffId || ''} onClose={id => { setPicker(null); if (id !== undefined) put({ staff: id || null }); }} />
-      <ServicePickerSheet open={picker === 'service'} services={services} initial={serviceIds} onClose={ids => { setPicker(null); if (ids && JSON.stringify(ids) !== JSON.stringify(serviceIds)) put({ service: ids }); }}
+      <StaffPickerScreen open={picker === 'staff'} rows={staffRows} current={staffId || ''} onRefresh={staffRows ? refreshStaff : undefined} onClose={id => { setPicker(null); if (id !== undefined) put({ staff: id || null }); }} />
+      <ServicePickerSheet open={picker === 'service'} services={services} initial={serviceIds} onRefresh={onRefreshServices} onClose={ids => { setPicker(null); if (ids && JSON.stringify(ids) !== JSON.stringify(serviceIds)) put({ service: ids }); }}
         onPlaceholder={() => { setPicker(null); put({ service: [] }); }} />
     </>
   );

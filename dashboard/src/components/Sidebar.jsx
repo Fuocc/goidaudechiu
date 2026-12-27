@@ -231,8 +231,9 @@ function Sidebar({ user, onLogout }) {
     setNotifications(prev => prev.filter(n => !ids.includes(n.id)));
   };
 
-  const fetchNotifications = useCallback(async () => {
-    setLoadingNotifs(true);
+  // quiet: kéo để tải lại → danh sách cũ nằm yên trên màn, lỗi thì ném ra cho người gọi báo
+  const fetchNotifications = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setLoadingNotifs(true);
     const mark = writes.mark();
     try {
       const data = await getDashboardNotifications();
@@ -276,8 +277,9 @@ function Sidebar({ user, onLogout }) {
     } catch (err) {
       console.error('Error fetching notifications:', err);
       setNotifsFailed(true);
+      if (quiet) throw err;
     } finally {
-      setLoadingNotifs(false);
+      if (!quiet) setLoadingNotifs(false);
     }
   }, [mutedBranchIds, writes]);
 
@@ -737,6 +739,7 @@ function Sidebar({ user, onLogout }) {
           onBack={closePanel}
           onSettings={() => { closePanel(); navigate('/user-settings'); }}
           onRetry={fetchNotifications}
+          onRefresh={() => fetchNotifications({ quiet: true })}
           onRead={setNotifRead}
           onRemove={removeNotifs}
           onOpen={handleNotifClick}

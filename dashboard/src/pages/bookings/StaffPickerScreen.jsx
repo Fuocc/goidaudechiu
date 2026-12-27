@@ -12,24 +12,31 @@ import art from '../../assets/edit-booking/sheet-staff.webp';
 // Bấm một người: chọn rồi đóng. Người đang được gán có dấu tích xanh; bấm lại thì bỏ gán (về Nhân viên trống).
 // confirm (check-in): app đang hỏi ai phục vụ → bấm người có dấu tích là xác nhận người đó, không bỏ gán.
 // rows = null: đang tải người rảnh / bận → màn mở ngay với các vạch chờ.
+// onRefresh: kéo xuống để tải lại; người đang chọn vừa có lịch thì vẫn chọn, kèm "Bận tới …" như người bận khác.
 // onClose(undefined) = đóng không đổi; onClose(id | '') = gán nhân viên mới.
-export default function StaffPickerScreen({ open, rows, current, confirm = false, onClose }) {
+export default function StaffPickerScreen({ open, rows, current, confirm = false, onRefresh, onClose }) {
   const [q, setQ] = useState('');
   const scrollRef = useRef(null);
+  const [seen, setSeen] = useState(null); // người đang chọn còn rảnh lúc kéo để tải lại: sau đó bận thì phải nói ra
 
   useLayoutEffect(() => {
     if (!open) return;
     setQ('');
+    setSeen(null);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }, [open]);
 
+  const refresh = onRefresh && (async () => {
+    if (rows?.find(r => r.id === current)?.free) setSeen(current);
+    await onRefresh();
+  });
   const needle = normalize(q).trim();
   const list = staffPickerRows(rows || []).filter(r => !needle || normalize(r.name).includes(needle));
   const choose = id => onClose(id === current && !confirm ? '' : id);
 
   useBackClose(open, () => onClose(undefined), LEVEL.picker);
   return (
-    <SelectScreen open={open} art={art} title="Chọn nhân viên" onBack={() => onClose(undefined)} scrollRef={scrollRef}
+    <SelectScreen open={open} art={art} title="Chọn nhân viên" onBack={() => onClose(undefined)} onRefresh={refresh} scrollRef={scrollRef}
       search={{ value: q, onChange: setQ, placeholder: 'Tìm kiếm tên nhân viên' }}
       footer={(
         <div className="ss-foot">
@@ -45,9 +52,9 @@ export default function StaffPickerScreen({ open, rows, current, confirm = false
               <span className="ss-av" style={{ background: tone.bg, color: tone.fg }}>{getInitial(r.name, '?', { upper: true })}</span>
               <span className="ss-person-t">
                 <span className="ss-nm">{r.name}</span>
-                {on
+                {on && !(seen === r.id && r.info)
                   ? <Check size={20} color="#25836B" aria-label="Đang chọn" />
-                  : r.info && <span className="ss-info">{r.info}</span>}
+                  : r.info && <span className={`ss-info${on ? ' ss-lost' : ''}`}>{r.info}{on && <Check size={20} color="#25836B" aria-label="Đang chọn" />}</span>}
               </span>
             </button>
           );

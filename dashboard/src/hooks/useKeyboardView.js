@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { MOBILE_BREAKPOINT } from './useIsMobile';
-import { fullHeight, guessKeyboard, isKeyboardOpen, keyboardPadding, scrollDelta, typingBox } from '../utils/keyboardView';
+import { fullHeight, guessKeyboard, isKeyboardOpen, isLowScreen, keyboardPadding, scrollDelta, typingBox } from '../utils/keyboardView';
 
 const FIELD = 'input, textarea';
 const SETTLE_MS = 1000;
@@ -22,6 +22,7 @@ const textOf = (el) => {
  * frameRef = khung position: fixed của màn, có role="dialog"; scrollRef = phần cuộn; mỗi ô gõ nằm trong một phần tử [data-field].
  * Ô nằm ngoài phần cuộn (ô tìm ở đầu màn chọn) thì không cuộn gì, chỉ giữ nút sau bàn phím.
  * [data-keyboard-pad] trong phần cuộn = chỗ có sẵn khoảng đệm cho nút dưới cùng; không có thì đệm thẳng vào phần cuộn.
+ * Khung có data-low khi màn thấp (máy nằm ngang), tính theo chiều cao không có bàn phím; CSS của màn tự gọn lại.
  * Chạy cho cả hai kiểu trình duyệt: cả trang thấp đi (Android), hoặc chỉ visualViewport thấp đi (iPhone, Chrome mới).
  */
 export function useKeyboardView(open, frameRef, scrollRef) {
@@ -61,6 +62,7 @@ export function useKeyboardView(open, frameRef, scrollRef) {
       screen = fullHeight(screen, {
         width: window.innerWidth, view, typing: anyField(), settled: performance.now() - typedAt >= SETTLE_MS
       });
+      frame.toggleAttribute('data-low', isLowScreen(screen.full));
       if (!phone() || !isKeyboardOpen({ typing: !!typing(), full: screen.full, view })) { reset(); return; }
       last = screen.full - view;
       frame.style.height = `${screen.full}px`;

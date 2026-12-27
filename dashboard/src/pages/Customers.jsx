@@ -11,6 +11,7 @@ import { useConfirm } from '../components/ConfirmDialog';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { useBusy } from '../hooks/useBusy';
 import BusyLabel from '../components/BusyLabel';
+import { PullPage } from '../components/PullRefresh';
 
 
 function Customers() {
@@ -45,10 +46,10 @@ function Customers() {
     });
   };
 
-  const loadCustomers = async () => {
+  const loadCustomers = async ({ quiet = false } = {}) => {
     // Chỉ nhận kết quả của lần gọi mới nhất (gõ tìm / chuyển trang nhanh → response về lệch thứ tự)
     const seq = ++loadSeqRef.current;
-    setLoading(true);
+    if (!quiet) setLoading(true);
     try {
       const result = await getCustomersPage({ page: currentPage, pageSize: itemsPerPage, search: query });
       if (seq !== loadSeqRef.current) return;
@@ -65,6 +66,7 @@ function Customers() {
       setLimited(!!result?.limited);
     } catch (err) {
       if (seq !== loadSeqRef.current) return;
+      if (quiet) throw err;
       notifyError(err, 'Không tải được danh sách khách hàng');
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
@@ -158,7 +160,7 @@ function Customers() {
   const modalRef = useModalA11y(modalOpen, () => setModalOpen(false));
 
   return (
-    <div>
+    <PullPage onRefresh={() => loadCustomers({ quiet: true })} paused={modalOpen}>
       <div className="page-header">
         <div>
           <h1 className="page-title">Khách hàng</h1>
@@ -387,7 +389,7 @@ function Customers() {
           </div>
         </div>
       )}
-    </div>
+    </PullPage>
   );
 }
 

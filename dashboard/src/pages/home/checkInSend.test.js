@@ -173,3 +173,12 @@ test('nhóm: gửi lại mà máy chủ từ chối (trùng lịch) → đưa đ
   const { go } = setup({ send: async () => { throw n++ ? clash : new TypeError('Failed to fetch'); }, look: [[row('a', 'arrived'), friend]] });
   await assert.rejects(go([booking, friend]), e => e === clash);
 });
+
+for (const [what, b] of [['đã hủy', [row('b', 'cancelled')]], ['đã dời đi', []], ['đã thanh toán', [row('b', 'completed')]]]) {
+  test(`nhóm ba khách: một người đã tới, một người ${what}, một người còn chờ → vẫn gửi cho người còn chờ`, async () => {
+    const rest = { bookings: [row('c', 'arrived')], checked_in: 1 };
+    let n = 0;
+    const { go } = setup({ send: async () => { if (n++ === 0) throw new TypeError('Failed to fetch'); return rest; }, look: [[row('a', 'arrived'), ...b, row('c', 'confirmed')]] });
+    assert.equal(await go([booking, friend, row('c', 'confirmed')]), rest);
+  });
+}

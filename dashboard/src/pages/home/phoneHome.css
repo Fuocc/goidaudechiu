@@ -13,7 +13,16 @@
 /* Đầu trang (Header 58706:833): cao 72, đệm 12; ảnh hai bên nằm trên lề 24, thẳng với số ngày và dải ngày.
    Cả khối chi nhánh (Account 58706:834) là một nút (chủ chốt 26/12): cao 48, đệm ngang 12, bo 10; ảnh 35 bo 8.75, cách tên 16,
    chữ 20/500 stone-800, CaretDown 16 trong ô 24 cách tên 2 */
-.ph-top { display: flex; align-items: center; justify-content: space-between; padding: 12px; }
+/* Đứng yên khi cuộn như đầu trang Thông báo (chủ 27/12): nội dung chạy bên dưới. Trên các lớp của thân (.ph-fx là 5), dưới mọi khay và thông báo */
+.ph-top { position: sticky; top: var(--safe-area-top); z-index: 6; background: var(--ph-s100); display: flex; align-items: center; justify-content: space-between; padding: 12px; }
+/* Vùng tai thỏ phía trên */
+.ph-top::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--safe-area-top); background: inherit; }
+/* Hai góc bo của thân đứng yên cùng đầu trang: vẽ đúng viền của .ph-sheet, phần ngoài góc tô màu nền */
+.ph-top::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 20px; box-sizing: border-box; border: 1px solid var(--ph-s200); border-bottom: 0; border-radius: 20px 20px 0 0;
+  box-shadow: 0 0 0 20px var(--ph-s100); clip-path: inset(0); pointer-events: none; }
+.ph-top > .pr-line { top: 100%; }
+/* Máy tự cuộn tới một nút (trình đọc màn hình, phím Tab) thì dừng dưới đầu trang, không nằm khuất sau nó */
+.ph-sheet :is(button, [role="button"]) { scroll-margin-top: calc(92px + var(--safe-area-top)); }
 .ph-account { display: flex; align-items: center; min-width: 0; }
 .ph-branch { display: flex; align-items: center; min-width: 0; height: 48px; border: 0; background: transparent; padding: 0 12px; border-radius: 10px;
   font: 500 20px var(--font-heading); color: var(--ph-s800); cursor: pointer; }

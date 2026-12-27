@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 const { fakeDb } = require('./testing/fakeDb');
 
 const DATE = '2027-03-01';
+// Check-in lấy giờ bây giờ: giữ đồng hồ ở 15:00 giờ VN cho mọi test, để kết quả không phụ thuộc lúc chạy (sau 23:00, lịch 60 phút qua nửa đêm)
+test.beforeEach((t) => t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-03-01T08:00:00Z') }));
 const bk = (o = {}) => ({
   id: 'b1', branch_id: 'br1', booking_date: DATE, start_time: '15:00', end_time: '16:00', status: 'confirmed', service_id: 's1',
   employee_id: 'e1', employee_picked: false, bed_id: 'g1', customer_id: null, temporary_name: 'TEST', num_guests: 1,
@@ -173,16 +175,13 @@ test('Cả nhóm bấm từ khách đã tới: khách khác ngày / chi nhánh v
 });
 
 // --- Người khác đổi NV / chi nhánh / giờ đúng lúc đang check-in (code-review 26/12) ---
-// Giờ check-in là "bây giờ": giữ đồng hồ ở 15:00 giờ VN để ca làm và lịch trùng không phụ thuộc lúc chạy test
-const at15h = (t) => t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-03-01T08:00:00Z') });
 const busy = (employee_id, o = {}) => bk({ id: `busy-${employee_id}`, employee_id, bed_id: 'g2', temporary_name: 'TEST · khách khác', status: 'arrived', start_time: '15:00', end_time: '16:00', ...o });
 const LATER = { start_time: '17:00', end_time: '18:00' }; // khách tới sớm: lịch 17:00 chưa trùng ai, check-in lúc 15:00 mới trùng
 const once = (change) => { let done = false; return t => { if (!done) { done = true; Object.assign(t.bookings[0], change); } }; };
 const doubleBooked = (db) => db.all().some((a, i) => db.all().some((b, j) => j > i && a.employee_id && a.employee_id === b.employee_id
   && a.start_time < b.end_time && b.start_time < a.end_time));
 
-test('NV vừa bị đổi sang người đang bận → không check-in chồng lịch, báo đúng NV mới bận', async (t) => {
-  at15h(t);
+test('NV vừa bị đổi sang người đang bận → không check-in chồng lịch, báo đúng NV mới bận', async () => {
   const db = setup([bk(LATER), busy('e2')], { onWrite: once({ employee_id: 'e2' }) });
   const r = await checkIn(db, { override: false });
   assert.equal(r.blocked, true);
@@ -192,8 +191,7 @@ test('NV vừa bị đổi sang người đang bận → không check-in chồng
   assert.equal(doubleBooked(db), false);
 });
 
-test('NV vừa bị đổi sang người đang rảnh → vẫn check-in, giữ người vừa được đổi', async (t) => {
-  at15h(t);
+test('NV vừa bị đổi sang người đang rảnh → vẫn check-in, giữ người vừa được đổi', async () => {
   const db = setup([bk()], { onWrite: once({ employee_id: 'e2' }) });
   const r = await checkIn(db, { override: false });
   assert.equal(r.success, true);
@@ -201,8 +199,7 @@ test('NV vừa bị đổi sang người đang rảnh → vẫn check-in, giữ 
   assert.equal('employee_id' in r.snapshot[0], false, 'check-in không ghi NV nên Hoàn tác không đụng tới');
 });
 
-test('đã bấm "Vẫn lưu" cho NV cũ, NV vừa đổi sang người khác cũng bận → không dùng lại xác nhận đó', async (t) => {
-  at15h(t);
+test('đã bấm "Vẫn lưu" cho NV cũ, NV vừa đổi sang người khác cũng bận → không dùng lại xác nhận đó', async () => {
   const db = setup([bk(), busy('e1'), busy('e2', { bed_id: null })], { onWrite: once({ employee_id: 'e2' }) });
   const r = await checkIn(db, { override: true });
   assert.equal(r.code, 'BOOKING_CHANGED');
@@ -210,14 +207,12 @@ test('đã bấm "Vẫn lưu" cho NV cũ, NV vừa đổi sang người khác c�
   assert.equal(db.row('b1').employee_id, 'e2');
 });
 
-test('đã bấm "Vẫn lưu", lịch không đổi gì → vẫn lưu như trước', async (t) => {
-  at15h(t);
+test('đã bấm "Vẫn lưu", lịch không đổi gì → vẫn lưu như trước', async () => {
   const db = setup([bk(), busy('e1')]);
   assert.equal((await checkIn(db, { override: true })).success, true);
 });
 
-test('chọn NV lúc check-in, trong khi người khác vừa đổi NV → không đè, báo lịch vừa thay đổi', async (t) => {
-  at15h(t);
+test('chọn NV lúc check-in, trong khi người khác vừa đổi NV → không đè, báo lịch vừa thay đổi', async () => {
   const db = setup([bk()], { onWrite: once({ employee_id: 'e2' }) });
   const r = await checkIn(db, { override: false, employeeId: 'e4' });
   assert.equal(r.code, 'BOOKING_CHANGED');
@@ -225,8 +220,7 @@ test('chọn NV lúc check-in, trong khi người khác vừa đổi NV → khô
   assert.equal(db.writes.length, 0);
 });
 
-test('chi nhánh hoặc giờ vừa đổi → đọc lại rồi mới check-in, không ghi theo lịch cũ', async (t) => {
-  at15h(t);
+test('chi nhánh hoặc giờ vừa đổi → đọc lại rồi mới check-in, không ghi theo lịch cũ', async () => {
   let db = setup([bk()], { onWrite: once({ branch_id: 'br2', employee_id: 'e3', bed_id: 'g3' }) });
   let r = await checkIn(db, { override: false });
   assert.equal(r.success, true);
@@ -238,8 +232,7 @@ test('chi nhánh hoặc giờ vừa đổi → đọc lại rồi mới check-in
   assert.equal(r.snapshot[0].start_time, '18:00');
 });
 
-test('Cả nhóm: NV của một khách vừa đổi sang người đang bận → không khách nào được check-in', async (t) => {
-  at15h(t);
+test('Cả nhóm: NV của một khách vừa đổi sang người đang bận → không khách nào được check-in', async () => {
   const db = setup([inGroup('b1', 'confirmed', LATER), inGroup('b2', 'confirmed', LATER), busy('e4', { bed_id: null })], {
     onWrite: t => { t.bookings[1].employee_id = 'e4'; }
   });
@@ -257,8 +250,7 @@ test('database mới có bản đầu của file SQL (chỉ so trạng thái + n
   assert.equal(db.writes.length, 0);
 });
 
-test('đã bấm "Vẫn lưu", lịch vừa bị dời sang ngày mai, NV ngày mai cũng bận → không dùng lại xác nhận đó', async (t) => {
-  at15h(t);
+test('đã bấm "Vẫn lưu", lịch vừa bị dời sang ngày mai, NV ngày mai cũng bận → không dùng lại xác nhận đó', async () => {
   const db = setup([bk(), busy('e1', { booking_date: '2027-03-02', bed_id: 'g1' })], { onWrite: once({ booking_date: '2027-03-02' }) });
   const r = await checkIn(db, { override: true });
   assert.equal(r.code, 'BOOKING_CHANGED');
@@ -266,8 +258,7 @@ test('đã bấm "Vẫn lưu", lịch vừa bị dời sang ngày mai, NV ngày 
   assert.deepEqual([db.row('b1').status, db.row('b1').booking_date], ['confirmed', '2027-03-02']);
 });
 
-test('giờ đặt cứ đổi trước mỗi lần ghi, không vướng mắc gì → thử đúng 2 lần rồi dừng', async (t) => {
-  at15h(t);
+test('giờ đặt cứ đổi trước mỗi lần ghi, không vướng mắc gì → thử đúng 2 lần rồi dừng', async () => {
   let tries = 0;
   const db = setup([bk(LATER)], { onWrite: tb => { tries += 1; tb.bookings[0].start_time = `17:0${tries}`; } });
   assert.equal((await checkIn(db, { override: false })).code, 'BOOKING_CHANGED');
@@ -302,16 +293,14 @@ async function checkInThenUndo(db, opts = {}, afterRead = () => { }) {
 }
 const pick = (row, keys) => Object.fromEntries(keys.map(k => [k, row[k]]));
 
-test('đồng nghiệp sửa ghi chú, ghi chú nội bộ, tên, giá đúng lúc check-in đang lưu → Hoàn tác chỉ trả giờ + trạng thái, giữ phần họ sửa', async (t) => {
-  at15h(t);
+test('đồng nghiệp sửa ghi chú, ghi chú nội bộ, tên, giá đúng lúc check-in đang lưu → Hoàn tác chỉ trả giờ + trạng thái, giữ phần họ sửa', async () => {
   const db = setup([bk(LATER)], { onWrite: once(EDITS) });
   await checkInThenUndo(db);
   assert.deepEqual(pick(db.row('b1'), ['status', 'start_time', 'end_time']), { status: 'confirmed', ...LATER });
   assert.deepEqual(pick(db.row('b1'), Object.keys(EDITS)), EDITS);
 });
 
-test('đồng nghiệp sửa ngay sau khi lưu, trước khi nút Hoàn tác được ký → không mất phần họ sửa', async (t) => {
-  at15h(t);
+test('đồng nghiệp sửa ngay sau khi lưu, trước khi nút Hoàn tác được ký → không mất phần họ sửa', async () => {
   for (const edit of [EDITS, { employee_id: 'e2' }, { start_time: '16:30', end_time: '17:30' }]) {
     const db = setup([bk(LATER)]);
     await checkInThenUndo(db, {}, d => Object.assign(d.row('b1'), edit));
@@ -319,8 +308,7 @@ test('đồng nghiệp sửa ngay sau khi lưu, trước khi nút Hoàn tác đ�
   }
 });
 
-test('phần check-in vừa ghi đã bị người khác đổi trước khi đọc lại → không đưa nút Hoàn tác', async (t) => {
-  at15h(t);
+test('phần check-in vừa ghi đã bị người khác đổi trước khi đọc lại → không đưa nút Hoàn tác', async () => {
   const db = setup([bk(LATER)]);
   const rpc = db.rpc;
   db.rpc = async (fn, a) => { const r = await rpc(fn, a); if (a.p.updates) Object.assign(db.row('b1'), { start_time: '16:30', end_time: '17:30' }); return r; };
@@ -328,15 +316,13 @@ test('phần check-in vừa ghi đã bị người khác đổi trước khi đ�
   assert.equal(db.row('b1').start_time, '16:30');
 });
 
-test('NV chọn lúc check-in thì Hoàn tác vẫn trả lại NV cũ', async (t) => {
-  at15h(t);
+test('NV chọn lúc check-in thì Hoàn tác vẫn trả lại NV cũ', async () => {
   const db = setup([bk(LATER)], { onWrite: once(EDITS) });
   await checkInThenUndo(db, { employeeId: 'e2' });
   assert.deepEqual(pick(db.row('b1'), ['employee_id', 'employee_picked', 'status', 'notes']), { employee_id: 'e1', employee_picked: false, status: 'confirmed', notes: EDITS.notes });
 });
 
-test('NV vừa bị người khác đổi lúc đang check-in → Hoàn tác giữ NV mới đó', async (t) => {
-  at15h(t);
+test('NV vừa bị người khác đổi lúc đang check-in → Hoàn tác giữ NV mới đó', async () => {
   const db = setup([bk(LATER)], { onWrite: once({ employee_id: 'e2' }) });
   await checkInThenUndo(db);
   assert.deepEqual(pick(db.row('b1'), ['status', 'start_time', 'employee_id']), { status: 'confirmed', start_time: '17:00', employee_id: 'e2' });
@@ -351,8 +337,7 @@ const bothDays = (db) => { // ngày mai cũng có ca, không vướng gì
 };
 const refused = (r, db) => { assert.equal(r.code, 'BOOKING_CHANGED'); assert.match(r.error, /vừa thay đổi/); assert.equal(db.writes.length, 0); };
 
-test('ngày bị dời đúng lúc đang lưu, ngày mới còn trống → không ghi gì, có "Vẫn lưu" hay token của AI cũng không qua', async (t) => {
-  at15h(t);
+test('ngày bị dời đúng lúc đang lưu, ngày mới còn trống → không ghi gì, có "Vẫn lưu" hay token của AI cũng không qua', async () => {
   for (const override of [false, true, () => true]) {
     const db = bothDays(setup([bk()], { onWrite: once({ booking_date: TOMORROW }) }));
     refused(await checkIn(db, { override }), db);
@@ -360,24 +345,21 @@ test('ngày bị dời đúng lúc đang lưu, ngày mới còn trống → khô
   }
 });
 
-test('ngày đã bị dời trước khi máy chủ đọc, nhân viên còn thấy ngày cũ trên màn → không ghi gì', async (t) => {
-  at15h(t);
+test('ngày đã bị dời trước khi máy chủ đọc, nhân viên còn thấy ngày cũ trên màn → không ghi gì', async () => {
   for (const override of [false, true, () => true]) {
     const db = bothDays(setup([bk({ booking_date: TOMORROW })]));
     refused(await checkIn(db, { override, days: { b1: DATE } }), db);
   }
 });
 
-test('nhân viên thấy đúng ngày (kể cả đang xem ngày khác) → check-in như thường', async (t) => {
-  at15h(t);
+test('nhân viên thấy đúng ngày (kể cả đang xem ngày khác) → check-in như thường', async () => {
   for (const booking_date of [DATE, TOMORROW]) {
     const db = bothDays(setup([bk({ booking_date })]));
     assert.equal((await checkIn(db, { override: false, days: { b1: booking_date } })).success, true);
   }
 });
 
-test('Cả nhóm: một khách bị dời ngày (lúc đang lưu, hoặc ngay trước đó) → không khách nào được check-in', async (t) => {
-  at15h(t);
+test('Cả nhóm: một khách bị dời ngày (lúc đang lưu, hoặc ngay trước đó) → không khách nào được check-in', async () => {
   const during = bothDays(setup([inGroup('b1', 'confirmed'), inGroup('b2', 'confirmed')], { onWrite: tb => { tb.bookings[1].booking_date = TOMORROW; } }));
   refused(await checkIn(during, { scope: 'group', override: true }), during);
   const before = bothDays(setup([inGroup('b1', 'confirmed'), inGroup('b2', 'confirmed', { booking_date: TOMORROW })]));
@@ -385,27 +367,23 @@ test('Cả nhóm: một khách bị dời ngày (lúc đang lưu, hoặc ngay tr
   assert.deepEqual(before.all().map(b => b.status), ['confirmed', 'confirmed']);
 });
 
-test('Chỉ khách này: khách khác trong nhóm bị dời ngày thì không ảnh hưởng', async (t) => {
-  at15h(t);
+test('Chỉ khách này: khách khác trong nhóm bị dời ngày thì không ảnh hưởng', async () => {
   const db = setup([inGroup('b1', 'confirmed'), inGroup('b2', 'confirmed', { booking_date: TOMORROW })]);
   assert.equal((await checkIn(db, { scope: 'booking', override: false, days: { b1: DATE, b2: DATE } })).checked_in, 1);
 });
 
-test('đã "Đã tới" / đã hủy thì vẫn trả lời như cũ, dù ngày cũng đã đổi', async (t) => {
-  at15h(t);
+test('đã "Đã tới" / đã hủy thì vẫn trả lời như cũ, dù ngày cũng đã đổi', async () => {
   assert.equal((await checkIn(setup([bk({ status: 'arrived', booking_date: TOMORROW })]), { days: { b1: DATE } })).already, true);
   assert.equal((await checkIn(setup([bk({ status: 'cancelled', booking_date: TOMORROW })]), { days: { b1: DATE } })).code, 'NOT_WAITING');
 });
 
-test('bị chặn vì vướng mắc → trả kèm ngày của từng khách, để "Vẫn lưu" trong Chat nhớ ngày lúc hỏi', async (t) => {
-  at15h(t);
+test('bị chặn vì vướng mắc → trả kèm ngày của từng khách, để "Vẫn lưu" trong Chat nhớ ngày lúc hỏi', async () => {
   const r = await checkIn(setup([bk(LATER), busy('e1')]), { override: false });
   assert.equal(r.blocked, true);
   assert.deepEqual(r.days, { b1: DATE });
 });
 
-test('Chat: ngày đã thấy khi tìm lịch, và ngày lúc hỏi "Vẫn lưu?", đều được so lại khi check-in', async (t) => {
-  at15h(t);
+test('Chat: ngày đã thấy khi tìm lịch, và ngày lúc hỏi "Vẫn lưu?", đều được so lại khi check-in', async () => {
   process.env.UNDO_SIGNING_SECRET ||= 'test';
   process.env.GEMINI_API_KEY ||= 'test';
   const paths = ['../supabaseClient', './undoToken', './confirmToken', '../routes/bookingCommandsV2'].map(p => require.resolve(p));

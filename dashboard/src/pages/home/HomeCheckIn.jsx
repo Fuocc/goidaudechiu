@@ -9,7 +9,7 @@ import { applyPicks, initialServiceIds, serviceLookup } from '../bookings/servic
 //   service → danh sách id mới | null (đóng, không chọn);  staff → id | null
 //   conflict → true (Vẫn lưu) | null
 // Giữ step khi open = false để khay / màn trượt xuống xong mới gỡ.
-export default function HomeCheckIn({ step, services = [], staffRows = [], onAnswer }) {
+export default function HomeCheckIn({ step, services = [], staffRows = [], onRefreshServices, onRefreshStaff, onAnswer }) {
   const kind = step?.kind;
   const open = !!step?.open;
   const b = step?.booking;
@@ -17,7 +17,7 @@ export default function HomeCheckIn({ step, services = [], staffRows = [], onAns
     <>
       {/* Chọn dịch vụ (S3 / S4) cho khách được chạm; đóng = vẫn check-in với "Giữ chỗ" */}
       {b && (
-        <ServicePickerSheet open={open && kind === 'service'} services={services} initial={initialServiceIds(b)}
+        <ServicePickerSheet open={open && kind === 'service'} services={services} initial={initialServiceIds(b)} onRefresh={onRefreshServices}
           onClose={picked => {
             const own = initialServiceIds(b);
             onAnswer(picked ? applyPicks(own, picked, serviceLookup(services, b)) : null);
@@ -26,7 +26,7 @@ export default function HomeCheckIn({ step, services = [], staffRows = [], onAns
       )}
 
       {/* Chọn nhân viên (S2); người đang xếp có dấu tích, bấm lại là xác nhận; đóng = vẫn check-in với người đang xếp (nếu có) */}
-      <StaffPickerScreen open={open && kind === 'staff'} rows={staffRows} current={b?.employee_id || ''} confirm
+      <StaffPickerScreen open={open && kind === 'staff'} rows={staffRows} current={b?.employee_id || ''} confirm onRefresh={onRefreshStaff}
         onClose={chosen => onAnswer(chosen || null)} />
 
       {/* Khách trễ / chồng lịch kế tiếp / NV bận → "Vẫn lưu?" như hiện nay (khay Figma D3) */}

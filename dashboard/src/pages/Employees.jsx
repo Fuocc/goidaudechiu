@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Plus, PencilSimple, Trash, X } from '@phosphor-icons/react';
 import { getEmployees, createEmployee, updateEmployee, deleteEmployee, getBranches } from '../api';
 import { toast } from 'react-toastify';
@@ -10,6 +10,7 @@ import { useModalA11y } from '../hooks/useModalA11y';
 import { useBusy } from '../hooks/useBusy';
 import BusyLabel from '../components/BusyLabel';
 import '../styles/employees.css';
+import { PullPage } from '../components/PullRefresh';
 
 function EmployeeTable({ title, employees, loading, isMobile, openEdit, handleDelete, isBusy, emptyTitle, emptyText, showBranchColumn }) {
   return (
@@ -115,6 +116,7 @@ function Employees() {
   const confirmDialog = useConfirm();
   const [employees, setEmployees] = useState([]);
   const [branches, setBranches] = useState([]);
+  const loadSeqRef = useRef(0);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -144,15 +146,20 @@ function Employees() {
     }
   };
 
-  const loadEmployees = async () => {
-    setLoading(true);
+  const loadEmployees = async ({ quiet = false } = {}) => {
+    // Chỉ nhận kết quả của lần tải mới nhất: kéo tải lại đang chậm mà vừa xóa / sửa thì câu trả lời cũ không đưa dòng cũ về
+    const seq = ++loadSeqRef.current;
+    if (!quiet) setLoading(true);
     try {
       const data = await getEmployees();
+      if (seq !== loadSeqRef.current) return;
       setEmployees(data);
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
+      if (quiet) throw err;
       notifyError(err, 'Không tải được danh sách nhân viên');
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   };
 
@@ -210,7 +217,7 @@ function Employees() {
   const modalRef = useModalA11y(modalOpen, () => setModalOpen(false));
 
   return (
-    <div>
+    <PullPage onRefresh={() => loadEmployees({ quiet: true })} paused={modalOpen}>
       <div className="page-header">
         <div>
           <h1 className="page-title">Nhân viên</h1>
@@ -309,7 +316,7 @@ function Employees() {
           </div>
         </div>
       )}
-    </div>
+    </PullPage>
   );
 }
 

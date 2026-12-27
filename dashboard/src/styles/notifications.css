@@ -10,7 +10,7 @@
 .nt p { margin: 0; }
 .nt svg { flex: none; display: block; }
 
-.nt-top { display: flex; align-items: center; flex: none; padding: calc(12px + env(safe-area-inset-top)) 12px 12px; }
+.nt-top { position: relative; touch-action: none; display: flex; align-items: center; flex: none; padding: calc(12px + env(safe-area-inset-top)) 12px 12px; }
 .nt .nt-ib { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 15px; }
 .nt .nt-gear { color: #44403c; }
 .nt-title { flex: 1; margin: 0; font-family: inherit; font-size: 20px; font-weight: 500; line-height: 24px; color: #1c1a17; }
@@ -18,6 +18,8 @@
 .nt-body { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #fff; border-radius: 20px 20px 0 0; }
 /* Chỗ của thẻ trong khung (viền 1 + đệm 11) dùng chung với notifCards.js: left / right 11px */
 .nt-list { position: absolute; inset: 0; box-sizing: border-box; overflow: hidden auto; overscroll-behavior: contain; padding: 11px 11px calc(110px + env(safe-area-inset-bottom)); border: 1px solid #e7e5e4; border-bottom: 0; border-radius: 20px 20px 0 0; background: #fff; }
+/* Ít thông báo: vẫn dài hơn khung 1px để vuốt không cuộn nhầm Home phía sau */
+.nt-list::after { content: ''; position: absolute; left: 0; top: 0; width: 1px; height: calc(100% + 1px); visibility: hidden; pointer-events: none; }
 .nt-state { position: absolute; inset: 0; box-sizing: border-box; overflow-y: auto; padding: 32px 24px; animation: nt-fade .22s ease-out; }
 @keyframes nt-fade { from { opacity: 0; } }
 

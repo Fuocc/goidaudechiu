@@ -8,6 +8,7 @@ import EditSheet from './EditSheet';
 import Collapse from '../../components/motion/Collapse';
 import { getInitial } from '../../utils/format';
 import { primaryAction, screenStatus, staffTone, vnd } from './editBooking';
+import { bottomAction, menuAtOpen } from './serviceEnd';
 import { groupTotal, guestTap } from './groupView';
 import ServiceRows from './ServiceRows';
 import { copyServices, pasteServices, pasteLabel, copyLabel } from './serviceClip';
@@ -75,13 +76,13 @@ function GuestBlock({ guest, onOpen, onMenu, onSaveServices }) {
 // Kéo đổi thứ tự dịch vụ trong từng khách (ServiceRows, như Chỉnh lịch), lưu ngay qua onSaveServices.
 // Không kéo sang khách khác (bỏ 30/11); chép / dán dịch vụ giữa các khách dùng menu ⋮ (B4).
 export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices, onPickStaff, onSaveServices, onLeaveGroup }) {
-  const [menu, setMenu] = useState(null); // khách đang mở khay B4
+  const [menu, setMenu] = useState(null); // khách đang mở khay B4, kèm ended chốt lúc mở
   const [menuOpen, setMenuOpen] = useState(false);
   const [clip, setClip] = useState(null); // dịch vụ đã chép (B4), còn khi Lịch nhóm còn mở
   // Khay B4 gắn vào gốc màn (.eb), không nằm trong tấm trắng: nếu không, thanh nút dưới cùng của màn đè lên nút của khay
   const [host, setHost] = useState(null);
   useEffect(() => { setHost(document.querySelector('.eb')); }, []);
-  const openMenu = g => { setMenu(g); setMenuOpen(true); };
+  const openMenu = g => { setMenu({ ...g, ...menuAtOpen(g.booking) }); setMenuOpen(true); };
   // Chọn dịch vụ: mở thẳng danh sách dịch vụ ngay trên Lịch nhóm, không qua lịch của khách
   // Dịch vụ / nhân viên của một khách: mở thẳng màn chọn; việc khác: mở lịch của khách
   const open = (booking, intent, focusId = null) => {
@@ -132,7 +133,8 @@ export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices,
 function GuestActionsSheet({ open, guest, clip, onClose, onPick }) {
   const status = screenStatus(guest?.booking.status);
   const a = primaryAction(status, guest?.total || 0);
-  const cta = status === 'booked' ? { ...a, label: 'Khách này đã tới' } : a;
+  // Khách này chưa hết giờ dịch vụ → chưa có "Thanh toán" (chủ chốt 27/12)
+  const cta = status === 'booked' ? { ...a, label: 'Khách này đã tới' } : bottomAction(a, !guest || guest.ended);
   const canCopy = !!copyServices(guest);
   const canPaste = !!pasteServices(clip, guest);
   const Row = ({ icon, label, intent, danger }) => (

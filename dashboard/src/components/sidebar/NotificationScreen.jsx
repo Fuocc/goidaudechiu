@@ -6,11 +6,13 @@ import { LEVEL } from '../../utils/backLayers';
 import { TOP_LEVEL } from '../../utils/phoneTopColor';
 import { phoneToast } from '../phoneToast';
 import { createNotifCards } from './notifCards';
+import { PullIcon, PullLine } from '../PullRefresh';
+import { usePullRefresh } from '../../hooks/usePullRefresh';
 import '../../styles/notifications.css';
 
 // Màn Thông báo trên điện thoại (Figma N1–N5, #57). Máy tính vẫn dùng NotificationPanel.
 // React dựng khung và các trạng thái (đang tải, trống, lỗi); danh sách thẻ và mọi chuyển động ở notifCards.js.
-export default function NotificationScreen({ items, loading, failed, closing, onBack, onSettings, onRetry, onRead, onRemove, onOpen }) {
+export default function NotificationScreen({ items, loading, failed, closing, onBack, onSettings, onRetry, onRefresh, onRead, onRemove, onOpen }) {
   const [view, setView] = useState({ total: 0, shown: 0, only: false });
   const [menuOpen, setMenuOpen] = useState(false);
   const root = useRef(null), list = useRef(null), filter = useRef(null), icons = useRef(null);
@@ -20,6 +22,7 @@ export default function NotificationScreen({ items, loading, failed, closing, on
   on.current = { read: onRead, remove: onRemove, open: onOpen };
 
   usePhoneTopColor(true, root, TOP_LEVEL.notifications);
+  usePullRefresh(!closing && !menuOpen, root, list, onRefresh);
   useBackClose(menuOpen, () => cards.current?.closeMenu(), LEVEL.sheet);
 
   useLayoutEffect(() => {
@@ -45,13 +48,15 @@ export default function NotificationScreen({ items, loading, failed, closing, on
   const empty = !waiting && none && !view.only;
 
   return (
-    <div className={`nt${closing ? ' closing' : ''}`} ref={root} role="dialog" aria-label="Thông báo">
-      <div className="nt-top">
+    <div className={`nt${closing ? ' closing' : ''}`} ref={root} data-pull-frame role="dialog" aria-label="Thông báo">
+      <div className="nt-top" data-pull="move">
+        <PullIcon />
         <button type="button" className="nt-ib tap" aria-label="Quay lại" onClick={onBack}><CaretLeft size={24} /></button>
         <h1 className="nt-title">Thông báo</h1>
         <button type="button" className="nt-ib nt-gear tap" aria-label="Cài đặt thông báo" onClick={onSettings}><Gear size={24} /></button>
       </div>
-      <div className="nt-body">
+      <div className="nt-body" data-pull="move">
+        <PullLine />
         <div className="nt-list" ref={list} />
         {waiting && (
           <div className="nt-state" aria-busy="true" aria-label="Đang tải thông báo">
@@ -74,7 +79,7 @@ export default function NotificationScreen({ items, loading, failed, closing, on
         )}
         {!waiting && view.only && view.shown === 0 && <p className="nt-none" role="status">Không có thông báo chưa đọc</p>}
       </div>
-      <div className={`nt-fw${empty ? ' off' : ''}`}>
+      <div className={`nt-fw${empty ? ' off' : ''}`} data-pull="off">
         <button type="button" className="nt-f tap" ref={filter} aria-pressed="false"><i /><span>Chưa đọc</span><X size={24} /></button>
       </div>
 

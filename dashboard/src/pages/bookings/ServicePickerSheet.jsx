@@ -14,8 +14,9 @@ const OTHER = 'Khác';
 
 // Màn "Chọn dịch vụ" (#38, Figma Select S3/S4): chọn nhiều, tìm theo tên hoặc mã, "Giữ chỗ" về mặc định.
 // open: đang mở; initial: danh sách đang có; focusId: dịch vụ cần cuộn tới khi mở.
+// onRefresh: kéo xuống để tải lại thực đơn; các dịch vụ đang chọn giữ nguyên.
 // onClose(null) = đóng không đổi; onClose(ids) = lưu danh sách mới; onPlaceholder() = về Giữ chỗ.
-export default function ServicePickerSheet({ open, services, initial, focusId, onClose, onPlaceholder }) {
+export default function ServicePickerSheet({ open, services, initial, focusId, onRefresh, onClose, onPlaceholder }) {
   const [picks, setPicks] = useState([]);
   const [q, setQ] = useState('');
   const scrollRef = useRef(null);
@@ -71,7 +72,7 @@ export default function ServicePickerSheet({ open, services, initial, focusId, o
   const shown = cats.filter(c => counts[c]);
 
   return (
-    <SelectScreen open={open} art={art} title="Chọn dịch vụ" onBack={finish} scrollRef={scrollRef}
+    <SelectScreen open={open} art={art} title="Chọn dịch vụ" onBack={finish} onRefresh={onRefresh} scrollRef={scrollRef}
       search={{ value: q, onChange: setQ, placeholder: 'Tìm kiếm dịch vụ bằng tên hoặc mã' }}
       footer={(
         <div className={`ss-foot ${sum.count ? 'line' : ''}`}>

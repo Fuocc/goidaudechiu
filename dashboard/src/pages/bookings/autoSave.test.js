@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { undoPayload, placementToast, toastDuration, statusToast } from './autoSave.js';
+import { savedChange, undoPayload, placementToast, toastDuration, statusToast } from './autoSave.js';
 
 const cust = { id: 'c1', name: 'Chị Thúy', phone: '0913513846', email: 't@x.vn', habits: 'Thích nước ấm' };
 const saved = {
@@ -19,6 +19,29 @@ test('hoàn tác đổi giờ: chỉ gửi giờ / ngày / nhân viên cũ, khô
   assert.equal(p.employee_id, 'e1');
   for (const k of ['notes', 'customer_id', 'temporary_name', 'customer_update']) assert.equal(k in p, false, k);
   assert.equal(p.service_ids, undefined); // danh sách dịch vụ không đổi → không gửi
+});
+
+test('hoàn tác đổi giờ: nhân viên không đổi trong lần lưu đó → không gửi nhân viên', () => {
+  const after = { ...saved, start_time: '17:00:00', end_time: '18:30:00' };
+  const p = undoPayload(saved, after, { ...after, employee_id: 'e9' });
+  assert.equal('employee_id' in p, false);
+  assert.equal('employee_picked' in p, false);
+});
+
+test('lần lưu đã đổi nhân viên chưa: theo máy chủ (oldBooking → bản đã lưu), không theo bản trên màn', () => {
+  const after = { ...saved, start_time: '17:00:00', end_time: '18:30:00', employee_id: 'e9', employees: { id: 'e9' } };
+  // máy khác đổi sang e9 trước khi mình đổi giờ → không phải mình đổi: không kể trong thông báo, hoàn tác không đụng tới
+  const kept = savedChange(saved, after, { employee_id: 'e9', oldBooking: { employee_id: 'e9', employee_picked: true } });
+  assert.equal('employee_id' in undoPayload(kept.before, kept.after, after), false);
+  assert.equal(placementToast(kept.before, kept.after), 'Đã đổi 3:20 PM sang 5:00 PM');
+  // mình đổi sang e2 trong lúc máy khác đã đổi sang e9 → hoàn tác về e9, không về e1 trên màn
+  const mine = savedChange(saved, { ...saved, employee_id: 'e2' }, { employee_id: 'e2', oldBooking: { employee_id: 'e9', employee_picked: true } });
+  const p = undoPayload(mine.before, mine.after, mine.after);
+  assert.deepEqual([p.employee_id, p.employee_picked], ['e9', true]);
+  // về trống
+  const none = savedChange({ ...saved, employees: { id: 'e1' } }, { ...saved, employee_id: 'e2' }, { employee_id: 'e2', oldBooking: { employee_id: null } });
+  assert.equal(undoPayload(none.before, none.after, none.after).employee_id, null);
+  assert.deepEqual(savedChange(saved, after, null), { before: saved, after });
 });
 
 test('hoàn tác đổi nhân viên: trả cả ghi nhận ai đã chọn (app tự xếp → vẫn là tự xếp)', () => {
@@ -46,7 +69,7 @@ test('hoàn tác ghi chú: chỉ gửi ghi chú, không gửi giờ', () => {
 test('hoàn tác đổi tên hồ sơ khách: gửi customer_update với tên cũ', () => {
   const after = { ...saved, customers: { ...cust, name: 'Chị Thúy Vy' } };
   const p = undoPayload(saved, after, after);
-  assert.deepEqual(p.customer_update, { name: 'Chị Thúy' });
+  assert.deepEqual(p.customer_update, { phone: cust.phone, email: cust.email, habits: cust.habits, name: 'Chị Thúy', only: ['name'] });
   assert.equal(p.customer_id, 'c1');
 });
 

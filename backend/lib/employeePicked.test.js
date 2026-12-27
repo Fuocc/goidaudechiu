@@ -6,6 +6,8 @@ const { placeBookings } = require('./bookingEngine');
 const { changeBooking, changeStatus, reassignEmployee, restoreBookings } = require('./bookingChange');
 
 const DATE = '2027-03-01';
+// Check-in lấy giờ bây giờ: giữ đồng hồ ở 15:00 giờ VN cho mọi test, để kết quả không phụ thuộc lúc chạy (sau 23:00, lịch 60 phút qua nửa đêm)
+test.beforeEach((t) => t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-03-01T08:00:00Z') }));
 
 const { fakeDb: makeDb } = require('./testing/fakeDb');
 const fakeDb = (o) => makeDb({ date: DATE, ...o });

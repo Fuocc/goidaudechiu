@@ -25,7 +25,7 @@ export const checkInGuests = (booking, members) => {
   return guests.some(m => m.id === booking.id) ? guests : [booking, ...guests];
 };
 
-// Nhóm còn từ hai khách đang chờ: Home mở thẳng Lịch nhóm, chưa check-in ai (chủ chốt 26/12)
+// Nhóm còn từ hai khách đang chờ: Home mở Lịch nhóm và check-in cả nhóm trong đó (chủ 27/12)
 export const opensGroup = (booking, members) => checkInGuests(booking, members).length > 1;
 
 // Ngày của từng khách như đang thấy trên màn, gửi kèm check-in: lịch vừa bị dời sang ngày khác → máy chủ không check-in ai (chủ chốt 26/12)

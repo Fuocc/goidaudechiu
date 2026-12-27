@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Plus, MapPin, X } from '@phosphor-icons/react';
 import { getBranches, createBranch, updateBranch, deleteBranch } from '../api';
@@ -11,6 +11,7 @@ import { useBusy } from '../hooks/useBusy';
 import BusyLabel from '../components/BusyLabel';
 import { DEFAULT_OPENING_HOURS, DEFAULT_DAY_HOURS, DISPLAY_FALLBACK_DAY_HOURS } from '../config/business';
 import '../styles/branches.css';
+import { PullPage } from '../components/PullRefresh';
 
 const DAYS_VN = {
   Monday: 'Thứ 2',
@@ -37,6 +38,7 @@ function formatTime12hCompact(timeStr) {
 function Branches() {
   const confirmDialog = useConfirm();
   const [branches, setBranches] = useState([]);
+  const loadSeqRef = useRef(0);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -59,15 +61,20 @@ function Branches() {
     }
   }, [searchParams, setSearchParams]);
 
-  const loadBranches = async () => {
-    setLoading(true);
+  const loadBranches = async ({ quiet = false } = {}) => {
+    // Chỉ nhận kết quả của lần tải mới nhất: kéo tải lại đang chậm mà vừa xóa / sửa thì câu trả lời cũ không đưa dòng cũ về
+    const seq = ++loadSeqRef.current;
+    if (!quiet) setLoading(true);
     try {
       const data = await getBranches();
+      if (seq !== loadSeqRef.current) return;
       setBranches(data);
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
+      if (quiet) throw err;
       notifyError(err, 'Không tải được danh sách chi nhánh');
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   };
 
@@ -154,7 +161,7 @@ function Branches() {
   const modalRef = useModalA11y(modalOpen, () => setModalOpen(false));
 
   return (
-    <div>
+    <PullPage onRefresh={() => loadBranches({ quiet: true })} paused={modalOpen}>
       <div className="page-header">
         <div>
           <h1 className="page-title">Chi nhánh</h1>
@@ -362,7 +369,7 @@ function Branches() {
           </div>
         )
       }
-    </div >
+    </PullPage>
   );
 }
 

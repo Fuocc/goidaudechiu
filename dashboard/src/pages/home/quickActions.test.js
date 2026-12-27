@@ -64,3 +64,11 @@ test('lịch chưa tới: nút chính vẫn là check-in', () => {
   assert.equal(quickActions(row({ status: 'confirmed' })).primaryIntent, 'checkin');
   assert.equal(quickActions(row({ status: 'confirmed', group_booking_id: 'g1' })).primaryIntent, 'checkin');
 });
+
+// Chủ chốt 27/12: chưa hết giờ dịch vụ thì chưa có nút "Thanh toán", ở khay này cũng vậy
+test('khách đang được làm mà chưa hết giờ → không có nút chính', () => {
+  const qa = quickActions(here(), services, { ended: false });
+  assert.equal(qa.primary, null);
+  assert.equal(qa.primaryIntent, null);
+  assert.equal(quickActions(row({ status: 'confirmed' }), services, { ended: false }).primaryIntent, 'checkin');
+});

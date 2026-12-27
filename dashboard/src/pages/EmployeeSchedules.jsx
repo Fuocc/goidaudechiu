@@ -12,6 +12,7 @@ import { useBusy } from '../hooks/useBusy';
 import BusyLabel from '../components/BusyLabel';
 import { DEFAULT_SHIFT } from '../config/business';
 import '../styles/schedules.css';
+import { PullPage } from '../components/PullRefresh';
 
 function getWeekDates(date) {
   const d = new Date(date);
@@ -87,11 +88,11 @@ function EmployeeSchedules() {
     }
   };
 
-  const loadData = async () => {
+  const loadData = async ({ quiet = false } = {}) => {
     // Chỉ nhận kết quả của lần gọi mới nhất (bấm tuần trước/sau liên tục → response về lệch thứ tự)
     const seq = ++loadSeqRef.current;
     try {
-      setLoading(true);
+      if (!quiet) setLoading(true);
       const from = toDateStr(weekDates[0]);
       const to = toDateStr(weekDates[6]);
       const [empData, schedData] = await Promise.all([
@@ -103,6 +104,7 @@ function EmployeeSchedules() {
       setSchedules(schedData);
     } catch (err) {
       if (seq !== loadSeqRef.current) return;
+      if (quiet) throw err;
       notifyError(err, 'Không tải được lịch nhân viên');
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
@@ -246,7 +248,7 @@ function EmployeeSchedules() {
   const modalRef = useModalA11y(modalOpen, () => setModalOpen(false));
 
   return (
-    <div className="schedules-page">
+    <PullPage onRefresh={() => loadData({ quiet: true })} paused={modalOpen} className="schedules-page">
       <div className="page-header">
         <div>
           <h1 className="page-title">Lịch nhân viên</h1>
@@ -484,7 +486,7 @@ function EmployeeSchedules() {
         </div >
       )
       }
-    </div >
+    </PullPage>
   );
 }
 

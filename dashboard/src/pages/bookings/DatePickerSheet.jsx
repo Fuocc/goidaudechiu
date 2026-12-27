@@ -96,7 +96,7 @@ export default function DatePickerSheet({ open, value, allowPast = false, onClos
   const months = monthsToShow({ today, selected: value, allowPast });
 
   return (
-    <div className={`dps-ov ${shown ? 'open' : ''}`} onClick={dismiss}>
+    <div className={`dps-ov ${shown ? 'open' : ''}`} data-pull="off" onClick={dismiss}>
       <div className="dps" ref={sheetRef} role="dialog" aria-modal="true" aria-label="Chọn ngày" onClick={e => e.stopPropagation()}>
         <div className="dps-grip" {...dragProps}><span /></div>
         <div className="dps-head" {...dragProps}>

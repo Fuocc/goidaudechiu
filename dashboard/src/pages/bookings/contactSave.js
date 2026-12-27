@@ -7,16 +7,22 @@
 const hhmm = t => String(t || '').slice(0, 5);
 
 // Phần đặt lịch PUT /bookings/:id lấy nguyên từ một lịch đã lưu. Không có ghi chú / khách: gửi kèm bản trên màn sẽ đè bản mới hơn,
-// không gửi thì máy chủ giữ bản đang lưu
+// không gửi thì máy chủ giữ bản đang lưu. Nhân viên cũng vậy: chỉ gửi khi vừa đổi trên màn này
 export function savedPayload(booking) {
   return {
     service_id: booking.service_id || booking.services?.id,
     branch_id: booking.branch_id || booking.branches?.id,
     booking_date: booking.booking_date,
     start_time: hhmm(booking.start_time),
-    end_time: hhmm(booking.end_time),
-    employee_id: booking.employee_id || booking.employees?.id || null
+    end_time: hhmm(booking.end_time)
   };
+}
+
+// Đổi đúng tên trong hồ sơ khách. Các ô kia gửi kèm chỉ để máy chủ cũ (chưa biết `only`, thiếu ô nào là xóa ô đó) không làm mất
+// SĐT, email, thói quen; máy chủ mới bỏ qua chúng vì bản trên màn có thể đã cũ
+export function renameProfile(customer, name) {
+  const { phone, email, habits } = customer;
+  return { phone, email, habits, name, only: ['name'] };
 }
 
 export function contactSave(booking, change, { group = false, inGroup = false } = {}) {
@@ -40,7 +46,7 @@ export function contactSave(booking, change, { group = false, inGroup = false } 
     const name = String(change.name || '').trim();
     if (!name || name === shownName) return null;
     if (customerId && cust && !booking.temporary_name && (group || !inGroup)) {
-      payload.customer_update = { name }; // chỉ tên: SĐT, email, thói quen trên màn có thể đã cũ
+      payload.customer_update = renameProfile(cust, name);
       return done(`Đã đổi tên khách hàng thành ${name}`);
     }
     payload.temporary_name = name;

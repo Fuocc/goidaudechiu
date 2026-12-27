@@ -1,0 +1,29 @@
+/* Kéo xuống để tải lại (chủ 27/12). Chuyển động theo tay ở hooks/usePullRefresh.js */
+/* Hình tròn nằm giữa khoảng trống phía trên đầu trang */
+.pr-icon { position: absolute; z-index: 1; left: 50%; top: 0; display: grid; place-items: center; box-sizing: border-box; width: 32px; height: 32px; margin-left: -16px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(28, 26, 23, .14); color: #78716c; opacity: 0; pointer-events: none; transition: color .15s; }
+.pr-icon.ready { color: #25836b; }
+.pr-icon svg { display: block; }
+/* Đầu trang có hình sọc: chừa vùng tai thỏ */
+.ss-hero > .pr-icon, .nt-top > .pr-icon { top: env(safe-area-inset-top); }
+/* Vạch tải: đi theo đúng viền bo của tấm trắng, từ trái sang phải */
+.pr-line { position: absolute; z-index: 3; left: 0; right: 0; top: 0; box-sizing: border-box; height: 20px; border: 2px solid #25836b; border-bottom: 0; border-radius: 20px 20px 0 0;
+  -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent);
+  clip-path: inset(0 100% 0 0); opacity: 0; pointer-events: none; }
+.pr-line[data-s="run"] { clip-path: inset(0 12% 0 0); opacity: 1; transition: clip-path 5s cubic-bezier(.05, .8, .2, 1); }
+.pr-line[data-s="done"] { clip-path: inset(0); opacity: 0; transition: clip-path .22s ease-out, opacity .3s ease-in .3s; }
+/* Lỗi: rút về và mờ đi, không bao giờ chạy đầy */
+.pr-line[data-s="fail"] { transition: clip-path .25s ease-in, opacity .25s ease-in; }
+/* Trang danh sách kiểu cũ không có tấm trắng bo góc: vạch thẳng trên đầu trang */
+.pr-page { position: relative; }
+.pr-page > .pr-line { top: -14px; height: 2px; border-width: 2px 0 0; border-radius: 0; -webkit-mask-image: none; mask-image: none; }
+/* Hình đầu trang giãn lên trên, giữ mép dưới và mép phải */
+[data-pull="art"] { transform-origin: 100% 100%; }
+/* Home và các trang danh sách: tắt kiểu kéo để tải lại cả trang của trình duyệt */
+html:has(.ph-home, .pr-page) { overscroll-behavior-y: contain; }
+@media (prefers-reduced-motion: reduce) {
+  .pr-icon { transition: none; }
+  .pr-line[data-s="run"] { clip-path: inset(0 50% 0 0); transition: none; }
+  .pr-line[data-s="done"] { transition: opacity .3s ease-in .3s; }
+  .pr-line[data-s="fail"] { transition: none; }
+}

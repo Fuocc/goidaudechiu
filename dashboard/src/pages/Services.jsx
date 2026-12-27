@@ -13,10 +13,12 @@ import { clickableProps } from '../utils/a11y';
 import { SERVICE_CATEGORIES as CATEGORIES, SERVICE_COLORS as COLORS } from '../config/business';
 import '../styles/services.css';
 import { serviceColor } from '../utils/serviceColor';
+import { PullPage } from '../components/PullRefresh';
 
 function Services() {
   const confirmDialog = useConfirm();
   const [services, setServices] = useState([]);
+  const loadSeqRef = useRef(0);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -54,15 +56,20 @@ function Services() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const loadServices = async () => {
-    setLoading(true);
+  const loadServices = async ({ quiet = false } = {}) => {
+    // Chỉ nhận kết quả của lần tải mới nhất: kéo tải lại đang chậm mà vừa xóa / sửa thì câu trả lời cũ không đưa dòng cũ về
+    const seq = ++loadSeqRef.current;
+    if (!quiet) setLoading(true);
     try {
       const data = await getServices();
+      if (seq !== loadSeqRef.current) return;
       setServices(data);
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
+      if (quiet) throw err;
       notifyError(err, 'Không tải được danh sách dịch vụ');
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   };
 
@@ -154,7 +161,7 @@ function Services() {
   });
 
   return (
-    <div>
+    <PullPage onRefresh={() => loadServices({ quiet: true })} paused={modalOpen}>
       <div className="page-header">
         <div>
           <h1 className="page-title">Dịch vụ</h1>
@@ -483,7 +490,7 @@ function Services() {
           </div>
         </div>
       )}
-    </div>
+    </PullPage>
   );
 }
 

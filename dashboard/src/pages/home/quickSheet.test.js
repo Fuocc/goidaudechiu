@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DRAFT_MS, draftAlive, peekAt, restAt } from './quickSheet.js';
+import { DRAFT_MS, draftAlive, guestRow, peekAt, restAt } from './quickSheet.js';
 
 const sheet = 728, peek = peekAt(728, 800);
 const from = (stage, y, v = 0) => restAt({ stage, y, v, peek, sheet });
@@ -114,4 +114,13 @@ test('nhiều nháp cùng chờ: mới nhất trước, lưu hay bỏ nháp nào
   keepDraft(store, a); assert.deepEqual(keptDrafts(store, 1), [a], 'nháp do bản trước cất');
   store.setItem('yoi.quickDraft', '{hỏng'); assert.deepEqual(keptDrafts(store, 1), []);
   assert.deepEqual(keptDrafts(null, 1), []);
+});
+
+test('dòng Khách: khách đã lưu kèm số điện thoại hoặc "Không có SĐT", tên chỉ gõ kèm "Khách lạ" (chủ 27/12)', () => {
+  assert.deepEqual(guestRow({ name: 'Lan' }), ['Lan', 'Khách lạ']);
+  assert.deepEqual(guestRow({ name: '' }), ['Khách lạ'], 'chưa gõ tên');
+  assert.deepEqual(guestRow({ customer: { name: 'Chị Thuỷ', phone: '0900 000 001' }, name: 'C Thuỷ' }), ['Chị Thuỷ', '0900 000 001']);
+  for (const phone of ['', '  ', null, undefined]) assert.deepEqual(guestRow({ customer: { name: 'Chị Thuỷ', phone }, name: 'Chị Thuỷ' }), ['Chị Thuỷ', 'Không có SĐT'], 'đã lưu mà chưa có số');
+  for (const name of ['Khách lạ', 'Khách Lạ', 'KHÁCH LẠ', '  khách   lạ ', 'Khách Lạ'.normalize('NFD')]) for (const phone of ['0000000000', '0900 000 009', '', null]) assert.deepEqual(guestRow({ customer: { name, phone }, name }), ['Khách lạ'], `hồ sơ chung "${name}" không phải số của ai`);
+  assert.deepEqual(guestRow({ customer: { name: 'Khách Lan', phone: '0900 000 009' } }), ['Khách Lan', '0900 000 009'], 'tên gần giống vẫn là khách riêng');
 });

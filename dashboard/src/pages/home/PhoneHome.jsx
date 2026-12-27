@@ -20,6 +20,8 @@ import { homeSections, showEmptyCard } from './homeSections';
 import { isOtherDay } from './weekSlots';
 import WeekStrip from './WeekStrip';
 import { Bars, DayHead, Section, tapProps } from './HomeFrame';
+import { PullIcon, PullLine } from '../../components/PullRefresh';
+import { usePullRefresh } from '../../hooks/usePullRefresh';
 import { FULL, QUICK, endBoot, tapAllowed } from './homeLoading';
 import { shownAt, snapshot, toBars, toRows } from './homeReveal';
 import { landing, mergeCheckedIn } from './checkInLanding';
@@ -201,7 +203,7 @@ function StateCard({ art, title, text, icon, onTap, tone }) {
 
 export default function PhoneHome({
   branches, filterBranch, setFilterBranch, currentDate, setCurrentDate,
-  bookings, employees, schedules, services = [], loading, loadError, onRetry, now,
+  bookings, employees, schedules, services = [], loading, loadError, onRetry, onRefresh, now,
   onOpen, onOpenIntent, onCreate, onCheckIn, onHold, covered = false,
   glance = false, onGlanceTap, draft = false, // khay Lịch mới ở nấc 40%: Home chỉ để xem, cuộn được, chạm vào thì khay mở lại; draft: có nháp đang chờ
   checkingIn, arrivals = [], onArrivalSwap, onArrivalDone, moveRef
@@ -278,6 +280,7 @@ export default function PhoneHome({
   // Check-in xong (arrivals từ Bookings): mèo mang dấu ✓ tới chỗ mới của khách. Mỗi lần check-in chạy đúng một lần,
   // vẽ lại hay tải lại dữ liệu giữa chừng không làm chạy lại. { id, ids, landed, updated }: ids = khách đang chờ kết quả, landed = khách thật sự được check-in lần này
   const homeRef = useRef(null);
+  usePullRefresh(showBar && !chatOpen, homeRef, null, onRefresh); // khay hoặc màn khác đang mở đè lên thì không kéo Home
   const fxRef = useRef(null);
   const flights = useRef(new Map());
   const slide = useRef(null); // đổi danh sách và cho các phần trượt tới chỗ mới
@@ -392,8 +395,9 @@ export default function PhoneHome({
   return (
     <>
     <BeforeChange on={loading} take={() => { before.current = snapshot(homeRef.current, fxRef.current); }} />
-    <div className={`ph-home${glance ? ' glance' : ''}`} ref={homeRef} {...swipeProps}>
-      <header className="ph-top">
+    <div className={`ph-home${glance ? ' glance' : ''}`} ref={homeRef} data-pull-frame {...swipeProps}>
+      <header className="ph-top" data-pull="move">
+        <PullIcon /><PullLine />
         <div className="ph-account">
           {headerReady && (
             <button ref={branchBtn} type="button" className="ph-branch tap" aria-haspopup="dialog" onClick={() => setPickBranch(true)}>
@@ -414,7 +418,7 @@ export default function PhoneHome({
         </div>
       </header>
 
-      <div className="ph-sheet">
+      <div className="ph-sheet" data-pull="move">
         <DayHead date={date} other={other} onPick={() => setPickDate(true)} />
         <WeekStrip date={date} week={week} onPick={tapDay} />
         {content}

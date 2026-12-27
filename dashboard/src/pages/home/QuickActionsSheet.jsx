@@ -6,8 +6,8 @@ import { quickActions } from './quickActions';
 // Cùng kiểu khay B4 trong Lịch nhóm (eb-qa-*). onPick: 'detail' | 'time' | 'note' | 'service' | 'staff' | 'cancel' | 'checkin' | 'status:completed'.
 const ICONS = { time: Clock, note: NoteBlank, service: Bed, staff: User };
 
-export default function QuickActionsSheet({ open, row, services, onClose, onPick }) {
-  const qa = row ? quickActions(row, services) : null;
+export default function QuickActionsSheet({ open, row, ended, services, onClose, onPick }) {
+  const qa = row ? quickActions(row, services, { ended }) : null;
   const Row = ({ icon: Icon, label, intent, danger }) => (
     <button type="button" className={`eb-qa-row tap ${danger ? 'danger' : ''}`} onClick={() => onPick(intent)}>
       <Icon size={20} color="currentColor" /><span>{label}</span>

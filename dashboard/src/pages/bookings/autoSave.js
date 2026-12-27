@@ -1,5 +1,5 @@
 // Tự lưu trên màn Chỉnh lịch (điện thoại): câu thông báo sau khi lưu và dữ liệu cho nút "Hoàn tác".
-import { savedPayload } from './contactSave.js';
+import { renameProfile, savedPayload } from './contactSave.js';
 import { initialServiceIds, sameList, changeLines } from './serviceList.js';
 import { editChangeLines, dateLabel, hm12, range12 } from './editBooking.js';
 
@@ -34,8 +34,9 @@ export function undoPayload(before, after, current, { scope } = {}) {
     if (!sameList(ids, serviceIds(current))) p.service_ids = ids;
     Object.assign(p, {
       branch_id: old.branch_id, booking_date: old.booking_date,
-      start_time: old.start_time, end_time: old.end_time, employee_id: old.employee_id,
-      employee_picked: before.employee_picked === true // app tự xếp thì hoàn tác xong vẫn là tự xếp (#52)
+      start_time: old.start_time, end_time: old.end_time,
+      // Lần lưu đó không đổi nhân viên → không gửi: máy khác vừa đổi thì giữ. App tự xếp thì hoàn tác xong vẫn là tự xếp (#52)
+      ...(employeeOf(before) !== employeeOf(after) ? { employee_id: employeeOf(before), employee_picked: before.employee_picked === true } : {})
     });
     changed = true;
   }
@@ -53,12 +54,24 @@ export function undoPayload(before, after, current, { scope } = {}) {
     p.customer_id = customerOf(current);
     p.temporary_name = current.temporary_name || null;
     // Đã đổi tên hồ sơ khách → đổi lại tên cũ; các ô khác của hồ sơ không gửi nên máy chủ giữ nguyên
-    p.customer_update = { name: before.customers.name };
+    p.customer_update = renameProfile(current.customers || before.customers, before.customers.name);
     changed = true;
   }
 
   if (!changed) return null;
   return scope ? { ...p, scope } : p;
+}
+
+// Nhân viên trước và sau lần lưu này theo máy chủ (saved = trả lời của PUT, có oldBooking), không theo bản trên màn:
+// máy khác đã đổi trước đó thì không phải là phần lần lưu này đổi (không kể trong thông báo, không hoàn tác)
+export function savedChange(before, after, saved) {
+  const was = saved?.oldBooking;
+  if (!was || !('employee_id' in was)) return { before, after };
+  const old = was.employee_id || null;
+  return {
+    before: { ...before, employee_id: old, employees: null, employee_picked: was.employee_picked === true },
+    after: { ...after, employee_id: saved.employee_id || null, employees: null }
+  };
 }
 
 // Câu thông báo sau khi tự lưu phần đặt lịch. before = lịch đã lưu; after = lịch (hoặc ô đang sửa) vừa lưu.

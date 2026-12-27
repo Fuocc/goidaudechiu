@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startTimeOptions, dayHours } from './timeOptions.js';
+import { startTimeOptions, dayHours, keepPicked } from './timeOptions.js';
 
 const beds = [{ id: 'b1', is_active: true }, { id: 'b2', is_active: true }];
 const emps = [{ id: 'vy', name: 'Vy' }, { id: 'mi', name: 'Mì' }];
@@ -63,4 +63,14 @@ test('giờ mở cửa theo thứ trong tuần; chưa đặt thì 08:00–20:00;
   assert.equal(dayHours(hours, '2026-10-30'), null);
   assert.deepEqual(dayHours(hours, '2026-10-31'), { open: '08:00', close: '20:00' });
   assert.deepEqual(dayHours(null, '2026-10-31'), { open: '08:00', close: '20:00' });
+});
+
+test('tải lại xong mà giờ đang chọn không còn: vẫn nằm đúng chỗ, ghi là không còn trống', () => {
+  const list = ['10:00', '10:05', '10:15'].map(time => ({ time, dot: false }));
+  assert.equal(keepPicked(list, '10:05'), list, 'còn trống thì không đổi gì');
+  assert.equal(keepPicked(list, ''), list);
+  assert.deepEqual(keepPicked(list, '10:10').map(o => o.time), ['10:00', '10:05', '10:10', '10:15']);
+  assert.equal(keepPicked(list, '10:10')[2].gone, true);
+  assert.deepEqual(keepPicked(list, '21:00').at(-1), { time: '21:00', dot: false, gone: true });
+  assert.deepEqual(keepPicked([], '09:00').map(o => o.time), ['09:00'], 'hết sạch giờ');
 });

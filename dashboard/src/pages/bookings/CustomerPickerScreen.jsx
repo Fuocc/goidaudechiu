@@ -39,9 +39,16 @@ export default function CustomerPickerScreen({ open, query = '', currentId = nul
     return () => clearTimeout(t);
   }, [q, open, search]);
 
+  // Kéo để tải lại: tìm lại đúng chữ đang gõ; lỗi thì danh sách cũ nằm yên
+  const refresh = async () => {
+    const id = ++seq.current;
+    try { const list = await search(q.trim()); if (id === seq.current) setRows(list); }
+    finally { if (id === seq.current) setLoading(false); }
+  };
+
   useBackClose(open, () => onClose(), LEVEL.picker);
   return (
-    <SelectScreen open={open} art={art} title="Chọn khách hàng" className="ss-cust" onBack={() => onClose()} scrollRef={scrollRef}
+    <SelectScreen open={open} art={art} title="Chọn khách hàng" className="ss-cust" onBack={() => onClose()} onRefresh={refresh} scrollRef={scrollRef}
       search={{ value: q, onChange: setQ, placeholder: 'Tìm kiếm tên khách hàng hoặc SĐT' }}
       footer={(
         <div className="ss-foot">

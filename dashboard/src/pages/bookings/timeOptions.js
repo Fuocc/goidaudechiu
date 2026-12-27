@@ -46,3 +46,11 @@ export function startTimeOptions({
   }
   return out;
 }
+
+// Tải lại xong mà giờ đang chọn không còn trong danh sách (vừa có người đặt): giữ nó đúng chỗ, gone = không còn trống
+export function keepPicked(options, time) {
+  if (!time || options.some(o => o.time === time)) return options;
+  const at = options.findIndex(o => o.time > time);
+  const row = { time, dot: false, gone: true };
+  return at < 0 ? [...options, row] : [...options.slice(0, at), row, ...options.slice(at)];
+}

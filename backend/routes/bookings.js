@@ -648,9 +648,9 @@ router.get('/:id', async (req, res) => {
 
 /**
  * PUT /api/bookings/:id — nhân viên sửa 1 lịch (sửa chi tiết, kéo thả trên lịch)
- * Body: { service_id | service_ids (danh sách có thứ tự, #38), branch_id, start_time, employee_id (bắt buộc, null = chưa xếp NV),
+ * Body: { service_id | service_ids (danh sách có thứ tự, #38), branch_id, start_time, employee_id? (null = chưa xếp NV, không gửi = giữ người đang xếp),
  *         end_time?, booking_date?, notes?, internal_note?, customer_id?, temporary_name?,
- *         customer_update? { name, phone, email, habits } (ô không gửi thì giữ), seen? (giá trị lúc bắt đầu gõ → 409 FIELD_CHANGED
+ *         customer_update? { name, phone, email, habits } (ô không gửi thì giữ; only? = ['name', …]: chỉ đổi các ô này), seen? (giá trị lúc bắt đầu gõ → 409 FIELD_CHANGED
  *         khi đã được sửa ở nơi khác), allow_conflict? (đã bấm "Vẫn lưu"),
  *         scope? ('group' = Cả nhóm | 'booking' = Chỉ khách này) }
  * Chỉ sửa ghi chú / khách đặt → không cần (và không nên) gửi ô đặt lịch nào: các ô đó giữ nguyên trong database.

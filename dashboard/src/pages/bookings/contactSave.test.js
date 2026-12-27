@@ -23,7 +23,9 @@ test('đổi tên khách quen → đổi hồ sơ khách, thông báo có tên m
   const r = contactSave(linked, { name: 'Chị Thúy Vy' });
   assert.equal(r.payload.customer_id, 'c1');
   assert.equal(r.payload.temporary_name, null);
-  assert.deepEqual(r.payload.customer_update, { name: 'Chị Thúy Vy' });
+  const { phone, email, habits } = linked.customers;
+  // máy chủ mới chỉ ghi ô trong only; máy chủ cũ không biết only, ghi cả hồ sơ nên phải có đủ các ô kia
+  assert.deepEqual(r.payload.customer_update, { phone, email, habits, name: 'Chị Thúy Vy', only: ['name'] });
   assert.match(r.toast, /Chị Thúy Vy/);
 });
 
@@ -75,7 +77,7 @@ test('lịch đọc từ API dạng lồng (services / branches / employees)', (
   const p = savedPayload(nested);
   assert.equal(p.service_id, 's1');
   assert.equal(p.branch_id, 'br');
-  assert.equal(p.employee_id, 'e1');
+  assert.equal('employee_id' in p, false); // chỉ gửi nhân viên khi vừa đổi
 });
 
 test('đổi tên / khách đặt: không gửi giờ, dịch vụ, nhân viên hay ghi chú', () => {

@@ -1,3 +1,5 @@
+import { describeError } from '../../utils/notify.js';
+
 // Lời báo khi tự lưu tên / ghi chú / khách đặt không thành (Bookings.jsx › autoSaveContact).
 // Không có nút gửi lại: thông báo có thể nằm đó rất lâu, gửi lại lúc đó dễ đè lên bản mới hơn của máy khác.
 // lost = đã rời màn có chữ vừa gõ → ghi chữ đó vào thông báo để người dùng gõ lại được.
@@ -34,4 +36,12 @@ export function autoSaveGroupChanged(change, { changes = [], moved = false, text
       : moved ? `${field} của ${first.name} ở nơi khác là “${first.value}”`
         : `${field} của ${first.name} vừa được ${first.value ? `sửa ở nơi khác thành “${first.value}”` : 'xóa ở nơi khác'}`;
   return [moved && 'Nhóm vừa có khách vào hoặc rời', what, `Chưa lưu cho cả nhóm${text ? `: “${text}”` : ''}`, kept && 'Muốn lưu thì sửa tiếp trong ô'].filter(Boolean).join('. ');
+}
+
+// "Hoàn tác" không thành
+export function undoProblem(err) {
+  const code = err?.status === 409 ? err.data?.code : null;
+  const why = code === 'BOOKING_CONFLICT' ? 'giờ cũ đã có lịch khác'
+    : code === 'FIELD_CHANGED' ? 'phần này vừa được sửa ở nơi khác' : describeError(err);
+  return `Không hoàn tác được: ${why}`;
 }
