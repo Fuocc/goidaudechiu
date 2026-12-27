@@ -1,4 +1,5 @@
 import { noteToSend } from './noteEdit';
+import { forgetTry, seenValues } from './resend';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   CaretLeft, CaretDown, PersonSimpleRun, CalendarDots, NoteBlank, Check,
@@ -20,7 +21,7 @@ import CustomerPickerScreen from './CustomerPickerScreen';
 import CreateCustomerScreen from './CreateCustomerScreen';
 import { carryName } from './customerForm';
 import { GroupSections } from './GroupGuests';
-import { customerLineTap, groupAction, groupGuests, groupTotal } from './groupView';
+import { customerLineTap, groupAction, groupStatus, groupGuests, groupTotal } from './groupView';
 import EditSheet, { SheetLine } from './EditSheet';
 import { useBackClose } from '../../hooks/useBackClose';
 import { LEVEL } from '../../utils/backLayers';
@@ -104,7 +105,7 @@ export default function EditBookingScreen({
   };
   useEffect(() => () => clearTimeout(idleRef.current), []);
 
-  const status = screenStatus(booking.status);
+  const status = group ? groupStatus(booking, members) : screenStatus(booking.status);
   const meta = statusMeta(status);
   const name = booking.temporary_name || booking.customers?.name || 'Khách';
   const [nameDraft, setNameDraft] = useState(null); // tên đang gõ (null = không sửa)
@@ -156,8 +157,8 @@ export default function EditBookingScreen({
       : kind === 'save' ? Promise.resolve('booking') : ask('group', { groupSize, kind })),
     conflict: async (conflicts, payload, opts = {}) => {
       const r = await ask('conflict', {
-        ...conflictSheet(conflicts, { name, start: hhmm(edit.start_time), end: hhmm(edit.end_time) }),
-        canPickStaff: opts.canPickStaff !== false
+        ...conflictSheet(conflicts, { name: group ? shownName : name, start: hhmm(edit.start_time), end: hhmm(edit.end_time), ...opts.times }),
+        canPickStaff: opts.canPickStaff !== false, checkIn: !!opts.times
       });
       if (r === 'pick_time') { wantTimeRef.current = true; return null; }
       return r;
@@ -245,15 +246,27 @@ export default function EditBookingScreen({
   // Tên khách: sửa tại chỗ, rời ô (hoặc Enter) thì tự lưu kèm thông báo. Bỏ trống → trả lại tên cũ.
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const nameTry = useRef({}); // lần lưu chưa thành của ô này: giá trị lúc bắt đầu gõ (resend.js)
+  const noteTry = useRef({});
+  // Bắt đầu gõ: nhớ giá trị đang hiện (cả nhóm: của mọi khách), để tải lại giữa chừng không làm quên là chữ này thay bản nào
+  const startTry = (ref, kind) => {
+    forgetTry(ref.current);
+    ref.current.start = seenValues(group ? members : [kind === 'contact' ? contactBooking : booking], kind);
+  };
+  const draftNow = useRef(null);
+  draftNow.current = nameDraft;
   const sentName = useRef(null); // tên đang gửi: rời ô hai lần liền thì chỉ gửi một
   const commitName = async () => {
     const draft = nameDraft;
-    if (draft === null || sentName.current === draft) return;
+    if (draft === null || sentName.current === draft || nameTry.current.held) return;
     if (!draft.trim() || draft.trim() === shownName) { setNameDraft(null); return; }
     sentName.current = draft;
-    const ok = await onAutoSave({ name: draft }, contactBooking, { kept: () => mounted.current });
+    const ok = await onAutoSave({ name: draft }, contactBooking, {
+      kept: () => mounted.current && draftNow.current !== null, now: () => draftNow.current, attempt: nameTry.current
+    });
     if (sentName.current === draft) sentName.current = null;
-    if (ok) setNameDraft(now => (now === draft ? null : now)); // lưu lỗi, hoặc đã gõ tiếp → giữ chữ trong ô
+    if (ok === 'other_customer') setNameDraft(null); // lịch đã gắn khách khác: chữ đang gõ không còn là tên của khách này
+    else if (ok) setNameDraft(now => (now === draft ? null : now)); // lưu lỗi, hoặc đã gõ tiếp → giữ chữ trong ô
   };
   // Ghi chú: rời ô thì tự lưu kèm thông báo
   // So với ghi chú đang gửi (nếu còn đang lưu), để sửa lại như cũ ngay lúc đó cũng được lưu.
@@ -264,11 +277,13 @@ export default function EditBookingScreen({
   shownNote.current = edit.notes || '';
   const commitNote = () => {
     setNoteFocus(false);
-    const text = noteToSend({ typed: typedNote.current, shown: edit.notes || '', saved: booking.notes || '', sending: sentNote.current?.text });
+    const text = noteToSend({ typed: typedNote.current, shown: edit.notes || '', saved: booking.notes || '', sending: sentNote.current?.text, held: noteTry.current.held });
     if (text === null) return;
     const sent = { text };
     sentNote.current = sent;
-    onAutoSave({ notes: text }, booking, { kept: () => mounted.current && typedNote.current === shownNote.current }).then(ok => {
+    onAutoSave({ notes: text }, booking, {
+      kept: () => mounted.current && typedNote.current === shownNote.current, now: () => shownNote.current, attempt: noteTry.current
+    }).then(ok => {
       if (sentNote.current === sent) sentNote.current = null;
       if (ok && typedNote.current === text) typedNote.current = null;
     });
@@ -333,7 +348,11 @@ export default function EditBookingScreen({
             <label className="eb-name tap" data-field>
               <textarea ref={nameRef} rows={1} className="eb-name-in" value={nameDraft ?? shownName} aria-label="Tên khách"
                 autoComplete="off" spellCheck={false} enterKeyHint="done"
-                onChange={e => setNameDraft(e.target.value.replace(/\n/g, ' '))} onBlur={commitName}
+                onChange={e => {
+                  if (nameDraft === null) startTry(nameTry, 'contact');
+                  nameTry.current.held = false;
+                  setNameDraft(e.target.value.replace(/\n/g, ' '));
+                }} onBlur={commitName}
                 onKeyDown={e => {
                   if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
                   if (e.key === 'Escape') { e.preventDefault(); setNameDraft(null); e.currentTarget.blur(); }
@@ -353,7 +372,11 @@ export default function EditBookingScreen({
               <NoteBlank size={20} />
               <textarea ref={noteRef} rows={1} value={edit.notes || ''} placeholder="Thêm ghi chú"
                 onFocus={() => setNoteFocus(true)} onBlur={commitNote}
-                onChange={e => { typedNote.current = e.target.value; onEditChange({ notes: e.target.value }); }} />
+                onChange={e => {
+                  if (typedNote.current !== shownNote.current) startTry(noteTry, 'notes'); // bắt đầu gõ từ giá trị đang hiện
+                  noteTry.current.held = false;
+                  typedNote.current = e.target.value; onEditChange({ notes: e.target.value });
+                }} />
             </label>
           </div>
 
@@ -566,7 +589,8 @@ function ConflictSheet({ open, data, staffRows, pick, setPick, onAnswer, employe
 
   let actions;
   if (variant === 'group') {
-    actions = [{ key: 'save', label: 'Lưu thay đổi', primary: true }, { key: 'back', label: 'Bỏ thay đổi' }];
+    // Check-in cả nhóm không phải lưu thay đổi → cùng chữ với khay check-in ở Home
+    actions = [{ key: 'save', label: data.checkIn ? 'Vẫn lưu' : 'Lưu thay đổi', primary: true }, { key: 'back', label: data.checkIn ? 'Không lưu' : 'Bỏ thay đổi' }];
   } else if (picked) {
     actions = [
       { key: 'with', label: `Lưu với ${picked}`, primary: true },

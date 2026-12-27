@@ -3,7 +3,7 @@
 // guard = 'status' → bản đầu của file đó, chỉ so trạng thái + ngày, bỏ qua NV / chi nhánh / giờ.
 // onWrite(tables) chạy ngay trước mỗi lần ghi thật → giả lập người khác vừa đổi lịch.
 // column = false → database chưa có cột employee_picked (chưa chạy file SQL), báo lỗi như Postgres.
-function fakeDb({ date, bookings = [], column = true, guard = true, onWrite = () => { }, shifts = ['e1', 'e2', 'e3', 'e4'] } = {}) {
+function fakeDb({ date, bookings = [], customers = [], column = true, guard = true, onWrite = () => { }, shifts = ['e1', 'e2', 'e3', 'e4'] } = {}) {
   const tables = {
     bookings: bookings.map(b => ({ ...b })),
     employees: [
@@ -14,16 +14,19 @@ function fakeDb({ date, bookings = [], column = true, guard = true, onWrite = ()
     branches: [{ id: 'br1', opening_hours: null }, { id: 'br2', opening_hours: null }],
     beds: [{ id: 'g1', branch_id: 'br1', is_active: true }, { id: 'g2', branch_id: 'br1', is_active: true }, { id: 'g3', branch_id: 'br2', is_active: true }],
     employee_schedules: shifts.map(id => ({ employee_id: id, date, start_time: '09:00', end_time: '22:00', is_day_off: false })),
-    settings: []
+    settings: [],
+    customers: customers.map(c => ({ ...c }))
   };
   const writes = [];
   const from = (name) => {
     let rows = tables[name].map(r => ({ ...r }));
+    if (name === 'bookings' && customers.length) rows.forEach(r => { r.customers = tables.customers.find(c => c.id === r.customer_id) || null; });
     const q = {
       select: () => q, order: () => q, limit: () => q,
       eq: (k, v) => { rows = rows.filter(r => r[k] === v); return q; },
       neq: (k, v) => { rows = rows.filter(r => r[k] !== v); return q; },
       in: (k, v) => { rows = rows.filter(r => v.includes(r[k])); return q; },
+      update: (set) => ({ eq: async (k, v) => { tables[name].filter(r => r[k] === v).forEach(r => Object.assign(r, set)); return { error: null }; } }),
       single: async () => ({ data: rows[0] || null, error: rows[0] ? null : { message: 'not found' } }),
       maybeSingle: async () => ({ data: rows[0] || null, error: null }),
       then: (ok, bad) => Promise.resolve({ data: rows, error: null }).then(ok, bad)
@@ -60,7 +63,7 @@ function fakeDb({ date, bookings = [], column = true, guard = true, onWrite = ()
     }
     return { data: { ok: true, ids }, error: null };
   };
-  return { from, rpc, writes, row: (id) => tables.bookings.find(b => b.id === id), all: () => tables.bookings };
+  return { from, rpc, writes, row: (id) => tables.bookings.find(b => b.id === id), customer: (id) => tables.customers.find(c => c.id === id), all: () => tables.bookings };
 }
 
 module.exports = { fakeDb };

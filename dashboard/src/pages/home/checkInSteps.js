@@ -15,22 +15,24 @@ export const needsWork = (b) => onlyHold(b) || !b.employee_id;
 // chưa có ghi nhận → vẫn hỏi (owner 23/12, docs/booking-rules.md › "Who picked the therapist").
 const staffPicked = (b) => !!b.employee_id && b.employee_picked === true;
 
-// Khách mà "Cả nhóm" check-in: còn đang chờ, cùng ngày và cùng chi nhánh với khách được chạm (như planCheckIn ở backend).
+// Khách mà "Cả nhóm đã tới" check-in: còn đang chờ, cùng ngày và cùng chi nhánh với khách được chạm (như planCheckIn ở backend).
 // Khách đã tới / đã xong / đã hủy, hoặc đặt cho ngày hay chi nhánh khác → không thuộc lần này.
 const branchOf = (b) => b.branch_id || b.branches?.id;
+export const waitingGuests = (booking, members) => members.filter(m => ['pending', 'confirmed'].includes(m.status)
+  && m.booking_date === booking.booking_date && branchOf(m) === branchOf(booking));
 export const checkInGuests = (booking, members) => {
-  const guests = members.filter(m => ['pending', 'confirmed'].includes(m.status)
-    && m.booking_date === booking.booking_date && branchOf(m) === branchOf(booking));
+  const guests = waitingGuests(booking, members);
   return guests.some(m => m.id === booking.id) ? guests : [booking, ...guests];
 };
+
+// Nhóm còn từ hai khách đang chờ: Home mở thẳng Lịch nhóm, chưa check-in ai (chủ chốt 26/12)
+export const opensGroup = (booking, members) => checkInGuests(booking, members).length > 1;
 
 // Ngày của từng khách như đang thấy trên màn, gửi kèm check-in: lịch vừa bị dời sang ngày khác → máy chủ không check-in ai (chủ chốt 26/12)
 export const seenDates = (guests) => Object.fromEntries(guests.map(b => [b.id, b.booking_date]));
 
-// groupSize = số khách "Cả nhóm" sẽ check-in (1 = lịch lẻ). Dịch vụ / nhân viên chỉ hỏi cho khách được chạm.
-export function checkInSteps({ booking, groupSize = 1 }) {
+export function checkInSteps({ booking }) {
   return [
-    groupSize > 1 && 'scope',
     onlyHold(booking) && 'service',
     !staffPicked(booking) && 'staff'
   ].filter(Boolean);

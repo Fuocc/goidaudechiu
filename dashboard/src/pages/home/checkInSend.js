@@ -24,7 +24,8 @@ export function createProblems({ show, dismiss }) {
  * look(booking, signal) → các lịch của ngày đó. Trả hàm sendCheckIn(booking, guests, send); guests = các lịch của lần này, đúng như lúc bấm:
  * → kết quả của máy chủ, hoặc { bookings, checked_in } nếu xem lại thấy đã lưu (không có undo vì máy chủ chưa kịp trả).
  * Ném lỗi: của máy chủ (có status); slow = quá giờ / đứt mạng và chưa lưu; unsure = không xem lại được nên chưa rõ;
- * changed = lịch đã khác lúc bấm (xong, hủy, dời, xóa) nên không gửi nữa. Lỗi 5xx không chắc là chưa lưu → cũng xem lại.
+ * changed = lịch đã khác lúc bấm (xong, hủy, dời, xóa) nên không gửi nữa.
+ * Cả nhóm mà máy khác vừa check-in riêng một khách: gửi lại một lần cho người còn chờ. Lỗi 5xx không chắc là chưa lưu → cũng xem lại.
  */
 export function createSender({ look, limit = 12000, lookLimit = 4000 }) {
   const open = new Set(); // lịch có lần gửi trước chưa rõ kết cục (cả các khách cùng lần đó)
@@ -38,6 +39,11 @@ export function createSender({ look, limit = 12000, lookLimit = 4000 }) {
       throw Object.assign(new Error('unsure'), { unsure: true });
     }
     const now = new Map(rows.map(b => [b.id, b]));
+    const waits = b => now.get(b.id)?.status === b.status;
+    const came = b => now.get(b.id)?.status === 'arrived';
+    // Máy chủ check-in cả nhóm một lần hoặc không ai. Người đã tới, người còn chờ → máy khác vừa check-in riêng một khách,
+    // còn lệnh của mình chưa được lưu: những người còn chờ vẫn phải gửi
+    if (guests.some(came) && guests.some(waits) && guests.every(b => came(b) || waits(b))) return 'rest';
     if (now.get(booking.id)?.status !== 'arrived') {
       if (guests.every(b => now.get(b.id)?.status === b.status)) return null; // vẫn chờ
       throw Object.assign(new Error('changed'), { changed: true });
@@ -47,10 +53,22 @@ export function createSender({ look, limit = 12000, lookLimit = 4000 }) {
     return { bookings, checked_in: bookings.length };
   };
 
+  // Gửi lại đúng một lần cho người còn chờ (máy chủ tự bỏ qua người đã tới, nên lệnh cũ có tới trễ cũng không check-in hai lần)
+  const sendRest = async (guests, send) => {
+    try {
+      const result = await within(limit, send);
+      settle(guests);
+      return result;
+    } catch (err) {
+      if (err.status && err.status < 500) { settle(guests); throw err; }
+      throw Object.assign(new Error('unsure'), { unsure: true }); // lần bấm sau xem lại trước
+    }
+  };
+
   return async function sendCheckIn(booking, guests, send) {
     if (guests.some(b => open.has(b.id))) {
       const done = await saved(booking, guests);
-      if (done) return done;
+      if (done && done !== 'rest') return done;
     }
     guests.forEach(b => open.add(b.id));
     try {
@@ -60,6 +78,7 @@ export function createSender({ look, limit = 12000, lookLimit = 4000 }) {
     } catch (err) {
       if (err.status && err.status < 500) { settle(guests); throw err; }
       const done = await saved(booking, guests);
+      if (done === 'rest') return sendRest(guests, send);
       if (done) return done;
       throw err.status ? err : Object.assign(err, { slow: true });
     }

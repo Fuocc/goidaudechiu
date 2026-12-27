@@ -25,7 +25,7 @@ export function mergeCheckedIn(bookings, updated) {
   return bookings.map(b => (byId.has(b.id) ? { ...b, ...byId.get(b.id) } : b));
 }
 
-export const checkInText = (name, count) => (count > 1 ? `Đã check-in nhóm ${name} (${count} người)` : `Đã check-in ${name}`);
+export const checkInText = (name) => `Đã check-in ${name}`;
 
 // Khóa của dữ liệu đã tải. Home chỉ hiện khung chờ khi ngày + chi nhánh đang xem chưa phải dữ liệu đã tải;
 // tải lại đúng ngày đó (sau khi lưu, realtime…) thì các dòng ở yên trên màn

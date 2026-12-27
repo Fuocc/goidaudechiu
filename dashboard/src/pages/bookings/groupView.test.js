@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupGuests, groupTotal, groupAction, customerLineTap } from './groupView.js';
+import { groupGuests, groupTotal, groupAction, groupStatus, customerLineTap } from './groupView.js';
 
 const services = [
   { id: 'gc', name: 'Giữ chỗ', duration_minutes: 75, price: 0 },
@@ -91,4 +91,17 @@ test('dòng khách: "Nhóm của …" mở Lịch nhóm; khách lẻ và trong L
   assert.equal(customerLineTap(true, two), 'customer');
   assert.equal(customerLineTap(false, []), 'customer');
   assert.equal(customerLineTap(false, [{ id: 'a' }]), 'customer'); // khách kia đã hủy: dòng này cũng không ghi "Nhóm của …"
+});
+
+test('còn khách của nhóm đang chờ (cùng ngày, cùng chi nhánh) → Lịch nhóm vẫn là "Đã đặt", nút "Cả nhóm đã tới", không phải "Thanh toán"', () => {
+  const m = (id, status, o = {}) => ({ id, status, booking_date: '2026-12-26', branch_id: 'x', ...o });
+  const a = m('a', 'arrived');
+  assert.equal(groupStatus(a, [a, m('b', 'confirmed')]), 'booked');
+  assert.equal(groupStatus(a, [a, m('b', 'pending')]), 'booked');
+  assert.equal(groupStatus(a, [a, m('b', 'arrived')]), 'arrived');
+  assert.equal(groupStatus(a, [a, m('b', 'confirmed', { booking_date: '2026-12-27' })]), 'arrived');
+  assert.equal(groupStatus(a, [a, m('b', 'confirmed', { branch_id: 'y' })]), 'arrived');
+  assert.equal(groupStatus(m('a', 'completed'), [m('a', 'completed'), m('b', 'confirmed')]), 'booked');
+  assert.equal(groupStatus(m('a', 'cancelled'), [m('b', 'confirmed')]), 'cancelled');
+  assert.equal(groupStatus(m('a', 'confirmed'), [m('a', 'confirmed'), m('b', 'arrived')]), 'booked');
 });

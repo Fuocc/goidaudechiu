@@ -5,8 +5,7 @@ import StaffPickerScreen from '../bookings/StaffPickerScreen';
 import { applyPicks, initialServiceIds, serviceLookup } from '../bookings/serviceList.js';
 
 // Các khay / màn chọn của check-in từ Home (#52, docs/booking-rules.md › "Check-in from Home").
-// step = { kind: 'scope' | 'service' | 'staff' | 'conflict', open, booking, ... }; mỗi bước trả lời qua onAnswer:
-//   scope → 'group' | 'booking' (mở Lịch nhóm) | null (đóng khay, không làm gì)
+// step = { kind: 'service' | 'staff' | 'conflict', open, booking, ... }; mỗi bước trả lời qua onAnswer:
 //   service → danh sách id mới | null (đóng, không chọn);  staff → id | null
 //   conflict → true (Vẫn lưu) | null
 // Giữ step khi open = false để khay / màn trượt xuống xong mới gỡ.
@@ -16,15 +15,6 @@ export default function HomeCheckIn({ step, services = [], staffRows = [], onAns
   const b = step?.booking;
   return (
     <>
-      {/* Lịch nhóm: hỏi trước khi chọn gì (khay Action bar, không biểu tượng — chủ chốt 2/12) */}
-      <EditSheet open={open && kind === 'scope'} onClose={() => onAnswer(null)}
-        title={kind === 'scope' ? `Check-in cho cả nhóm của ${step.name}?` : ''}
-        actions={kind === 'scope' ? [
-          { key: 'group', label: `Check-in cả nhóm (${step.groupSize} người)`, primary: true },
-          { key: 'booking', label: 'Không, mở lịch nhóm' }
-        ] : []}
-        onAction={onAnswer} />
-
       {/* Chọn dịch vụ (S3 / S4) cho khách được chạm; đóng = vẫn check-in với "Giữ chỗ" */}
       {b && (
         <ServicePickerSheet open={open && kind === 'service'} services={services} initial={initialServiceIds(b)}

@@ -6,7 +6,8 @@
 // đổi tên lúc đó là tên riêng của khách (hồ sơ giữ nguyên). Khách quen ngoài trường hợp đó: đổi tên = đổi hồ sơ.
 const hhmm = t => String(t || '').slice(0, 5);
 
-// Các ô PUT /bookings/:id lấy nguyên từ một lịch đã lưu
+// Phần đặt lịch PUT /bookings/:id lấy nguyên từ một lịch đã lưu. Không có ghi chú / khách: gửi kèm bản trên màn sẽ đè bản mới hơn,
+// không gửi thì máy chủ giữ bản đang lưu
 export function savedPayload(booking) {
   return {
     service_id: booking.service_id || booking.services?.id,
@@ -14,10 +15,7 @@ export function savedPayload(booking) {
     booking_date: booking.booking_date,
     start_time: hhmm(booking.start_time),
     end_time: hhmm(booking.end_time),
-    employee_id: booking.employee_id || booking.employees?.id || null,
-    notes: booking.notes || '',
-    customer_id: booking.customer_id || booking.customers?.id || null,
-    temporary_name: booking.temporary_name || null
+    employee_id: booking.employee_id || booking.employees?.id || null
   };
 }
 
@@ -42,7 +40,7 @@ export function contactSave(booking, change, { group = false, inGroup = false } 
     const name = String(change.name || '').trim();
     if (!name || name === shownName) return null;
     if (customerId && cust && !booking.temporary_name && (group || !inGroup)) {
-      payload.customer_update = { name, phone: cust.phone || '', email: cust.email || '', habits: cust.habits || '' };
+      payload.customer_update = { name }; // chỉ tên: SĐT, email, thói quen trên màn có thể đã cũ
       return done(`Đã đổi tên khách hàng thành ${name}`);
     }
     payload.temporary_name = name;

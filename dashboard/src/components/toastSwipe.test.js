@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lockAxis, dragOffset, swipeEnd } from './toastSwipe.js';
+import fs from 'node:fs';
+import { lockAxis, dragOffset, swipeEnd, noticeTap } from './toastSwipe.js';
 
 test('chưa đi quá 6px thì chưa coi là vuốt (vẫn là chạm)', () => {
   assert.equal(lockAxis(4, -3), null);
@@ -40,4 +41,23 @@ test('firm: vuốt ngang chỉ bật về; kéo lên để cuộn không đóng,
   assert.equal(end({ dy: -60, ms: 80 }), 'up');
   assert.deepEqual(dragOffset('x', 80, 0, true), { x: 20, y: 0 }); // bị ghì, để thấy là không vuốt đi được
   assert.deepEqual(dragOffset('y', 0, -40, true), { x: 0, y: -40 });
+});
+
+test('thông báo dài: chạm lần đầu mở hết chữ, mở rồi thì chạm không đóng; đang bôi đen chữ thì chạm cũng không đóng', () => {
+  assert.equal(noticeTap({ long: true, open: false }), 'open');
+  assert.equal(noticeTap({ long: true, open: true }), 'keep');
+  assert.equal(noticeTap({ long: false, open: false }), 'pass');
+  assert.equal(noticeTap({ long: false, open: false, selecting: true }), 'keep');
+});
+
+test('chữ gập còn 4 dòng; mở ra thì cuộn được trong màn và chọn để sao chép được', () => {
+  const css = fs.readFileSync(new URL('../styles/utils.css', import.meta.url), 'utf8');
+  const rule = sel => css.split(`\n${sel} {`)[1]?.split('}')[0] ?? '';
+  assert.match(rule('.b2-toast-t'), /-webkit-line-clamp: 4;/);
+  assert.match(rule('.b2-toast-t'), /overflow: hidden;/);
+  const open = rule('.b2-open .b2-toast-t');
+  assert.match(open, /-webkit-line-clamp: none;/);
+  assert.match(open, /max-height: [^;]*vh[^;]*;/);
+  assert.match(open, /overflow-y: auto;/);
+  assert.match(css.split('\n.b2-copy,')[1] ?? '', /user-select: text;/);
 });

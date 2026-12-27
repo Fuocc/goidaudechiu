@@ -247,7 +247,13 @@
 .b2-toast .b2-toast-in { transition: opacity .2s; }
 .b2-toast:not([data-depth="0"]) .b2-toast-in { opacity: 0; }
 .b2-toast-in { display: flex; flex-direction: column; gap: 10px; width: calc(100% + 40px); margin: -20px; padding: 20px; box-sizing: border-box; touch-action: none; user-select: none; -webkit-user-select: none; }
-.b2-toast-t { margin: 0; font-size: 16px; font-weight: 500; line-height: 19px; color: #fff; }
+/* Chữ dài hơn 4 dòng thì gập, chạm vào mở hết tại chỗ (phoneToast.jsx). Mở rồi mà dài hơn màn thì cuộn trong khung chữ */
+.b2-toast-t { margin: 0; font-size: 16px; font-weight: 500; line-height: 19px; color: #fff; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: anywhere; }
+.b2-open .b2-toast-t { display: block; -webkit-line-clamp: none; max-height: calc(100vh - 220px); overflow-y: auto; overscroll-behavior: contain; }
+.b2-toast-in.b2-open { touch-action: pan-y; }
+/* Chữ người dùng gõ mà chưa lưu được: nhấn giữ để chọn, sao chép */
+.b2-copy,
+.b2-open { user-select: text; -webkit-user-select: text; }
 .b2-toast-b {
   position: relative;
   overflow: hidden;

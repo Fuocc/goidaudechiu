@@ -1,6 +1,7 @@
 // Dữ liệu cho màn "Lịch nhóm" trên điện thoại (Figma Group View, G1 58721:901):
 // mỗi khách một khối (dịch vụ + nhân viên), tổng tiền của nhóm, nút dưới cùng cho cả nhóm.
-import { hm12, primaryAction, vnd } from './editBooking.js';
+import { hm12, primaryAction, screenStatus, vnd } from './editBooking.js';
+import { waitingGuests } from '../home/checkInSteps.js';
 import { initialServiceIds, isPlaceholder, rowTimes, serviceLookup } from './serviceList.js';
 
 const ownName = b => b.temporary_name || b.customers?.name || '';
@@ -47,6 +48,12 @@ export function groupGuests(members = [], services = []) {
 }
 
 export const groupTotal = (guests = []) => guests.reduce((sum, g) => sum + g.total, 0);
+
+// Trạng thái của Lịch nhóm: còn khách đang chờ thì vẫn là Đã đặt, dù khách đang mở đã tới (máy khác vừa check-in riêng khách đó)
+export function groupStatus(booking, members) {
+  const status = screenStatus(booking.status);
+  return ['arrived', 'completed'].includes(status) && waitingGuests(booking, members).length ? 'booked' : status;
+}
 
 // Như nút của một lịch, riêng Đã đặt thì báo cả nhóm đã tới
 export function groupAction(status, total) {

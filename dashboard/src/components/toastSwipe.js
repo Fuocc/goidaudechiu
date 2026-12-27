@@ -30,3 +30,10 @@ export function swipeEnd({ axis, dx, dy, ms, width, firm = false }) {
   }
   return null;
 }
+
+// Chạm vào chữ của thông báo: 'open' = mở hết chữ tại chỗ (đang gập còn 4 dòng), 'keep' = không làm gì, 'pass' = như thường (đóng).
+// selecting = đang bôi đen chữ để sao chép
+export function noticeTap({ long, open, selecting = false }) {
+  if (open || selecting) return 'keep';
+  return long ? 'open' : 'pass';
+}

@@ -22,3 +22,8 @@ test('ghi chú trước còn đang gửi → so với bản đang gửi', () => 
   assert.equal(noteToSend({ typed: 'A', shown: 'A', saved: '', sending: 'A' }), null);
   assert.equal(noteToSend({ typed: '', shown: '', saved: '', sending: 'A' }), '');
 });
+
+test('cả nhóm vừa bị từ chối vì khách khác có ghi chú mới → chỉ rời ô thì không lưu, phải sửa tiếp', () => {
+  assert.equal(noteToSend({ typed: 'A', shown: 'A', saved: '', held: true }), null);
+  assert.equal(noteToSend({ typed: 'A', shown: 'A', saved: '', held: false }), 'A');
+});

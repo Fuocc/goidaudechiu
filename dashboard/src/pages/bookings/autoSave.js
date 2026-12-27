@@ -1,7 +1,7 @@
 // Tự lưu trên màn Chỉnh lịch (điện thoại): câu thông báo sau khi lưu và dữ liệu cho nút "Hoàn tác".
 import { savedPayload } from './contactSave.js';
 import { initialServiceIds, sameList, changeLines } from './serviceList.js';
-import { editChangeLines, dateLabel, hm12 } from './editBooking.js';
+import { editChangeLines, dateLabel, hm12, range12 } from './editBooking.js';
 
 const hhmm = t => String(t || '').slice(0, 5);
 const serviceIds = b => (b.service_ids?.length ? b.service_ids : initialServiceIds(b));
@@ -52,9 +52,8 @@ export function undoPayload(before, after, current, { scope } = {}) {
   } else if (customerOf(before) && before.customers && after.customers && before.customers.name !== after.customers.name) {
     p.customer_id = customerOf(current);
     p.temporary_name = current.temporary_name || null;
-    // Đã đổi tên hồ sơ khách → đổi lại tên cũ, các thông tin khác của khách giữ như hiện tại
-    const now = current.customers || after.customers;
-    p.customer_update = { name: before.customers.name, phone: now.phone || '', email: now.email || '', habits: now.habits || '' };
+    // Đã đổi tên hồ sơ khách → đổi lại tên cũ; các ô khác của hồ sơ không gửi nên máy chủ giữ nguyên
+    p.customer_update = { name: before.customers.name };
     changed = true;
   }
 
@@ -83,6 +82,25 @@ export function placementToast(before, after, { lookup = () => null, employeeNam
   if (all[0].lead.startsWith('Đổi thứ tự dịch vụ')) return 'Đổi thứ tự dịch vụ thành công';
   const { lead, value } = all[0];
   return `Đã ${lead.charAt(0).toLowerCase()}${lead.slice(1)} ${value}`.trim();
+}
+// Câu báo sau khi hoàn tác một lần lưu cả nhóm. result = trả lời của POST /bookings/undo: skipped = các khách đã được sửa
+// sau lần lưu nên giữ nguyên; clashes = về giờ cũ nhưng nhân viên đã có khách khác lúc đó;
+// names = Map(id → tên khách như trên Lịch nhóm)
+export function undoneToast(result, names = new Map()) {
+  const skipped = result?.skipped || [];
+  const kept = [...(result?.customer_skipped ? ['hồ sơ khách'] : [])];
+  const clash = clashText(result?.clashes || []);
+  if (!skipped.length && !kept.length) return clash ? `Đã hoàn tác, nhưng ${clash}` : 'Đã hoàn tác';
+  const tail = clash ? `. ${clash.charAt(0).toUpperCase()}${clash.slice(1)}` : '';
+  if (skipped.length > 2 || skipped.some(id => !names.get(id))) return `Đã hoàn tác, trừ ${skipped.length} khách đã được sửa sau đó${tail}`;
+  return `Đã hoàn tác, trừ ${[...skipped.map(id => names.get(id)), ...kept].join(' và ')} vì đã được sửa sau đó${tail}`;
+}
+function clashText(clashes) {
+  if (!clashes.length) return '';
+  const at = c => `với ${c.customer_name} lúc ${range12(c.start_time, c.end_time)}`;
+  if (clashes.length === 1) return `${clashes[0].employee_name} bị trùng lịch ${at(clashes[0])}`;
+  const more = clashes.length > 2 ? ` và ${clashes.length - 2} chỗ khác` : '';
+  return `bị trùng lịch: ${clashes.slice(0, 2).map(c => `${c.employee_name} ${at(c)}`).join(', ')}${more}`;
 }
 // Thời gian hiện thông báo (Figma B2): chữ ngắn (vừa một dòng) 2s, dài hơn 3.5s, có nút (VD Hoàn tác) 5s
 export function toastDuration(text, { action = false } = {}) {

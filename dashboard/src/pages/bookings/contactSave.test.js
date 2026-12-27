@@ -23,7 +23,7 @@ test('đổi tên khách quen → đổi hồ sơ khách, thông báo có tên m
   const r = contactSave(linked, { name: 'Chị Thúy Vy' });
   assert.equal(r.payload.customer_id, 'c1');
   assert.equal(r.payload.temporary_name, null);
-  assert.deepEqual(r.payload.customer_update, { name: 'Chị Thúy Vy', phone: '0913513846', email: 't@x.vn', habits: 'Thích nước ấm' });
+  assert.deepEqual(r.payload.customer_update, { name: 'Chị Thúy Vy' });
   assert.match(r.toast, /Chị Thúy Vy/);
 });
 

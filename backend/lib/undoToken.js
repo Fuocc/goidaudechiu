@@ -14,7 +14,7 @@ const supabase = require('../supabaseClient');
 
 // Các trường được khôi phục khi hoàn tác (cũng là các trường dùng để tính dấu vân tay). Trừ employee_picked: chỉ là
 // ghi nhận ai chọn NV, và tính vào thì nút Hoàn tác phát ra trước khi thêm cột sẽ bị từ chối
-const { RESTORE_FIELDS } = require('./bookingChange');
+const { RESTORE_FIELDS, placementSent } = require('./bookingChange');
 const UNDO_FINGERPRINT_FIELDS = RESTORE_FIELDS.filter(f => f !== 'employee_picked');
 const UNDO_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
@@ -44,17 +44,18 @@ function stableStringify(value) {
   return JSON.stringify(value === undefined ? null : value);
 }
 
-function fingerprintRow(row) {
+// fields: chỉ tính trên vài ô (action.fields, lưu ghi chú / khách đặt cả nhóm); không có → mọi ô như trước
+function fingerprintRow(row, fields = UNDO_FINGERPRINT_FIELDS) {
   if (!row) return null;
   const picked = {};
-  for (const field of UNDO_FINGERPRINT_FIELDS) picked[field] = row[field] ?? null;
+  for (const field of fields) picked[field] = row[field] ?? null;
   return crypto.createHash('sha256').update(stableStringify(picked)).digest('base64url');
 }
 
 function computeSig(action) {
-  const { type, booking_ids, snapshot, after, iat, uid, all_or_nothing } = action; // không có all_or_nothing → chữ ký như trước
+  const { type, booking_ids, snapshot, after, iat, uid, all_or_nothing, fields, customer } = action; // không có 3 ô cuối → chữ ký như trước
   return crypto.createHmac('sha256', signingKey())
-    .update(stableStringify({ type, booking_ids, snapshot, after, iat, uid, all_or_nothing }))
+    .update(stableStringify({ type, booking_ids, snapshot, after, iat, uid, all_or_nothing, fields, customer }))
     .digest('base64url');
 }
 
@@ -79,7 +80,7 @@ async function fingerprintsFor(ids) {
 async function signUndoAction(action, userId, rows) {
   try {
     const ids = Array.isArray(action.booking_ids) ? action.booking_ids : [];
-    const signed = { ...action, after: rows ? Object.fromEntries(ids.map(id => [id, fingerprintRow(rows.find(r => r.id === id))])) : await fingerprintsFor(ids), iat: Date.now(), uid: userId || null };
+    const signed = { ...action, after: rows ? Object.fromEntries(ids.map(id => [id, fingerprintRow(rows.find(r => r.id === id), action.fields)])) : await fingerprintsFor(ids), iat: Date.now(), uid: userId || null };
     signed.sig = computeSig(signed);
     return signed;
   } catch (err) {
@@ -98,6 +99,26 @@ const checkInUndo = async (result, userId) => (result.snapshot.length ? signUndo
 }, userId, result.bookings) : undefined);
 
 /**
+ * Undo cho một lần lưu cả nhóm từ dashboard (changeBooking thành công): mỗi khách về đúng ghi chú, giờ, dịch vụ, khách đặt
+ * của khách đó. Chỉ lưu ghi chú / khách đặt → chỉ trả đúng các ô đó (fields): đổi giờ hay check-in sau đó không cản hoàn tác.
+ * Lưu có ô đặt lịch → so cả lịch: khách nào đã sửa sau đó thì bỏ qua khách đó.
+ * Không khách nào khác đổi theo → undefined, dashboard hoàn tác như lưu một lịch.
+ */
+const groupSaveUndo = async (result, change, userId) => {
+  if (!result.groupUpdatedIds?.length) return undefined;
+  const fields = placementSent(change) ? undefined
+    : change.customer_update || change.customer_id !== undefined || change.temporary_name !== undefined
+      ? ['customer_id', 'temporary_name', 'notes', 'internal_note'].filter(k => k.startsWith('customer') || k === 'temporary_name' || change[k] !== undefined)
+      : ['notes', 'internal_note'].filter(k => change[k] !== undefined);
+  const snapshot = fields
+    ? result.snapshot.map(b => Object.fromEntries(['id', ...fields].map(k => [k, b[k] ?? null])))
+    : result.snapshot;
+  return signUndoAction({
+    type: 'update', booking_ids: result.snapshot.map(b => b.id), snapshot, fields, customer: result.customerChange
+  }, userId, [result.booking, ...result.groupBookings]);
+};
+
+/**
  * Chọn lịch khôi phục được từ snapshot của action. Lịch đã đổi sau thao tác (dấu vân tay khác `after`), đã hoàn tác rồi
  * hoặc đã bị xóa → bỏ qua, không ghi đè. all_or_nothing: một lịch bị bỏ qua thì bỏ qua hết.
  * @param currentById Map(id → dòng hiện tại trong DB)
@@ -109,7 +130,7 @@ function pickRestorable(action, currentById) {
   for (const row of Array.isArray(action.snapshot) ? action.snapshot : []) {
     if (!row || typeof row.id !== 'string' || !ids.includes(row.id)) continue; // chỉ lịch thuộc đúng action này
     const current = currentById.get(row.id);
-    if (current && fingerprintRow(current) === action.after[row.id]) rows.push({ current, snapshot: row });
+    if (current && fingerprintRow(current, action.fields) === action.after[row.id]) rows.push({ current, snapshot: row });
     else skipped.push(row.id);
   }
   if (action.all_or_nothing && skipped.length) return { rows: [], skipped: [...rows.map(r => r.current.id), ...skipped] };
@@ -146,6 +167,7 @@ module.exports = {
   fingerprintRow,
   signUndoAction,
   checkInUndo,
+  groupSaveUndo,
   pickRestorable,
   verifyUndoAction,
   signingKey,       // dùng chung cho token xác nhận của AI (lib/confirmToken.js)

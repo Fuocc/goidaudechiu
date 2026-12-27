@@ -74,8 +74,7 @@ test('lịch vừa check-in thay lịch cũ, giữ hồ sơ khách mà trả l�
 });
 
 test('thông báo sau check-in', () => {
-  assert.equal(checkInText('Chị Lan', 1), 'Đã check-in Chị Lan');
-  assert.equal(checkInText('Chị Hoa', 3), 'Đã check-in nhóm Chị Hoa (3 người)');
+  assert.equal(checkInText('Chị Lan'), 'Đã check-in Chị Lan');
 });
 
 test('khung chờ ở Home: chỉ khi ngày + chi nhánh đang xem chưa tải; tải lại đúng ngày đó thì giữ các dòng', () => {

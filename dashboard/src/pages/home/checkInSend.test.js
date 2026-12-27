@@ -145,3 +145,31 @@ test('lịch trên máy đã cũ thì tải lại: vừa thay đổi, không cò
   assert.equal(needsReload(no(404)), true);
   for (const err of [no(409, 'BOOKING_CONFLICT'), no(400), no(500), { slow: true }, new Error('Failed to fetch')]) assert.equal(needsReload(err), false);
 });
+
+// Máy chủ check-in cả nhóm một lần hoặc không ai → có khách đã tới, có khách còn chờ nghĩa là máy khác đã check-in một người
+const friend = row('b', 'confirmed');
+for (const [who, mixed] of [['khách được chạm', [row('a', 'arrived'), friend]], ['khách kia', [row('a', 'confirmed'), row('b', 'arrived')]]]) {
+  test(`nhóm: máy khác đã check-in ${who}, lệnh của mình không tới nơi → gửi lại một lần cho người còn chờ, không báo nhầm là đã xong`, async () => {
+    const rest = { bookings: [row('x', 'arrived')], checked_in: 1, undo: { sig: 's' } };
+    let n = 0;
+    const { go, log } = setup({ send: async () => { if (n++ === 0) throw new TypeError('Failed to fetch'); return rest; }, look: [mixed] });
+    assert.equal(await go([booking, friend]), rest);
+    assert.deepEqual(log, ['send', 'look', 'send']);
+  });
+}
+
+test('nhóm: gửi lại cho người còn chờ mà vẫn không có trả lời → chưa rõ; lần bấm sau xem trước rồi mới gửi', async () => {
+  const mixed = [row('a', 'arrived'), friend];
+  let n = 0;
+  const { go, log } = setup({ send: async () => { if (n++ < 2) throw new TypeError('Failed to fetch'); return { bookings: [], checked_in: 1 }; }, look: [mixed, mixed] });
+  await assert.rejects(go([booking, friend]), e => e.unsure === true);
+  assert.equal((await go([booking, friend])).checked_in, 1);
+  assert.deepEqual(log, ['send', 'look', 'send', 'look', 'send']);
+});
+
+test('nhóm: gửi lại mà máy chủ từ chối (trùng lịch) → đưa đúng lời từ chối để hỏi "Vẫn lưu?"', async () => {
+  const clash = Object.assign(new Error('Trùng lịch'), { status: 409, data: { code: 'BOOKING_CONFLICT' } });
+  let n = 0;
+  const { go } = setup({ send: async () => { throw n++ ? clash : new TypeError('Failed to fetch'); }, look: [[row('a', 'arrived'), friend]] });
+  await assert.rejects(go([booking, friend]), e => e === clash);
+});

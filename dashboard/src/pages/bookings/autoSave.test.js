@@ -9,7 +9,7 @@ const saved = {
   notes: 'cũ', customer_id: 'c1', temporary_name: null, customers: cust
 };
 
-test('hoàn tác đổi giờ: trả giờ / ngày / nhân viên cũ, giữ ghi chú đang có', () => {
+test('hoàn tác đổi giờ: chỉ gửi giờ / ngày / nhân viên cũ, không gửi ghi chú hay khách (máy chủ giữ bản mới nhất)', () => {
   const after = { ...saved, booking_date: '2026-12-02', start_time: '17:00:00', end_time: '18:30:00', employee_id: 'e2' };
   const current = { ...after, notes: 'mới hơn' }; // ghi chú lưu sau đó không bị hoàn tác theo
   const p = undoPayload(saved, after, current);
@@ -17,8 +17,7 @@ test('hoàn tác đổi giờ: trả giờ / ngày / nhân viên cũ, giữ ghi 
   assert.equal(p.start_time, '15:20');
   assert.equal(p.end_time, '16:50');
   assert.equal(p.employee_id, 'e1');
-  assert.equal(p.notes, 'mới hơn');
-  assert.equal(p.customer_id, 'c1');
+  for (const k of ['notes', 'customer_id', 'temporary_name', 'customer_update']) assert.equal(k in p, false, k);
   assert.equal(p.service_ids, undefined); // danh sách dịch vụ không đổi → không gửi
 });
 
@@ -47,7 +46,7 @@ test('hoàn tác ghi chú: chỉ gửi ghi chú, không gửi giờ', () => {
 test('hoàn tác đổi tên hồ sơ khách: gửi customer_update với tên cũ', () => {
   const after = { ...saved, customers: { ...cust, name: 'Chị Thúy Vy' } };
   const p = undoPayload(saved, after, after);
-  assert.deepEqual(p.customer_update, { name: 'Chị Thúy', phone: '0913513846', email: 't@x.vn', habits: 'Thích nước ấm' });
+  assert.deepEqual(p.customer_update, { name: 'Chị Thúy' });
   assert.equal(p.customer_id, 'c1');
 });
 

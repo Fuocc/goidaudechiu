@@ -14,8 +14,8 @@ const {
   releaseActiveHoldsForIp, checkSlotBudget, computeSpamFlag
 } = require('../lib/antiSpam');
 const { checkInBooking } = require('../lib/checkIn');
-const { changeBooking, staffChange, changeStatus, restoreBookings, leaveGroup, planNewServices } = require('../lib/bookingChange');
-const { UNDO_MAX_AGE_MS, fingerprintRow, verifyUndoAction, signUndoAction, checkInUndo, pickRestorable } = require('../lib/undoToken');
+const { changeBooking, staffChange, changeStatus, restoreBookings, restoreCustomer, leaveGroup, planNewServices } = require('../lib/bookingChange');
+const { UNDO_MAX_AGE_MS, fingerprintRow, verifyUndoAction, signUndoAction, checkInUndo, groupSaveUndo, pickRestorable } = require('../lib/undoToken');
 const { SERVICE_LIST_SELECT, withServiceList, serviceNames } = require('../lib/serviceList');
 
 // ---- Kiểm tra dữ liệu đầu vào (dùng cho request từ landing page / chưa đăng nhập) ----
@@ -537,6 +537,7 @@ router.delete('/hold', async (req, res) => {
  *    booking engine, không hỏi "Vẫn lưu?", giường cũ đã có người → giường trống khác
  * Lịch đã bị thay đổi sau thao tác của AI (dấu vân tay khác `after`) sẽ bị bỏ qua, không ghi đè.
  * Action có all_or_nothing (check-in từ Home): một lịch đã đổi thì không khôi phục lịch nào của action đó.
+ * Action có fields (lưu ghi chú / khách đặt cả nhóm): chỉ so và trả các ô đó. Có customer: trả cả hồ sơ khách.
  * Các action được hoàn tác theo thứ tự ngược (thao tác sau cùng hoàn tác trước).
  */
 router.post('/undo', async (req, res) => {
@@ -556,6 +557,8 @@ router.post('/undo', async (req, res) => {
     const restored = [];
     const deleted = [];
     const skipped = [];
+    const clashes = []; // về giờ cũ nhưng NV đã có khách khác lúc đó: vẫn hoàn tác, dashboard báo ai và lúc nào
+    let customer; // hồ sơ khách của lần lưu cả nhóm: 'restored' | 'changed'
 
     for (const action of [...actions].reverse()) {
       const ids = (Array.isArray(action?.booking_ids) ? action.booking_ids : [])
@@ -595,18 +598,20 @@ router.post('/undo', async (req, res) => {
         // Lịch đã có người sửa sau thao tác (hoặc đã hoàn tác rồi / đã bị xóa) → không ghi đè
         const { rows, skipped: changed } = pickRestorable({ ...action, booking_ids: ids }, currentById);
         skipped.push(...changed);
+        customer = await restoreCustomer(supabase, action.customer) || customer; // trước lịch: realtime gửi tên đã trả lại
         // Cả nhóm khôi phục trong 1 bước, qua Booking change (booking engine, không hỏi "Vẫn lưu?")
-        const { restoredIds, failedIds } = await restoreBookings(supabase, { rows, broadcast });
+        const { restoredIds, failedIds, clashes: busy } = await restoreBookings(supabase, { rows, broadcast });
         restored.push(...restoredIds);
         skipped.push(...failedIds);
+        clashes.push(...busy);
       }
     }
 
-    if (restored.length === 0 && deleted.length === 0) {
+    if (restored.length === 0 && deleted.length === 0 && customer !== 'restored') {
       return res.status(409).json({ success: false, error: 'Lịch hẹn đã thay đổi hoặc không còn tồn tại, không thể hoàn tác.' });
     }
 
-    res.json({ success: true, restored, deleted, skipped });
+    res.json({ success: true, restored, deleted, skipped, clashes, ...(customer === 'changed' ? { customer_skipped: true } : {}) });
   } catch (err) {
     console.error('[undo] error:', err);
     res.status(500).json({ success: false, error: err.message });
@@ -643,7 +648,8 @@ router.get('/:id', async (req, res) => {
  * PUT /api/bookings/:id — nhân viên sửa 1 lịch (sửa chi tiết, kéo thả trên lịch)
  * Body: { service_id | service_ids (danh sách có thứ tự, #38), branch_id, start_time, employee_id (bắt buộc, null = chưa xếp NV),
  *         end_time?, booking_date?, notes?, internal_note?, customer_id?, temporary_name?,
- *         customer_update? { name, phone, email, habits }, allow_conflict? (đã bấm "Vẫn lưu"),
+ *         customer_update? { name, phone, email, habits } (ô không gửi thì giữ), seen? (giá trị lúc bắt đầu gõ → 409 FIELD_CHANGED
+ *         khi đã được sửa ở nơi khác), allow_conflict? (đã bấm "Vẫn lưu"),
  *         scope? ('group' = Cả nhóm | 'booking' = Chỉ khách này) }
  * Chỉ sửa ghi chú / khách đặt → không cần (và không nên) gửi ô đặt lịch nào: các ô đó giữ nguyên trong database.
  * Adapter: dịch request thành 1 Booking change (lib/bookingChange › staffChange).
@@ -651,7 +657,7 @@ router.get('/:id', async (req, res) => {
  */
 router.put('/:id', async (req, res) => {
   try {
-    const { change, error } = staffChange(req.body);
+    const { change, seen, error } = staffChange(req.body);
     if (error) return res.status(400).json({ error });
 
     const result = await changeBooking(supabase, {
@@ -659,6 +665,7 @@ router.put('/:id', async (req, res) => {
       bookingId: req.params.id,
       scope: scopeOf(req.body),
       change,
+      seen,
       confirm: req.body.allow_conflict === true,
       broadcast: getBroadcast(req)
     });
@@ -666,7 +673,9 @@ router.put('/:id', async (req, res) => {
     if (result.code === 'BOOKING_CONFLICT') return respondConflict(res, result);
     if (!result.ok) return res.status(result.status).json({ code: result.code, error: result.error });
 
-    res.json({ ...result.booking, oldBooking: result.before, group_updated_ids: result.groupUpdatedIds, group_failed_count: 0 });
+    // Lưu cả nhóm: "Hoàn tác" trả lại đúng của từng khách (qua POST /bookings/undo), không chép của khách đầu sang mọi người
+    const undo = await groupSaveUndo(result, change, req.auth?.id);
+    res.json({ ...result.booking, oldBooking: result.before, group_updated_ids: result.groupUpdatedIds, group_failed_count: 0, undo });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
