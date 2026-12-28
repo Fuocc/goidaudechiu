@@ -48,7 +48,7 @@ export default function CustomerPickerScreen({ open, query = '', currentId = nul
 
   useBackClose(open, () => onClose(), LEVEL.picker);
   return (
-    <SelectScreen open={open} art={art} title="Chọn khách hàng" className="ss-cust" onBack={() => onClose()} onRefresh={refresh} scrollRef={scrollRef}
+    <SelectScreen open={open} art={art} tint="#759bfa" title="Chọn khách hàng" className="ss-cust" onBack={() => onClose()} onRefresh={refresh} scrollRef={scrollRef}
       search={{ value: q, onChange: setQ, placeholder: 'Tìm kiếm tên khách hàng hoặc SĐT' }}
       footer={(
         <div className="ss-foot">

@@ -11,7 +11,11 @@
 /* Hình đầu trang: cao 78 (+ tai thỏ), hình phủ thêm 20px dưới góc bo của tấm trắng */
 .ss-hero { position: relative; flex-shrink: 0; touch-action: none; box-sizing: border-box; height: calc(78px + env(safe-area-inset-top)); padding: calc(14px + env(safe-area-inset-top)) 16px 16px; }
 .ss-art { position: absolute; left: 0; top: env(safe-area-inset-top); width: 100%; height: 110px; object-fit: cover; object-position: right top; pointer-events: none; user-select: none; }
-.ss-hero::before { content: ''; position: absolute; left: 0; right: 0; top: -160px; height: calc(160px + env(safe-area-inset-top)); background: #fff; } /* dài thêm 160: kéo đầu trang xuống vẫn kín */
+/* Kéo xuống để tải lại (chủ 28/12): hình giữ nguyên cỡ, đi cùng tấm trắng; phần hở ra phía trên là sọc nối liền với hình, không phải nền trắng.
+   Hình sọc 1125×480 chỉ có nét trắng, màu nền là màu của từng màn (tint). Cao hơn quãng kéo xa nhất (PULL.max) */
+.ss-stripes { position: absolute; left: 0; bottom: calc(100% - env(safe-area-inset-top) - 1px); width: 100%; aspect-ratio: 1125 / 480; background-size: 100% auto; background-position: 0 100%; pointer-events: none; }
+/* Vùng tai thỏ: trắng, đứng yên khi kéo */
+.ss-notch { position: absolute; left: 0; right: 0; top: 0; height: env(safe-area-inset-top); background: #fff; pointer-events: none; }
 .ss-back { position: relative; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 15px; background: rgba(255, 255, 255, .5); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); cursor: pointer; }
 
 /* Tấm trắng */

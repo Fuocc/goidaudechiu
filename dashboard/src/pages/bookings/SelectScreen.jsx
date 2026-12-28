@@ -4,30 +4,35 @@ import { installTapRipple } from '../../components/motion/tapRipple';
 import { usePhoneTopColor } from '../../hooks/usePhoneTopColor';
 import { useKeyboardView } from '../../hooks/useKeyboardView';
 import { usePullRefresh } from '../../hooks/usePullRefresh';
+import { PULL } from '../../utils/pullRefresh';
 import { PullIcon, PullLine } from '../../components/PullRefresh';
 import { TOP_LEVEL } from '../../utils/phoneTopColor';
+import stripes from '../../assets/edit-booking/sheet-stripes.webp';
 import '../../styles/service-editor.css';
 import '../../styles/select-screen.css';
 
 // Khung chung của các màn "Chọn …" trên điện thoại (Figma Select 58744:989: S2 nhân viên, S3/S4 dịch vụ, S5 giờ).
 // Trượt vào từ bên phải. Trên: hình đầu trang (bản dựng sẵn từ Figma) và nút quay lại kính mờ 48px.
+// tint = màu nền của hình: kéo xuống thì phần hở ra phía trên là sọc cùng màu, nối liền với hình.
 // Dưới: tấm trắng bo 20 gồm phần đầu (tiêu đề + ô tìm, hoặc head tùy ý; false = không có), phần cuộn và thanh dưới cùng.
 // onRefresh() → Promise: kéo xuống ở đầu trang để tải lại; chữ đang tìm và thứ đang chọn giữ nguyên. Không có = màn không kéo được (form Thêm khách).
-export default function SelectScreen({ open, art, label, title, head, search, onBack, onRefresh, scrollRef, footer, className = '', children }) {
+export default function SelectScreen({ open, art, tint, label, title, head, search, onBack, onRefresh, scrollRef, footer, className = '', children }) {
   const inputRef = useRef(null);
-  const heroRef = useRef(null);
+  const notchRef = useRef(null);
   const frameRef = useRef(null);
   const ownScrollRef = useRef(null);
   const listRef = scrollRef || ownScrollRef;
   useKeyboardView(open, frameRef, listRef); // gõ: nút dưới cùng nằm sau bàn phím
-  usePhoneTopColor(open, heroRef, TOP_LEVEL.picker, '::before'); // vùng tai thỏ tô bằng .ss-hero::before
-  usePullRefresh(open && !!onRefresh, frameRef, listRef, onRefresh);
+  usePhoneTopColor(open, notchRef, TOP_LEVEL.picker); // vùng tai thỏ tô bằng .ss-notch
+  usePullRefresh(open && !!onRefresh, frameRef, listRef, onRefresh, PULL.near);
   useEffect(() => { installTapRipple(); }, []);
 
   return (
     <div className={`ss ${className} ${open ? 'open' : ''}`} aria-hidden={!open} data-pull-frame ref={frameRef} role="dialog" aria-label={label || title}>
-      <div className="ss-hero" data-pull="move" ref={heroRef}>
-        <img className="ss-art" data-pull="art" src={art} alt="" aria-hidden="true" />
+      <div className="ss-hero" data-pull="move">
+        <span className="ss-stripes" style={{ backgroundColor: tint, backgroundImage: `url(${stripes})` }} aria-hidden="true" />
+        <span className="ss-notch" data-pull="stay" ref={notchRef} aria-hidden="true" />
+        <img className="ss-art" src={art} alt="" aria-hidden="true" />
         <button type="button" className="ss-back tap" aria-label="Quay lại" onClick={onBack}>
           <CaretLeft size={26} color="#1C1A17" />
         </button>

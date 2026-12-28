@@ -17,8 +17,11 @@
 /* Trang danh sách kiểu cũ không có tấm trắng bo góc: vạch thẳng trên đầu trang */
 .pr-page { position: relative; }
 .pr-page > .pr-line { top: -14px; height: 2px; border-width: 2px 0 0; border-radius: 0; -webkit-mask-image: none; mask-image: none; }
-/* Hình đầu trang giãn lên trên, giữ mép dưới và mép phải */
-[data-pull="art"] { transform-origin: 100% 100%; }
+/* Đang ở đầu trang: kéo xuống là của mình, trình duyệt chỉ được cuộn nội dung lên. Thiếu dòng này thì máy trả lời cú kéo đầu tiên chậm một chút là
+   trình duyệt giành lấy để cuộn, kéo không có gì xảy ra (Home và Thông báo trên điện thoại của chủ, 28/12). Đầu các màn "Chọn …" không bị vì có touch-action: none.
+   Máy không hiểu pan-down (iPhone) thì bỏ qua dòng này, chạy như cũ */
+.ph-home[data-pull-top] { touch-action: pan-down; }
+.ph-home[data-pull-top] .ph-week, .nt[data-pull-top] .nt-list, .nt[data-pull-top] .nt-state, .ss[data-pull-top] .ss-scroll { touch-action: pan-x pan-down; }
 /* Home và các trang danh sách: tắt kiểu kéo để tải lại cả trang của trình duyệt */
 html:has(.ph-home, .pr-page) { overscroll-behavior-y: contain; }
 @media (prefers-reduced-motion: reduce) {

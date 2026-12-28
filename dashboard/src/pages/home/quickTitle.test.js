@@ -167,13 +167,13 @@ test('cb + số: theo mã nếu có, không thì combo mang số đó', () => {
   assert.deepEqual([r.name, r.guests, r.here, r.serviceIds], ['', 2, true, ['c17']]);
 });
 test('câu mẫu trong ô trống đọc đúng như gõ', () => {
-  assert.equal(EXAMPLES[0], 'Đặt lịch mới'); // chủ 26/12
+  assert.equal(EXAMPLES[0], 'Tạo lịch mới'); // chủ 28/12
   assert.ok(EXAMPLES.every(t => !/(\.\.\.|…)$/.test(t)));
   const r = EXAMPLES.slice(1).map(t => readTitle(t, C, E, o));
   assert.deepEqual([r[0].name, r[0].guests, r[0].time], ['Anh Thành', 2, '17:30']);
   assert.deepEqual([r[1].name, r[1].date, r[1].time], ['Chị Linda', '2026-12-26', '15:00']);
   assert.deepEqual([r[2].name, r[2].guests, r[2].serviceIds], ['', 2, ['c17']]);
-  assert.equal(EXAMPLES[4], 'Nhập thông tin lịch');
+  assert.equal(EXAMPLES.length, 4); // chủ 28/12: bỏ "Nhập thông tin lịch"
 });
 test('"Bây giờ" = mốc 5 phút tới, tính theo phút, không qua nửa đêm', () => {
   const at = (h, m) => { const x = nowMark(h * 60 + m); return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };

@@ -8,6 +8,7 @@ import { phoneToast } from '../phoneToast';
 import { createNotifCards } from './notifCards';
 import { PullIcon, PullLine } from '../PullRefresh';
 import { usePullRefresh } from '../../hooks/usePullRefresh';
+import { PULL } from '../../utils/pullRefresh';
 import '../../styles/notifications.css';
 
 // Màn Thông báo trên điện thoại (Figma N1–N5, #57). Máy tính vẫn dùng NotificationPanel.
@@ -22,7 +23,7 @@ export default function NotificationScreen({ items, loading, failed, closing, on
   on.current = { read: onRead, remove: onRemove, open: onOpen };
 
   usePhoneTopColor(true, root, TOP_LEVEL.notifications);
-  usePullRefresh(!closing && !menuOpen, root, list, onRefresh);
+  usePullRefresh(!closing && !menuOpen, root, list, onRefresh, PULL.near);
   useBackClose(menuOpen, () => cards.current?.closeMenu(), LEVEL.sheet);
 
   useLayoutEffect(() => {

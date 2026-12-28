@@ -106,7 +106,7 @@ export default function CreateCustomerScreen({ open, query = '', onClose, onSave
 
   return (
     <>
-      <SelectScreen open={open} art={art} label="Thêm khách hàng mới" head={false} className="cf" onBack={back} scrollRef={scrollRef}
+      <SelectScreen open={open} art={art} tint="#759bfa" label="Thêm khách hàng mới" head={false} className="cf" onBack={back} scrollRef={scrollRef}
         footer={(
           <div className="ss-foot">
             <button type="submit" form="new-customer" className="ss-btn dark tap tap-light" disabled={saving}>

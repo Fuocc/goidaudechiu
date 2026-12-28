@@ -5,19 +5,23 @@ export const PULL = {
   give: 0.7,     // càng nhỏ càng nặng tay
   trigger: 56,   // buông tay từ đây trở đi thì tải lại; chưa tới thì chỉ nảy về
   slop: 6,       // ngón tay đi chừng này mới tính là kéo
-  rest: 300      // đặt yên lâu hơn rồi mới kéo = đang giữ (mở khay, nhấc thẻ), không phải kéo để tải lại (ms)
+  near: 64       // trang mới cuộn xuống chừng này thì vẫn coi như ở đầu trang: kéo một mạch là vừa cuộn về vừa tải lại (thanh địa chỉ của Chrome cao 56)
 };
 
 // Ngón tay đi dy px → màn đi bao nhiêu: ghì dần, không quá max. pullBack là chiều ngược lại, để bắt lại giữa chừng không giật
 export const pullTo = dy => (dy <= 0 ? 0 : PULL.max * (1 - 1 / (1 + (dy * PULL.give) / PULL.max)));
 export const pullBack = y => (y <= 0 ? 0 : (PULL.max / PULL.give) * (1 / (1 - Math.min(y, PULL.max * 0.99) / PULL.max) - 1));
 
-// null = chưa rõ, 'pull' = kéo xuống, 'no' = cuộn lên, vuốt ngang hoặc đang giữ → để màn lo như thường
-export function pullAxis({ dx, dy, rested }) {
+// null = chưa rõ, 'pull' = kéo xuống, 'no' = cuộn lên hoặc vuốt ngang → để màn lo như thường.
+// Kéo chậm vẫn là kéo; chạm giữ thì màn tự mở khay và tắt kéo
+export function pullAxis({ dx, dy }) {
   if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return null;
-  if (rested > PULL.rest || dy <= 0 || Math.abs(dx) > dy) return 'no';
+  if (dy <= 0 || Math.abs(dx) > dy) return 'no';
   return 'pull';
 }
+
+// Bắt đầu kéo khi trang đang cuộn xuống `from`: phần đầu của cú kéo cuộn trang về, phần còn lại mới kéo màn xuống
+export const pullSplit = (from, dy) => ({ scroll: Math.max(0, from - dy), pull: Math.max(0, dy - from) });
 
 // Hình tròn trong khoảng trống: rõ dần và quay theo ngón tay, đủ xa thì hiện hẳn
 export function pullIcon(y) {

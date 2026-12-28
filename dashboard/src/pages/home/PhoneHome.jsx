@@ -22,6 +22,7 @@ import WeekStrip from './WeekStrip';
 import { Bars, DayHead, Section, tapProps } from './HomeFrame';
 import { PullIcon, PullLine } from '../../components/PullRefresh';
 import { usePullRefresh } from '../../hooks/usePullRefresh';
+import { PULL } from '../../utils/pullRefresh';
 import { FULL, QUICK, endBoot, tapAllowed } from './homeLoading';
 import { shownAt, snapshot, toBars, toRows } from './homeReveal';
 import { landing, mergeCheckedIn } from './checkInLanding';
@@ -280,7 +281,7 @@ export default function PhoneHome({
   // Check-in xong (arrivals từ Bookings): mèo mang dấu ✓ tới chỗ mới của khách. Mỗi lần check-in chạy đúng một lần,
   // vẽ lại hay tải lại dữ liệu giữa chừng không làm chạy lại. { id, ids, landed, updated }: ids = khách đang chờ kết quả, landed = khách thật sự được check-in lần này
   const homeRef = useRef(null);
-  usePullRefresh(showBar && !chatOpen, homeRef, null, onRefresh); // khay hoặc màn khác đang mở đè lên thì không kéo Home
+  usePullRefresh(showBar && !chatOpen, homeRef, null, onRefresh, PULL.near); // khay hoặc màn khác đang mở đè lên thì không kéo Home
   const fxRef = useRef(null);
   const flights = useRef(new Map());
   const slide = useRef(null); // đổi danh sách và cho các phần trượt tới chỗ mới

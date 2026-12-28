@@ -36,7 +36,7 @@ export default function StaffPickerScreen({ open, rows, current, confirm = false
 
   useBackClose(open, () => onClose(undefined), LEVEL.picker);
   return (
-    <SelectScreen open={open} art={art} title="Chọn nhân viên" onBack={() => onClose(undefined)} onRefresh={refresh} scrollRef={scrollRef}
+    <SelectScreen open={open} art={art} tint="#ebaaeb" title="Chọn nhân viên" onBack={() => onClose(undefined)} onRefresh={refresh} scrollRef={scrollRef}
       search={{ value: q, onChange: setQ, placeholder: 'Tìm kiếm tên nhân viên' }}
       footer={(
         <div className="ss-foot">

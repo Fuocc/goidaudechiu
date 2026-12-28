@@ -2,6 +2,7 @@
 // mấy số bay từ ô tên xuống số điện thoại ở dòng khách, tên khép lại, chữ khác ("c" → "Chị") cuộn lên.
 // Chỉ là hình vẽ đè lên trong chưa tới 1 giây: chữ thật trong ô và việc lưu không phụ thuộc vào nó. Đổi số ở đây là đổi cảm giác.
 const APP = 'cubic-bezier(.3,.75,.1,1)', GO = 'cubic-bezier(.45,0,.25,1)';
+const LAND_GAP = 4; // nền của mấy số đang bay cách số điện thoại (px)
 const FLY = 620, CLOSE = { delay: 170, duration: 560 }, SWAP = { delay: 190, duration: 460 };
 const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -73,8 +74,9 @@ export function runName(field, name, snap, target) {
     Object.assign(fly.style, { left: `${snap.from.left}px`, top: `${snap.from.top}px` });
     field.closest('.eb').append(fly);
     const k = to.height / snap.from.height;
-    fly.animate([{ transform: 'none', opacity: 1, easing: GO }, { transform: `translate(${to.left - snap.from.left}px, ${to.top - snap.from.top}px) scale(${k})`, opacity: 1, offset: 0.84 },
-      { transform: `translate(${to.left - snap.from.left}px, ${to.top - snap.from.top}px) scale(${k})`, opacity: 0 }], { duration: FLY + 120, fill: 'both' });
+    // Dừng và tan ngay phía trên số điện thoại, không đè lên số nào (chủ 28/12): mấy số ở dòng khách đã sáng sẵn, tới lúc đó thì nhún một cái
+    const land = `translate(${to.left - snap.from.left}px, ${to.top - to.height - LAND_GAP - snap.from.top}px) scale(${k})`;
+    fly.animate([{ transform: 'none', opacity: 1, easing: GO }, { transform: land, opacity: 1, offset: 0.7 }, { transform: land, opacity: 0, offset: 0.84 }, { transform: land, opacity: 0 }], { duration: FLY + 120, fill: 'both' });
   }
   let timer = 0;
   const stop = () => {

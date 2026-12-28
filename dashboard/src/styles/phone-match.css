@@ -1,5 +1,7 @@
 /* Mấy số vừa gõ, sáng lên trong số điện thoại của khách. Cùng màu với chữ đã hiểu ở "Lịch mới" */
-.pm-hit { position: relative; isolation: isolate; color: #055c5b; }
+/* Nền sáng rộng hơn mấy số một chút: nằm dưới cả số điện thoại, không che số bên cạnh (chủ 28/12) */
+.pm-num { isolation: isolate; }
+.pm-hit { position: relative; color: #055c5b; }
 .pm-hit::before { content: ''; position: absolute; z-index: -1; inset: -1px -3px; border-radius: 6px; background: #e7efe6; }
 /* Nút chọn khách trong khay hỏi: tên, rồi số */
 .pm-opt { font-weight: 400; }

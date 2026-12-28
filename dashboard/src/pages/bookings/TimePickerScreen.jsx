@@ -108,7 +108,7 @@ export default function TimePickerScreen({ open, date, start, duration, employee
 
   useBackClose(open, () => onClose(undefined), LEVEL.picker);
   return (
-    <SelectScreen open={open} art={art} label="Chọn ngày và giờ" onBack={() => onClose(undefined)} onRefresh={data ? refresh : undefined} scrollRef={scrollRef}
+    <SelectScreen open={open} art={art} tint="#fb9095" label="Chọn ngày và giờ" onBack={() => onClose(undefined)} onRefresh={data ? refresh : undefined} scrollRef={scrollRef}
       head={(
         <button type="button" className="ss-date tap" aria-haspopup="dialog" onClick={() => setDateOpen(true)}>
           <span><Roll text={dateLabel(day).replace(' tháng ', ' thg ')} /></span>

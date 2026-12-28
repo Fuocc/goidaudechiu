@@ -164,7 +164,7 @@ Words as in `GLOSSARY.md`: **Booking** = one guest, **Group** = Bookings of gues
 - **Saved straight as "Đã tới":** a walk-in ("kl") for now, with a Service and a therapist chosen. Only the first guest of a Group.
 - **Draft:** closing with text keeps it for 5 minutes, in that browser tab and for that branch only; a dot on + shows it. Cleared after saving that booking and on sign-out. Several can wait: + opens the newest, then the older ones. Another booking being typed or saved never touches a waiting draft or its "Thử lại". "Thử lại" tapped while another booking is being saved is sent right after it, unless that same booking was saved meanwhile.
 - **Saved differently from what was asked** (an older server): the saved Lịch nhóm, or Chỉnh lịch for one guest, opens with "Đã lưu, nhưng khác với bạn chọn".
-- **Empty line:** starts at "Đặt lịch mới", then four examples, 5 seconds each. No placeholder on the sheet or its pickers ends in dots.
+- **Empty line:** starts at "Tạo lịch mới" (owner 28/12), then three examples, 5 seconds each. No placeholder on the sheet or its pickers ends in dots.
 - Home's free therapists: when the time left is shorter than the longest Service, the row says how many minutes ("Rảnh 45 phút tới 3:15 PM").
 
 ## Time limits (agreed 23/10)

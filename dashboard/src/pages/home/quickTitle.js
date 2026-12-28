@@ -859,8 +859,8 @@ export const pillsOf = (marks, text) => marks.reduce((list, m) => {
   return pair ? [...list.slice(0, -1), { start: last.start, end: m.end, marks: [...last.marks, m] }] : [...list, { start: m.start, end: m.end, marks: [m] }];
 }, []);
 
-// Câu mẫu lần lượt hiện trong ô trống (chủ chọn 25/12)
-export const EXAMPLES = ['Đặt lịch mới', 'Anh Thành 2ng 5h30', 'Chị Linda mai 3h', '2kl cb17', 'Nhập thông tin lịch'];
+// Câu mẫu lần lượt hiện trong ô trống (chủ chọn 25/12, sửa 28/12)
+export const EXAMPLES = ['Tạo lịch mới', 'Anh Thành 2ng 5h30', 'Chị Linda mai 3h', '2kl cb17'];
 
 // "Bây giờ" = mốc 5 phút tới, tính theo phút (14:45:59 vẫn là 14:45), không qua nửa đêm
 export const nowMark = minutes => Math.min(Math.ceil(minutes / 5) * 5, 23 * 60 + 55);

@@ -72,7 +72,7 @@ export default function ServicePickerSheet({ open, services, initial, focusId, o
   const shown = cats.filter(c => counts[c]);
 
   return (
-    <SelectScreen open={open} art={art} title="Chọn dịch vụ" onBack={finish} onRefresh={onRefresh} scrollRef={scrollRef}
+    <SelectScreen open={open} art={art} tint="#1dbf92" title="Chọn dịch vụ" onBack={finish} onRefresh={onRefresh} scrollRef={scrollRef}
       search={{ value: q, onChange: setQ, placeholder: 'Tìm kiếm dịch vụ bằng tên hoặc mã' }}
       footer={(
         <div className={`ss-foot ${sum.count ? 'line' : ''}`}>
