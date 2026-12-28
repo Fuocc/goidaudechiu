@@ -15,11 +15,14 @@ import Roll from '../../components/motion/Roll';
 import { rubber, runSpring } from '../../components/motion/spring';
 import { fullHeight, isKeyboardOpen } from '../../utils/keyboardView';
 import TitleField from './TitleField';
-import { arrivedGuests, bothTitles, clearCode, fullTitle, keepIds, keptParts, moveOff, nowMark, pickWord, pillsOf, readTitle, withWord, shortDate, shortTime } from './quickTitle';
+import { arrivedGuests, bothTitles, clearCode, exactTime, fullTitle, keepIds, keptParts, moveOff, nowMark, pickWord, pillsOf, readTitle, withWord, shortDate, shortTime } from './quickTitle';
+import { choose, manyText } from '../bookings/phoneMatch';
+import { usePhoneMatch } from '../../hooks/usePhoneMatch';
+import PhoneMark from '../../components/PhoneMark';
 import { MAX_GUESTS, guestRow, peekAt, restAt, startDay } from './quickSheet';
 import './quickCreate.css';
 
-const EMPTY = { customer: null, date: null, time: null, staff: null, service: [] };
+const EMPTY = { customer: null, date: null, time: null, staff: null, service: [], byPhone: null }; // byPhone: đã trả lời "khách nào có số này" { digits, customer }, customer null = khách mới
 const BLANK = { text: '', caret: 0, off: [], keep: keepIds({ list: [], ids: [], next: 0 }, '') };
 const toMin = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
 const hhmm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -188,7 +191,18 @@ export default function QuickCreateSheet({ open, init, today, homeDay = today, s
   };
   // Đọc ngay theo từng chữ: nền sáng, các dòng và biểu tượng đổi cùng lúc
   const live = useMemo(() => read(title.text, title.off, { caret: title.caret }), [title, set, services, employees, today, viewDate, now, held]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pills = useMemo(() => pillsOf(live.marks, title.text), [live, title.text]);
+  // Vài số điện thoại gõ kèm tên → khách đã lưu (docs/booking-rules.md). Dòng chữ giữ nguyên, chỉ dòng Khách đổi
+  const { found, look } = usePhoneMatch(set.customer ? null : live.phone, open);
+  const byPhone = (r, s, list) => {
+    if (s.customer || !r.phone) return { customer: s.customer };
+    if (s.byPhone?.digits === r.phone.digits) return { customer: s.byPhone.customer };
+    const c = choose(r.phone, list || {});
+    return { customer: c.kind === 'pick' ? c.customer : null, ask: c.kind === 'ask' ? c : null };
+  };
+  const match = byPhone(live, set, found), guest = match.customer;
+  const lit = live.phone && (guest || match.ask) ? { type: 'phone', value: live.phone.digits, start: live.phone.start, end: live.phone.end } : null;
+  const marks = useMemo(() => (lit ? [...live.marks, lit].sort((a, b) => a.start - b.start) : live.marks), [live, lit?.start, lit?.end]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pills = useMemo(() => pillsOf(marks, title.text), [marks, title.text]);
 
   // Mọi thứ sẽ lưu, theo một lần đọc r (và những gì chỉ giữ ở dòng: s)
   const byId = id => services.find(s => s.id === id);
@@ -226,13 +240,14 @@ export default function QuickCreateSheet({ open, init, today, homeDay = today, s
 
   const onTitle = (text, caret) => {
     setHeld(null);
+    stopLooking();
     if (set.customer && read(text).linked === false) setSet(s => ({ ...s, customer: null })); // sửa chính cái tên = không còn là khách đã chọn
     setTitle(t => ({ text, caret, off: moveOff(t.off, t.text, text), keep: keepIds(t.keep, text), doubt: t.doubt }));
   };
   // Bấm vào một chữ: tắt thì nó là chữ thường, bấm lại thì sáng lên
   const toggle = (at) => setTitle((t) => {
     const was = t.off.find(o => at >= o.start && at < o.end);
-    const mark = live.marks.find(m => at >= m.start && at < m.end);
+    const mark = marks.find(m => at >= m.start && at < m.end);
     if (!was && !mark) return t;
     if (was?.as && was.as.type !== 'name') return { ...t, off: t.off.map(o => (o === was ? { start: o.start, end: o.end } : o)) };
     return { ...t, off: was ? t.off.filter(o => o !== was) : [...t.off, { start: mark.start, end: mark.end }] };
@@ -341,17 +356,33 @@ export default function QuickCreateSheet({ open, init, today, homeDay = today, s
   };
   // Hỏi lần lượt khi còn chỗ chưa rõ: khách, số khách, ngày, giờ. Giờ và "Đã tới" tính lúc bấm; hỏi trùng lịch hay mạng chậm thì vẫn gửi đúng giờ đó
   const asking = useRef(''); // dòng chữ vừa đổi hộ, trước khi React vẽ lại
+  const looking = useRef(null); // đang tìm khách theo số trước khi lưu; sửa chữ hoặc đóng khay thì thôi
+  const [finding, setFinding] = useState(false);
+  const stopLooking = () => { looking.current = null; setFinding(false); };
   const submit = async ({ r, s = set, dateOk = false, timeOk = false } = {}) => {
-    if (busy || !open) return; // khay đang trượt đi sau khi lưu mà nút vẫn bấm được
+    if (busy || looking.current || !open) return; // khay đang trượt đi sau khi lưu mà nút vẫn bấm được
     if (!r) { r = read(title.text, title.off); asking.current = title.text; setHeld(clock); }
     const line = asking.current;
     setTitle(t => (t.caret === undefined ? t : { ...t, caret: undefined })); // bấm Tạo lịch = đã gõ xong: chữ cuối không còn là chữ gõ dở, câu trả lời cũng đọc như vậy
     if (r.unclear) { askNow({ kind: 'unclear', word: line.slice(r.unclear.start, r.unclear.end), options: r.unclear.options, day: r.unclear.date, staffId: r.unclear.staffId, team: r.unclear.team, alt: r.unclear.alt, titled: r.unclear.titled }); return; }
+    if (r.stray?.number) { askNow({ kind: 'number', word: line.slice(r.stray.start, r.stray.end), ...r.stray.number }); return; }
     if (!hasGuest(r, s)) { if (noGuest) { waitGuest.current = true; openPicker('guests'); } return; }
     if (r.dup) { const crew = r.team || [r.staffId]; askNow({ kind: 'dup', word: line.slice(r.dup.start, r.dup.end), others: employees.filter(e => !crew.includes(e.id)).slice(0, 6).map(e => e.id) }); return; }
     if (!dateOk && asksDay(r, view(r, s).date)) { askNow({ kind: 'day', line, word: r.dayAsk.word || line.slice(r.dayAsk.start, r.dayAsk.end), typed: r.dayAsk.typed, days: [...(r.dayAsk.typed ? [] : [view(r, s).date]), ...r.dayAsk.options.map(o => o.value).filter(d => r.dayAsk.typed || d !== view(r, s).date)] }); return; }
     if (!timeOk && r.timeAsk) { askNow({ kind: 'time', line, word: r.timeAsk.word, times: r.timeAsk.options.map(o => o.value) }); return; }
     if (r.stray) { askNow({ kind: 'stray', word: line.slice(r.stray.start, r.stray.end) }); return; }
+    let list = found;
+    if (r.phone && !s.customer && s.byPhone?.digits !== r.phone.digits && (list?.digits !== r.phone.digits || (list.byName && list.name !== r.phone.name))) {
+      const turn = {};
+      looking.current = turn;
+      setFinding(true);
+      try { list = await look(r.phone); } catch { list = null; }
+      if (looking.current !== turn) return;
+      stopLooking();
+      if (!list) { askNow({ kind: 'lost', digits: r.phone.digits }); return; }
+    }
+    const { customer, ask: which } = byPhone(r, s, list);
+    if (which) { askNow({ kind: 'phone', digits: r.phone.digits, name: fullTitle(r.phone.name), people: which.rows, why: which.why, count: which.count, more: which.more }); return; }
     if (r.either) { askNow({ kind: 'either', options: r.either.options }); return; }
     if (r.team && r.team.length > (r.guests ?? 1)) { askNow({ kind: 'team', picked: r.team.length, said: r.guests, names: r.team.map(id => employees.find(e => e.id === id)?.name).join(', ') }); return; }
     if (r.crowd) { askNow({ kind: 'crowd', ...r.crowd, same: !r.perGuest }); return; }
@@ -365,7 +396,7 @@ export default function QuickCreateSheet({ open, init, today, homeDay = today, s
     const at = v.time || (v.date === today && !r.needTime ? hhmm(nowMark(minute)) : null);
     if (!at || (r.odd && !timeOk)) { waiting.current = true; openPicker('time'); return; }
     await onCreate({
-      customer: s.customer, name: s.customer ? r.name : fullTitle(r.name), guests: v.guests, date: v.date, start: at, end: hhmm(toMin(at) + v.minutes), staffId: v.staffId || '',
+      customer, name: customer ? r.name : fullTitle(r.name), guests: v.guests, date: v.date, start: at, end: hhmm(toMin(at) + v.minutes), staffId: v.staffId || '',
       serviceIds: r.perGuest ? v.mine : v.serviceIds, perGuest: r.perGuest, team: r.team,
       notes: [note.trim(), r.note, r.extra].filter(Boolean).join(', '), // chữ thừa sau tên khách đã chọn: vào ghi chú, không mất và không đổi khách
       arrived: arrivedOf(r, v, minute)
@@ -402,12 +433,22 @@ export default function QuickCreateSheet({ open, init, today, homeDay = today, s
   };
 
   // Chữ lạ sau giờ / số khách: tên khách hay ghi chú
+  // "930": số điện thoại, giờ, ngày hay ghi chú
   const setStray = (type) => {
     if (!live.stray) return;
-    const off = [...title.off, { start: live.stray.start, end: live.stray.end, as: { type } }];
+    const [kind, value] = type.split('|');
+    const off = [...title.off, { start: live.stray.start, end: live.stray.end, as: { type: kind, ...(kind === 'time' ? { value: exactTime(value) } : value ? { value } : {}) } }];
     fill(title.text, off);
     asking.current = title.text;
     submit({ r: read(title.text, off) });
+  };
+
+  // Nhiều khách có số đó, hoặc tên khác: nhớ câu trả lời cho đúng số này, không hỏi và không tự chọn lại
+  const setPhone = (key) => {
+    const s = { ...set, byPhone: { digits: ask.digits, customer: ask.people?.find(c => String(c.id) === key) || null } };
+    setSet(s);
+    asking.current = title.text;
+    submit({ r: read(title.text), s });
   };
 
   // Hai ngày / hai giờ: chữ được chọn là ngày / giờ của lịch, chữ còn lại vào ghi chú. Chọn ngày / giờ khác thì đọc lại lúc chọn xong (put)
@@ -472,6 +513,7 @@ export default function QuickCreateSheet({ open, init, today, homeDay = today, s
 
   // Đóng: không hỏi, chữ đang nhập giữ làm nháp
   const close = () => {
+    stopLooking();
     if (busy) { travel(spot(stage)); return; }
     onClose(dirty ? { title, note, set, agreed, viewDate, given } : null);
   };
@@ -535,11 +577,11 @@ export default function QuickCreateSheet({ open, init, today, homeDay = today, s
   const staffName = id => employees.find(e => e.id === id)?.name || '';
   const say = text => (text.length > 30 ? text : <Roll text={text} />); // chữ dài thì xuống dòng, không cuộn
   // Dòng Khách nói tên sẽ lưu ("C Thuỷ" → "Chị Thuỷ"), khách mới hay khách cũ. Tên đang gõ thì không cuộn từng chữ
-  const who = guestRow({ customer: set.customer, name: fullTitle(live.guest) }).map((part, i, all) => <Fragment key={i}>{i > 0 && <> <span className="dot">·</span> </>}{all.length > 1 ? part : say(part)}</Fragment>);
-  const button = { disabled: !dirty || busy, onClick: () => submit() };
+  const who = guestRow({ customer: guest, name: fullTitle(live.guest) }).map((part, i, all) => <Fragment key={i}>{i > 0 && <> <span className="dot">·</span> </>}{i && lit ? <PhoneMark phone={part} digits={lit.value} /> : all.length > 1 ? part : say(part)}</Fragment>);
+  const button = { disabled: !dirty || busy || finding, onClick: () => submit() };
   const rows = [
-    { key: 'guests', icon: PersonSimpleRun, set: !!set.customer || guests > 1, past: (noGuest && !typing) || !!live.either || strayNow || guests > MAX_GUESTS, label: live.either ? 'Khách, chưa rõ mấy khách' : noGuest ? 'Khách, chưa có tên' : 'Khách',
-      text: strayNow ? say(`Chưa rõ "${title.text.slice(live.stray.start, live.stray.end)}"`) : live.either ? say(`Chưa rõ ${live.either.options.join(' hay ')} khách`) : noGuest && !typing ? say('Chưa có tên khách') : guests > MAX_GUESTS ? say(`${guests} khách, tối đa ${MAX_GUESTS}`) : guests > 1 ? <>{who} <span className="dot">·</span> <Roll text={String(guests)} /></> : who },
+    { key: 'guests', icon: PersonSimpleRun, set: !!guest || guests > 1, past: !!match.ask || (noGuest && !typing) || !!live.either || strayNow || guests > MAX_GUESTS, label: match.ask ? 'Khách, chưa rõ khách nào' : live.either ? 'Khách, chưa rõ mấy khách' : noGuest ? 'Khách, chưa có tên' : 'Khách',
+      text: strayNow ? say(`Chưa rõ "${title.text.slice(live.stray.start, live.stray.end)}"`) : live.either ? say(`Chưa rõ ${live.either.options.join(' hay ')} khách`) : noGuest && !typing ? say('Chưa có tên khách') : match.ask ? say(manyText(match.ask, live.phone.digits)) : guests > MAX_GUESTS ? say(`${guests} khách, tối đa ${MAX_GUESTS}`) : guests > 1 ? <>{who} <span className="dot">·</span> <Roll text={String(guests)} /></> : who },
     { key: 'date', icon: CalendarDots, set: date !== today, label: oddDay ? 'Ngày, chưa hiểu ngày' : unsureDay || unsureNote ? 'Ngày, chưa rõ' : 'Ngày', past: gone || oddDay || unsureDay || unsureNote, text: unsureNote ? say(`Chưa rõ "${title.text.slice(live.dayAsk.start, live.dayAsk.end)}"`) : unsureDay ? say(`Chưa rõ "${title.text.slice(live.unclear.start, live.unclear.end)}"`) : oddDay ? say('Chưa hiểu ngày') : <>{say(date === today ? 'Hôm nay' : `${dateLabel(date)}${date.slice(0, 4) === today.slice(0, 4) ? '' : `, ${date.slice(0, 4)}`}`)}{gone && <> <span className="dot">·</span> Đã qua</>}</> },
     { key: 'time', icon: Clock, set: !!time, past: past || odd || unsureTime, label: odd ? 'Giờ, chưa hiểu giờ' : unsureTime ? 'Giờ, chưa rõ' : past ? 'Giờ, đã qua giờ này' : 'Giờ',
       text: odd ? say('Chưa hiểu giờ') : unsureTime ? say(live.timeAsk.options.length > 1 ? `Chưa rõ ${live.timeAsk.options.slice(0, 2).map(o => hm12(o.value)).join(' hay ')}` : `Chưa rõ "${live.timeAsk.word}"`) : !start ? say('Chọn giờ') : <>
@@ -553,7 +595,7 @@ export default function QuickCreateSheet({ open, init, today, homeDay = today, s
 
   const renderPickers = () => (
     <>
-      <CustomerPickerScreen open={picker === 'guests'} query={set.customer?.name || fullTitle(live.guest)} search={findBoth} currentId={set.customer?.id}
+      <CustomerPickerScreen open={picker === 'guests'} query={guest?.name || (match.ask ? live.phone.digits : fullTitle(live.phone ? live.phone.name : live.guest))} search={findBoth} currentId={guest?.id}
         onClose={() => { waitGuest.current = false; setPicker(null); setHeld(null); }}
         onPick={pickCustomer}
         onWalkIn={pickWalkIn}
@@ -597,8 +639,8 @@ export default function QuickCreateSheet({ open, init, today, homeDay = today, s
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClickCapture={eat} onFocus={wake}>
           {/* Nút "Tạo" chỉ có khi bàn phím mở (che mất "Tạo lịch"). Viền 12 quanh nút không tính là bấm ra nền */}
           <div className="qc-near" inert={!typing}>
-            <button type="button" className="qc-go tap tap-light" aria-label="Tạo lịch" aria-busy={busy} onPointerDown={e => e.preventDefault()} {...button}>
-              {busy ? <SpinnerGap size={22} className="icon-spin" /> : 'Tạo'}
+            <button type="button" className="qc-go tap tap-light" aria-label="Tạo lịch" aria-busy={busy || finding} onPointerDown={e => e.preventDefault()} {...button}>
+              {busy || finding ? <SpinnerGap size={22} className="icon-spin" /> : 'Tạo'}
             </button>
           </div>
           <div className="qc-grip"><span /></div>
@@ -618,7 +660,7 @@ export default function QuickCreateSheet({ open, init, today, homeDay = today, s
             </div>
           </div>
           <div className="qc-act" inert={typing}>
-            <button type="button" className="qc-btn tap tap-light" {...button}>{busy ? 'Đang tạo...' : 'Tạo lịch'}</button>
+            <button type="button" className="qc-btn tap tap-light" {...button}>{busy ? 'Đang tạo...' : finding ? 'Đang tìm khách...' : 'Tạo lịch'}</button>
           </div>
           <div className="qc-keys" inert={!typing}>
             {rows.map(r => (
@@ -630,9 +672,11 @@ export default function QuickCreateSheet({ open, init, today, homeDay = today, s
       </div>
       {parked.current.el}
       <EditSheet open={ask.open} onClose={() => { setAsk(a => ({ ...a, open: false })); setHeld(null); }} icon={<Warning size={24} color="#E6A02A" />}
-        title={ask.kind === 'day' ? 'Đặt cho ngày nào?' : ask.kind === 'time' ? 'Đặt lúc mấy giờ?' : ask.kind === 'many' ? `Mỗi lần lưu tối đa ${MAX_GUESTS} khách` : ask.kind === 'dup' ? 'Khách thứ hai ai làm?' : ask.kind === 'stray' ? `"${ask.word}" là gì?` : ask.kind === 'team' ? `${ask.picked} khách?` : ask.kind === 'unclear' ? `"${ask.word}" là ${ask.team ? 'ai' : 'gì'}?` : ask.kind === 'either' ? 'Mấy khách?' : ask.kind === 'service' ? 'Dịch vụ nào?' : ask.kind === 'crowd' ? `${ask.picked} khách hay ${ask.said} khách?` : !ask.date ? '' : ask.was ? `Đặt cho ${dateLabel(ask.date).split(',')[0]}, ${dmy(ask.date)}?` : 'Ngày này đã qua'}
-        subtitle={ask.kind === 'time' ? (ask.times.length > 1 ? 'Dòng bạn gõ có thể hiểu là nhiều giờ khác nhau.' : `Chưa hiểu "${ask.word}".`) : ask.kind === 'day' && ask.typed ? (ask.days.length > 1 ? 'Bạn gõ nhiều ngày khác nhau.' : `Chưa hiểu "${ask.word}".`) : ask.kind === 'day' ? `Bạn gõ "${ask.word}" mà chưa gõ ngày.` : ask.kind === 'many' ? `Bạn đang đặt cho ${ask.picked} khách. Chia thành hai lịch nhé.` : ask.kind === 'dup' ? `Bạn gõ "${ask.word}" hai lần. Một người không làm hai khách cùng lúc.` : ask.kind === 'stray' ? 'Không có nhân viên hay dịch vụ nào tên như vậy.' : ask.kind === 'team' ? `Bạn gõ ${ask.picked} nhân viên (${ask.names}) ${ask.said ? `nhưng ${ask.said} khách` : 'mà chưa gõ số khách'}. Mỗi khách một nhân viên.` : ask.kind === 'unclear' ? (ask.team ? '"Chi" có thể là nhân viên Chi, hay là "chị".' : 'Chữ này đứng ngay sau tên khách.') : ask.kind === 'either' ? `Bạn gõ ${ask.options.join(' hay ')} khách.` : ask.kind === 'service' ? `"${ask.word}" là mã chung của ${ask.options.length} dịch vụ.` : ask.kind === 'crowd' ? `Bạn gõ ${ask.said} khách nhưng có dịch vụ cho ${ask.picked} khách.` : !ask.date ? null : ask.was ? `Ngày ${dmy(ask.was)} đã qua.` : `Bạn đã gõ ${dmy(ask.date)}.`}
-        actions={ask.kind === 'day' ? [...ask.days.map(d => ({ key: d, label: dayName(d) })), { key: 'pick', label: 'Chọn ngày khác' }] : ask.kind === 'time' ? [...ask.times.map(t => ({ key: t, label: hm12(t) })), { key: 'pick', label: 'Chọn giờ khác' }] : ask.kind === 'many' ? [{ key: 'back', label: 'Sửa lại', primary: true }] : ask.kind === 'dup' ? [...ask.others.map(id => ({ key: id, label: staffName(id) })), { key: 'none', label: 'Nhân viên trống' }] : ask.kind === 'stray' ? [{ key: 'name', label: 'Tên khách' }, { key: 'note', label: 'Ghi chú' }] : ask.kind === 'team' ? [{ key: 'team', label: `Đúng, ${ask.picked} khách`, primary: true }, { key: 'back', label: 'Sửa lại' }] : ask.kind === 'unclear' && ask.team ? [{ key: 'both', label: `${COUNT[ask.team.length] || ask.team.length} người: ${ask.team.map(staffName).join(', ')}` }, { key: 'staff', label: `${COUNT[ask.alt.length] || ask.alt.length} người: ${ask.alt.map(id => (ask.titled.includes(id) ? `chị ${staffName(id)}` : staffName(id))).join(', ')}` }] : ask.kind === 'unclear' ? [...ask.options.map(k => (k === 'date' ? { key: k, label: ask.day === addDay(today, 1) ? 'Ngày mai' : 'Ngày mốt' } : { key: k, label: `Nhân viên ${employees.find(e => e.id === ask.staffId)?.name}` })), { key: 'name', label: 'Tên khách' }] : ask.kind === 'either' ? ask.options.map(n => ({ key: String(n), label: `${n} khách` })) : ask.kind === 'service' ? ask.options.map(id => ({ key: id, label: byId(id)?.name })) : ask.kind === 'crowd'
+        title={ask.kind === 'phone' ? (ask.why === 'crowd' ? `Có nhiều khách có số ${ask.digits}` : ask.why === 'other' ? 'Có phải khách này không?' : `Khách nào có số ${ask.digits}?`) : ask.kind === 'lost' ? `Chưa tìm được khách có số ${ask.digits}` : ask.kind === 'number' ? `"${ask.word}" là gì?` : ask.kind === 'day' ? 'Đặt cho ngày nào?' : ask.kind === 'time' ? 'Đặt lúc mấy giờ?' : ask.kind === 'many' ? `Mỗi lần lưu tối đa ${MAX_GUESTS} khách` : ask.kind === 'dup' ? 'Khách thứ hai ai làm?' : ask.kind === 'stray' ? `"${ask.word}" là gì?` : ask.kind === 'team' ? `${ask.picked} khách?` : ask.kind === 'unclear' ? `"${ask.word}" là ${ask.team ? 'ai' : 'gì'}?` : ask.kind === 'either' ? 'Mấy khách?' : ask.kind === 'service' ? 'Dịch vụ nào?' : ask.kind === 'crowd' ? `${ask.picked} khách hay ${ask.said} khách?` : !ask.date ? '' : ask.was ? `Đặt cho ${dateLabel(ask.date).split(',')[0]}, ${dmy(ask.date)}?` : 'Ngày này đã qua'}
+        subtitle={ask.kind === 'phone' ? (ask.why === 'crowd' ? 'Gõ thêm số cho rõ, hoặc chọn ở dòng Khách.' : ask.why === 'other' ? `Số ${ask.digits} khớp, nhưng bạn gõ tên "${ask.name}".` : ask.more ? 'Còn khách khác nữa. Gõ thêm số cho rõ, hoặc chọn ở dòng Khách.' : ask.name ? `Bạn gõ tên "${ask.name}".` : null) : ask.kind === 'lost' ? 'Mạng chậm hoặc mất mạng.' : ask.kind === 'number' ? 'Có thể hiểu theo nhiều cách.' : ask.kind === 'time' ? (ask.times.length > 1 ? 'Dòng bạn gõ có thể hiểu là nhiều giờ khác nhau.' : `Chưa hiểu "${ask.word}".`) : ask.kind === 'day' && ask.typed ? (ask.days.length > 1 ? 'Bạn gõ nhiều ngày khác nhau.' : `Chưa hiểu "${ask.word}".`) : ask.kind === 'day' ? `Bạn gõ "${ask.word}" mà chưa gõ ngày.` : ask.kind === 'many' ? `Bạn đang đặt cho ${ask.picked} khách. Chia thành hai lịch nhé.` : ask.kind === 'dup' ? `Bạn gõ "${ask.word}" hai lần. Một người không làm hai khách cùng lúc.` : ask.kind === 'stray' ? 'Không có nhân viên hay dịch vụ nào tên như vậy.' : ask.kind === 'team' ? `Bạn gõ ${ask.picked} nhân viên (${ask.names}) ${ask.said ? `nhưng ${ask.said} khách` : 'mà chưa gõ số khách'}. Mỗi khách một nhân viên.` : ask.kind === 'unclear' ? (ask.team ? '"Chi" có thể là nhân viên Chi, hay là "chị".' : 'Chữ này đứng ngay sau tên khách.') : ask.kind === 'either' ? `Bạn gõ ${ask.options.join(' hay ')} khách.` : ask.kind === 'service' ? `"${ask.word}" là mã chung của ${ask.options.length} dịch vụ.` : ask.kind === 'crowd' ? `Bạn gõ ${ask.said} khách nhưng có dịch vụ cho ${ask.picked} khách.` : !ask.date ? null : ask.was ? `Ngày ${dmy(ask.was)} đã qua.` : `Bạn đã gõ ${dmy(ask.date)}.`}
+        actions={ask.kind === 'phone' ? [...(ask.why === 'crowd' ? [{ key: 'back', label: 'Sửa lại', primary: true }] : []), ...ask.people.map(c => ({ key: String(c.id), label: <span>{c.name} <span className="pm-opt">· <PhoneMark phone={c.phone} digits={ask.digits} /></span></span> })), { key: 'new', label: 'Khách mới' }]
+          : ask.kind === 'lost' ? [{ key: 'again', label: 'Tìm lại', primary: true }, { key: 'new', label: 'Lưu là khách mới' }]
+          : ask.kind === 'number' ? [{ key: 'phone', label: 'Số điện thoại' }, ...ask.times.map(t => ({ key: `time|${t}`, label: `Giờ, ${hm12(t)}` })), ...ask.dates.map(d => ({ key: `date|${d}`, label: `Ngày, ${dateLabel(d)}` })), { key: 'note', label: 'Ghi chú' }] : ask.kind === 'day' ? [...ask.days.map(d => ({ key: d, label: dayName(d) })), { key: 'pick', label: 'Chọn ngày khác' }] : ask.kind === 'time' ? [...ask.times.map(t => ({ key: t, label: hm12(t) })), { key: 'pick', label: 'Chọn giờ khác' }] : ask.kind === 'many' ? [{ key: 'back', label: 'Sửa lại', primary: true }] : ask.kind === 'dup' ? [...ask.others.map(id => ({ key: id, label: staffName(id) })), { key: 'none', label: 'Nhân viên trống' }] : ask.kind === 'stray' ? [{ key: 'name', label: 'Tên khách' }, { key: 'note', label: 'Ghi chú' }] : ask.kind === 'team' ? [{ key: 'team', label: `Đúng, ${ask.picked} khách`, primary: true }, { key: 'back', label: 'Sửa lại' }] : ask.kind === 'unclear' && ask.team ? [{ key: 'both', label: `${COUNT[ask.team.length] || ask.team.length} người: ${ask.team.map(staffName).join(', ')}` }, { key: 'staff', label: `${COUNT[ask.alt.length] || ask.alt.length} người: ${ask.alt.map(id => (ask.titled.includes(id) ? `chị ${staffName(id)}` : staffName(id))).join(', ')}` }] : ask.kind === 'unclear' ? [...ask.options.map(k => (k === 'date' ? { key: k, label: ask.day === addDay(today, 1) ? 'Ngày mai' : 'Ngày mốt' } : { key: k, label: `Nhân viên ${employees.find(e => e.id === ask.staffId)?.name}` })), { key: 'name', label: 'Tên khách' }] : ask.kind === 'either' ? ask.options.map(n => ({ key: String(n), label: `${n} khách` })) : ask.kind === 'service' ? ask.options.map(id => ({ key: id, label: byId(id)?.name })) : ask.kind === 'crowd'
           ? [{ key: 'more', label: `${ask.picked} khách`, primary: true }, ask.same ? { key: 'less', label: `${ask.said} khách` } : { key: 'back', label: 'Sửa lại' }]
           : !ask.date ? [] : [...(ask.was ? [{ key: 'yes', label: `Đúng, năm ${ask.date.slice(0, 4)}`, primary: true }] : []), { key: 'other', label: 'Chọn ngày khác', primary: !ask.was }]}
         onAction={(key) => {
@@ -641,7 +685,9 @@ export default function QuickCreateSheet({ open, init, today, homeDay = today, s
           if (key === 'back') setHeld(null); // "Sửa lại": không giữ giờ lúc bấm nữa
           if (ask.kind === 'day' || ask.kind === 'time') setWhen(ask.kind, key);
           else if (ask.kind === 'dup') setDup(key);
-          else if (ask.kind === 'stray') setStray(key);
+          else if (ask.kind === 'stray' || ask.kind === 'number') setStray(key);
+          else if (key === 'again') submit();
+          else if (ask.kind === 'phone' || ask.kind === 'lost') { if (key !== 'back') setPhone(key); }
           else if (key === 'team') setTeam();
           else if (ask.kind === 'unclear') setUnclear(key);
           else if (ask.kind === 'either') setEither(Number(key));

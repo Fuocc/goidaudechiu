@@ -1,3 +1,5 @@
+import { guestRow } from '../home/quickSheet.js';
+
 // Logic thuần cho màn "Chỉnh lịch" trên điện thoại (Figma Edit Booking, section 58731:840).
 // Không dùng React: màn hình chỉ gọi các hàm này. Backend vẫn là nơi quyết định khi lưu.
 
@@ -71,14 +73,13 @@ export function contactName(members = []) {
   return contact ? contact.temporary_name || contact.customers.name : '';
 }
 
-// Dòng dưới tên khách: nhóm → "Nhóm của {người đặt} (n người)"; không có hồ sơ → "Khách lạ"; có hồ sơ → SĐT
+// Dòng dưới tên khách: nhóm → "Nhóm của {người đặt} (n người)"; không có hồ sơ → "Khách lạ"; có hồ sơ → tên và SĐT như ở "Lịch mới" (chủ 27/12)
 export function guestLine(booking, members = []) {
   if (members.length > 1) {
     const contact = contactName(members) || booking?.temporary_name || booking?.customers?.name || '';
     return `Nhóm của ${contact} (${members.length} người)`;
   }
-  if (!booking?.customers) return 'Khách lạ';
-  return booking.customers.phone || 'Khách quen';
+  return booking?.customers ? guestRow({ customer: booking.customers }).join(' · ') : 'Khách lạ';
 }
 
 const empOf = (b) => b.employee_id || b.employees?.id || null;

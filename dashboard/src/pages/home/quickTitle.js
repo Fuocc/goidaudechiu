@@ -1,6 +1,7 @@
 // Dòng tiêu đề của "Lịch mới" trên điện thoại (#55): gõ tắt giờ, số khách, ngày, mã dịch vụ, tên nhân viên.
 // Chữ đứng yên trong ô, chữ hiểu được thì tô sáng tại chỗ (marks: vị trí trong dòng). Phần chữ còn lại là tên khách. Logic thuần, không đụng trình duyệt.
 import { normalize } from '../bookings/serviceList.js';
+import { digitRun, isPhoneWord, nameWords } from '../bookings/phoneMatch.js';
 
 export const MAX_GUESTS = 10; // như máy chủ (backend/routes/bookings.js)
 const HONORIFIC = new Set(['anh', 'chi', 'em', 'co', 'chu', 'bac', 'ba', 'ong', 'be', 'di', 'cau', 'a', 'c', 'e', 'ms', 'mr', 'mrs']);
@@ -50,7 +51,8 @@ function matchTime(w, i) {
   const lead = partBefore(w[k]); // "tối 7h"
   if (lead) k++;
   if (isWord(w[k], 'lúc') && w[k + 1]) k++;
-  const x = /^(\d{1,2})(?:(h|g|:)(\d{2})?)?(am|pm|p|ph|phút|phut|['’])?$/i.exec(w[k] || '');
+  const tight = lower(w[k - 1] || '') === 'lúc' && k > i && /^([1-9]|1\d|2[0-3])([0-5]\d)$/.exec(w[k]); // "lúc 930" = 9h30. Không có "lúc" thì có thể là số điện thoại
+  const x = /^(\d{1,2})(?:(h|g|:)(\d{2})?)?(am|pm|p|ph|phút|phut|['’])?$/i.exec(tight ? `${tight[1]}h${tight[2]}` : w[k] || '');
   if (!x) return null;
   let [, h, sep, m, part] = x;
   if (part && !/^[ap]m$/i.test(part)) { if (!m) return null; part = undefined; } // "5h30p": p = phút
@@ -138,6 +140,8 @@ function matchDayNumber(w, i, today) {
   if (isWord(w[k], 'mùng', 'mồng')) k++;
   const said = k > i, slash = said && /^\d{1,2}\/\d{1,2}(\/(20\d{2}|\d{2}))?$/.test(w[k] || '');
   if (slash) { const hit = matchDate(w, k, today); return hit ? { ...hit, n: hit.n + k - i } : { n: k + 1 - i, bad: true }; }
+  const tight = said && /^(\d\d)(\d\d)$/.exec(w[k] || ''), day = tight && matchDate([`${Number(tight[1])}/${Number(tight[2])}`], 0, today); // "ngày 1712" = 17/12
+  if (day) return { ...day, n: k + 1 - i };
   if (!/^\d{1,2}$/.test(w[k] || '') || lower(w[k + 1] || '') === 'lần') return null;
   const d = Number(w[k]), [year, month] = today.split('-').map(Number);
   const inMonth = isWord(w[k + 1], 'tháng') ? w[k + 2] : undefined;
@@ -252,7 +256,7 @@ function matchService(w, i, services, typing, codes = codeList(services)) {
   };
   const plain = read(0);
   if (plain) return plain;
-  const num = /^(\d{3}(?=\D)|\d{1,2})( ?)(?=\S)/.exec(line);
+  const num = /^(\d{3}(?=[^\d ])|\d{1,2})( ?)(?=\S)/.exec(line); // "386 ydc": ba số đứng rời là số điện thoại, không phải 386 khách
   // "5h 7 ydc": 7 là phút hay khách thì không đoán
   if (num && !(num[2] && /^(\d+[hg]|giờ)$/i.test(w[i - 1] || '')) && Number(num[1]) >= 1) {
     const hit = read(num[0].length, Number(num[1]));
@@ -306,6 +310,8 @@ const pieces = (line, known) => rawPieces(line).flatMap((p) => {
 });
 const rawPieces = line => [...line.matchAll(/[^\s,;(]+|\([^\s,;(]*|[,;]/g)].flatMap((m) => {
   const whole = [{ word: m[0], index: m.index }];
+  const cut = /^\d{3,}(?=-\p{L})/u.exec(m[0]) || /^\p{L}+(?=-\d{3,}$)/u.exec(m[0]); // "1712-c", "Lan-1712"
+  if (cut) return [{ word: cut[0], index: m.index }, { word: '-', index: m.index + cut[0].length }, { word: m[0].slice(cut[0].length + 1), index: m.index + cut[0].length + 1 }];
   // "Lan-mai", "Lan-5h", "mai-5h": tên, ngày, giờ dính nhau bằng gạch ngang thì tách. "t7-cn", "26-27/12" để nguyên: hai ngày, phải hỏi
   if (/[^-–][-–][^-–]/.test(m[0]) && !m[0].startsWith('(')) {
     const kind = x => (/^(mai|mốt|cn|t[2-7]|\d{1,2}\/\d{1,2})$/.test(x.normalize('NFC')) ? 'day' : /^\d{1,2}[hg]\d{0,2}$/i.test(x) ? 'hour' : /^\d*$/.test(x) ? '' : 'word');
@@ -327,6 +333,8 @@ const oddTime = c => /^\d+(h|g|:)\d*\D?$/i.test(c) || /^\d{1,2}h(\d*[^\p{L}\d]|\
  * dateWas: ngày gõ không kèm năm mà năm nay đã qua; date khi đó là ngày ấy của năm sau, phải hỏi lại trước khi lưu.
  * perGuest [[id…]…]: dịch vụ từng khách khi khác nhau (serviceIds = tất cả), giống nhau thì null; crowd: xem shareServices; counted: có cụm kèm số khách.
  * vague { options, start, end }: mã chung của nhiều dịch vụ ("tbc"), phải hỏi là dịch vụ nào.
+ * phone { digits, start, end, name }: số điện thoại gõ kèm tên (phoneMatch.js), name = tên không kèm số. name / guest vẫn giữ số như đã gõ.
+ * stray.number { times, dates }: "Lan 5 người 930": số điện thoại, giờ hay ngày thì phải hỏi. off as { type: 'phone' } = đã nói là số điện thoại.
  * stray { start, end, typing }: chữ lạ đứng sau giờ / số khách…, khi đã có tên khách ở trước: phải hỏi là tên hay ghi chú.
  * team [id…]: hai nhân viên trở lên nối nhau ("Chi - Lý"), mỗi khách một người theo thứ tự; staffId = người đầu. note: chữ trong ngoặc.
  * dup { start, end }: một nhân viên gõ lần thứ hai: phải hỏi.
@@ -342,6 +350,15 @@ const oddTime = c => /^\d+(h|g|:)\d*\D?$/i.test(c) || /^\d{1,2}h(\d*[^\p{L}\d]|\
  * odd { start, end, typing }: chữ giống giờ mà không hiểu ("5h75"), khi chưa có giờ nào khác; guest = tên khách không kèm chữ đó; typing = có thể đang gõ dở ("3:").
  * marks [{ type, value, start, end, old }]: chữ đã hiểu, theo vị trí trong text; old = đã bị chữ gõ sau thay.
  */
+const odds = list => list.length > 0; // đã có chữ giống giờ / ngày chưa rõ thì để câu hỏi đó lo
+// "930", "1712" đứng rời: giờ và ngày có thể hiểu, trong giờ mở cửa và chưa qua. Không có cách nào khác thì là số điện thoại → null
+function numberWays(digits, { time, date, today, at, opts }) {
+  const t = time && /^([1-9]|1\d|2[0-3])([0-5]\d)$/.exec(digits), value = t && { h: Number(t[1]), m: Number(t[2]) }, clock = value && at(value);
+  const times = clock && toMin(clock) >= toMin(opts.open || '08:00') && toMin(clock) <= toMin(opts.close || '20:00') ? [clock] : [];
+  const cuts = digits.length === 4 ? [2] : digits.length === 3 ? [1, 2] : [];
+  const dates = date ? cuts.map(k => matchDate([`${digits.slice(0, k)}/${digits.slice(k)}`], 0, today)).filter(d => d && !d.was).map(d => d.value) : [];
+  return digits[0] !== '0' && (times.length || dates.length) ? { times, dates: [...new Set(dates)] } : null;
+}
 export function readTitle(text, services = [], staff = [], opts = {}) {
   const line = String(text || '');
   if (opts.customer && afterPicked(line, opts.customer) !== null) {
@@ -373,11 +390,13 @@ export function readTitle(text, services = [], staff = [], opts = {}) {
   const named = i => !!at[i] && !used[i] && !at[i].sep; // chữ thuộc tên khách
   // Câu trả lời đã chọn: nghĩa giữ đúng như đã chọn
   const kept = w.map(() => false); // chữ đã được nói rõ là tên khách
+  let told = -1; // số đã được nói rõ là số điện thoại
   const notes = [];
   for (const { start, end, as } of opts.off || []) {
     if (!as) continue;
     const a = at.findIndex(p => p.end > start && p.start < end), b = at.findLastIndex(p => p.end > start && p.start < end);
     if (a < 0) continue;
+    if (as.type === 'phone') { told = a; continue; }
     if (as.type === 'name') { for (let k = a; k <= b; k++) kept[k] = true; continue; }
     take(a, { ...as, n: b - a + 1, as });
     if (as.type === 'note') notes.push(line.slice(start, end));
@@ -729,7 +748,6 @@ export function readTitle(text, services = [], staff = [], opts = {}) {
   if (mainHour && !answered('time') && !mainHour.half) {
     const onDay = theDay?.value ?? opts.viewDate ?? today;
     const clockAt = value => resolveTime(value, { ...opts, isToday: onDay === today });
-    const exact = (time) => { const [h, m] = time.split(':').map(Number); return { h: h || 12, m, ...(h === 0 ? { part: 'am' } : h === 12 ? { part: 'noon' } : h < 12 ? { part: 'am' } : {}) }; };
     const hours = [...typedHours, ...oddHours, ...hourInNote.filter(x => !(svc >= 0 && mainHour.at < svc && x.at > svc))].sort((a, b) => a.at - b.at);
     const lonely = away.filter(p => p.type === 'part'); // chữ trong "ăn tối" thì ở nguyên chỗ
     const ways = [];
@@ -737,7 +755,7 @@ export function readTitle(text, services = [], staff = [], opts = {}) {
       if (!h.value) continue;
       const part = ownPart(h);
       const say = typeof part === 'string' && PART_KINDS.has(part) ? part : undefined;
-      const add = (value, n, used2 = []) => { const time = clockAt(value); if (!ways.some(x => x.value === time)) ways.push({ value: time, off: [{ ...spanOf(h.at, h.at + n - 1), as: { type: 'time', value: exact(time) } }, ...leave([...hours.filter(x => x.at !== h.at), ...lonely.filter(p => !used2.includes(p)), ...(n < h.n ? [{ at: h.at + n, n: h.n - n }] : [])], [{ at: h.at, n }])] }); };
+      const add = (value, n, used2 = []) => { const time = clockAt(value); if (!ways.some(x => x.value === time)) ways.push({ value: time, off: [{ ...spanOf(h.at, h.at + n - 1), as: { type: 'time', value: exactTime(time) } }, ...leave([...hours.filter(x => x.at !== h.at), ...lonely.filter(p => !used2.includes(p)), ...(n < h.n ? [{ at: h.at + n, n: h.n - n }] : [])], [{ at: h.at, n }])] }); };
       add({ ...h.value, part: say }, h.n);
       if (h === theHour) for (const p of away) add({ ...h.value, part: p.part || p.value }, h.n, [p]);
       if (h.loose && at.some((p, k) => k >= h.at + h.n && named(k) && !isOff(p))) add({ ...h.value, m: 0, part: say }, h.loose);
@@ -749,12 +767,17 @@ export function readTitle(text, services = [], staff = [], opts = {}) {
   // Chữ lạ sau giờ / số khách: tên khách là cụm chữ đầu tiên, cụm sau nó mà bị gõ tắt ngăn ra thì chưa biết là gì
   let stray = null;
   const later = []; // cụm chữ lạ sau cụm đang hỏi: đổi khách cũng không được làm mất
+  const phone = opts.hasName ? null : digitRun(at.map(p => ({ text: p.core, sep: p.sep })), i => !used[i] && (!isOff(at[i]) || i === told) && !kept[i] && !inBadDay(i) && !isStrange(i) && (!noted[i] || isPhoneWord(typed[i]) || (isPhoneWord(typed[i - 1]) && !afterService(i))));
+  let number = null; // số chưa rõ là số điện thoại, giờ hay ngày: phải hỏi
   if (!opts.hasName) {
+    const inPhone = i => !!phone && i >= phone.from && i <= phone.to;
     const lost = i => named(i) && !kept[i] && !(bad && i >= bad.from && i <= bad.to) && !inBadDay(i) && !isStrange(i) && (noted[i] || (!dayWords(w, i) && !dayWords(w, i - 1) && !(dayWords(w, i - 2) === 3)));
     let seen = false, cut = false;
     for (let i = 0; i < w.length; i++) {
       if (used[i]) { if (used[i].type !== 'note' && used[i].type !== 'unclear') cut = true; continue; }
       if (!named(i)) continue;
+      // "1712 5h Lan": số đứng đầu chưa phải là tên, tên có thể ở sau giờ
+      if (!seen && inPhone(i)) { const next = w.findIndex((_, k) => k > phone.to && named(k)); cut = false; seen = next > phone.to + 1 && !HONORIFIC.has(normalize(typed[next])) && !/^\p{Lu}/u.test(typed[next]); continue; }
       if (!seen && here && afterService(i) && !HONORIFIC.has(normalize(typed[i])) && !afterTitle(i)) { seen = true; cut = true; } // "kl ydc phòng tối": khách lạ, chữ sau dịch vụ phải hỏi
       if (!seen) { cut = false; seen = !HONORIFIC.has(normalize(typed[i])); continue; }
       if (!cut) continue;
@@ -766,6 +789,17 @@ export function readTitle(text, services = [], staff = [], opts = {}) {
       stray = { from: i, to, typing: at[to].end === opts.caret || (opts.caret === line.length && part) };
       i = to;
     }
+    if (phone && told !== phone.from) {
+      const word = k => (k >= 0 && named(k) && isPhoneWord(typed[k]) ? k : k + 1), first = word(phone.from - 1);
+      const inStray = stray && stray.from <= phone.to && stray.to >= phone.from, only = inStray && stray.from >= first && stray.to === phone.to;
+      const near = (k, step) => { while (at[k] && !used[k] && at[k].sep) k += step; return at[k] && named(k) && /^\p{L}/u.test(typed[k]); };
+      const dashed = !at.slice(0, first).some(p => !p.sep) && /^\s*[-–—]\s*\S/.test(line.slice(at[phone.to].end));
+      const nameBefore = at.some((_, k) => k < first && named(k) && !HONORIFIC.has(normalize(typed[k])));
+      const sure = first <= phone.from - 1 || dashed || (!inStray && (near(first - 1, -1) || (near(phone.to + 1, 1) && !nameBefore)));
+      const ways = sure || (inStray && !only) ? null : numberWays(phone.digits, { time: !theHour && !odds(open('time')), date: !theDay && !odds(oddDays), today, at: value => resolveTime(value, { ...opts, isToday: (theDay?.value ?? opts.viewDate ?? today) === today }), opts });
+      if (ways) { number = ways; stray = { from: first, to: phone.to, typing: at[phone.to].end === opts.caret }; } else if (only) stray = null;
+      if (inStray && !only) phone.lost = true; // "Lan 5h 386 phòng 2": hỏi cả cụm như trước
+    } else if (phone && stray && stray.from >= phone.from - 1 && stray.to <= phone.to) stray = null;
     if (stray && !stray.typing) take(stray.from, { n: stray.to - stray.from + 1, type: 'stray' });
   }
   const hits = [...new Set(used.filter(Boolean))].sort((a, b) => a.at - b.at);
@@ -797,12 +831,16 @@ export function readTitle(text, services = [], staff = [], opts = {}) {
   const needTime = !values.time && (!!buoi || said.some(h => h.type === 'date' && h.part)); // nói buổi mà không nói giờ: phải hỏi, không tự lấy "bây giờ"
   const people = crowd?.value ?? null;
   const shared = lots.length ? shareServices(lots, said.filter(h => h.type === 'service' && !h.count).flatMap(h => h.value), people) : { perGuest: null, crowd: null };
+  const inName = i => (!odd || i < wrong.from || i > wrong.to) && (i < day || i > dayEnd) && used[i]?.type !== 'unclear' && !isStrange(i) && !(stray && i >= stray.from && i <= stray.to);
   const nameOf = keep => at.filter((_, i) => (named(i) || used[i]?.type === 'unclear' || used[i]?.type === 'stray') && keep(i)).map(p => p.name).join(' ');
-  return { name: nameOf(() => true), guest: nameOf(i => (!odd || i < wrong.from || i > wrong.to) && (i < day || i > dayEnd) && used[i]?.type !== 'unclear' && !isStrange(i) && !(stray && i >= stray.from && i <= stray.to)), stray: stray && { start: at[stray.from].start, end: at[stray.to].end, typing: stray.typing }, later, dup: dup && { start: at[dup.from].start, end: at[dup.to].end }, odd, oddDate, vague, either, unclear: unclear && { options: unclear.options, date: unclear.date, staffId: unclear.staffId, ...(unclear.team ? { team: unclear.team, alt: unclear.alt, titled: unclear.titled } : {}), start: at[unclear.from].start, end: at[unclear.from + used[unclear.from].n - 1].end }, counted: lots.length > 0, team: crew.length > 1 ? crew : null, note: notes.join(', '), extra: '', linked: false, here, dayAsk, timeAsk, needTime, partFrom: (needTime && PART_FROM[normalize(typed[partHit.at])]) || null, ...values, ...shared, ...(crew.length ? { staffId: crew[0] } : {}), chips, marks, lists: { today, services: real, staff } };
+  return { name: nameOf(() => true), guest: nameOf(inName),
+    phone: phone && !number && !phone.lost ? { digits: phone.digits, start: at[phone.from].start, end: at[phone.to].end, name: nameWords(at.map(p => p.name), i => named(i) && inName(i) && (i < phone.from || i > phone.to)) } : null,
+    stray: stray && { start: at[stray.from].start, end: at[stray.to].end, typing: stray.typing, ...(number ? { number } : {}) }, later, dup: dup && { start: at[dup.from].start, end: at[dup.to].end }, odd, oddDate, vague, either, unclear: unclear && { options: unclear.options, date: unclear.date, staffId: unclear.staffId, ...(unclear.team ? { team: unclear.team, alt: unclear.alt, titled: unclear.titled } : {}), start: at[unclear.from].start, end: at[unclear.from + used[unclear.from].n - 1].end }, counted: lots.length > 0, team: crew.length > 1 ? crew : null, note: notes.join(', '), extra: '', linked: false, here, dayAsk, timeAsk, needTime, partFrom: (needTime && PART_FROM[normalize(typed[partHit.at])]) || null, ...values, ...shared, ...(crew.length ? { staffId: crew[0] } : {}), chips, marks, lists: { today, services: real, staff } };
 }
 
 // "C Thuỷ" → "Chị Thuỷ", "A. Bảo" → "Anh Bảo" (chủ 26/12): chỉ một chữ C / A đầu tên, có tên theo sau. Phần còn lại giữ như đã gõ
-export const fullTitle = name => name.replace(/^([ca])(?:\.\s*|\s+)(?=\p{L})/iu, (_, x) => (x.toLowerCase() === 'c' ? 'Chị ' : 'Anh '));
+// Số điện thoại gõ trước tên thì giữ nguyên ở trước: "1712 c Liên" → "1712 Chị Liên"
+export const fullTitle = name => name.replace(/^((?:\+?\d[\d.-]*\s+)*)([ca])(?:\.\s*|\s+)(?=\p{L})/iu, (_, digits, x) => digits + (x.toLowerCase() === 'c' ? 'Chị ' : 'Anh '));
 // Tìm khách có hồ sơ: cả hai cách ghi, để không tạo một người hai lần
 export const bothTitles = (name) => {
   const full = fullTitle(name), rest = /^(chị|chi|anh)\s+(?=\p{L})/iu.exec(full);
@@ -843,6 +881,8 @@ export function withWord(text, marks, type, word) {
   return own.length || !word ? out : `${out.trimEnd()} ${word}`.trimStart();
 }
 
+// Giờ đã chọn 'HH:MM' → { h, m, part } đọc lại vẫn đúng giờ đó
+export const exactTime = (time) => { const [h, m] = time.split(':').map(Number); return { h: h || 12, m, ...(h === 0 ? { part: 'am' } : h === 12 ? { part: 'noon' } : h < 12 ? { part: 'am' } : {}) }; };
 export const shortDate = (value, today) => `${Number(value.slice(8))}/${Number(value.slice(5, 7))}${value.slice(0, 4) === today.slice(0, 4) ? '' : `/${value.slice(0, 4)}`}`;
 export const shortTime = (value) => { const [h, m] = value.split(':').map(Number); return `${h % 12 || 12}h${m ? pad(m) : ''}`; };
 // Các chữ còn giữ khi đổi khách: chữ đã hiểu (trừ chữ bị thay), và cả chữ giống ngày / giờ mà chưa hiểu, để vẫn hỏi chứ không mất

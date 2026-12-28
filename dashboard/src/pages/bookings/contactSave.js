@@ -4,6 +4,8 @@
 // gửi kèm thì lần đổi giờ vừa lưu bị ghi đè mà không ai biết.
 // Phạm vi (docs/booking-rules.md): G1 = cả nhóm; một khách trong nhóm (E3) = chỉ khách này,
 // đổi tên lúc đó là tên riêng của khách (hồ sơ giữ nguyên). Khách quen ngoài trường hợp đó: đổi tên = đổi hồ sơ.
+import { isWalkIn } from './phoneMatch.js';
+
 const hhmm = t => String(t || '').slice(0, 5);
 
 // Phần đặt lịch PUT /bookings/:id lấy nguyên từ một lịch đã lưu. Không có ghi chú / khách: gửi kèm bản trên màn sẽ đè bản mới hơn,
@@ -45,7 +47,9 @@ export function contactSave(booking, change, { group = false, inGroup = false } 
   if (change.name !== undefined) {
     const name = String(change.name || '').trim();
     if (!name || name === shownName) return null;
-    if (customerId && cust && !booking.temporary_name && (group || !inGroup)) {
+    // Hồ sơ chung "Khách lạ" không phải của riêng ai: đổi tên ở đây là đổi cho mọi lịch của nó → chỉ đặt tên riêng cho lịch này
+    if (customerId && cust && !isWalkIn(cust.name) && !booking.temporary_name && (group || !inGroup)) {
+      if (change.digits) return null; // tên gõ kèm số điện thoại không bao giờ thành tên hồ sơ (pm 27/12)
       payload.customer_update = renameProfile(cust, name);
       return done(`Đã đổi tên khách hàng thành ${name}`);
     }

@@ -4,7 +4,8 @@ import { useLayoutEffect, useRef, useState } from 'react';
 const APP = 'cubic-bezier(.3,.75,.1,1)';
 const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-export default function Roll({ text, className = '' }) {
+// node: cùng chữ đó nhưng có phần tô màu (số điện thoại vừa khớp); chữ cũ cuộn đi thì là chữ thường
+export default function Roll({ text, node, className = '' }) {
   const [shown, setShown] = useState({ cur: text, prev: null, key: 0 });
   const curRef = useRef(null);
   const prevRef = useRef(null);
@@ -21,7 +22,7 @@ export default function Roll({ text, className = '' }) {
   return (
     <span className={`roll ${className}`}>
       {shown.prev != null && !reduced() && <span ref={prevRef} aria-hidden="true">{shown.prev}</span>}
-      <span key={shown.key} ref={curRef}>{shown.cur}</span>
+      <span key={shown.key} ref={curRef}>{node ?? shown.cur}</span>
     </span>
   );
 }

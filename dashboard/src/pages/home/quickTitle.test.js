@@ -881,7 +881,7 @@ test('"6 rưỡi", chữ thiếu dấu cách, "nay hoặc mai", "28 hoặc 29" (
 test('"ydc/yvv", số điện thoại +84, số nhà 45/3 (người kiểm thử 26/12)', () => {
   assert.deepEqual([read('Lan 5h ydc/yvv').serviceIds, read('Lan 5h ydc/yvv').name], [read('Lan 5h ydc+yvv').serviceIds, 'Lan']);
   assert.equal(read('Lan 5h ydc/yvv').serviceIds.length, 2);
-  const t = 'Lan 5h ydc +84 901 234 567', r = rr(t); assert.deepEqual([r.serviceIds.length, r.guests, r.dayAsk, t.slice(r.stray.start)], [1, null, null, '+84 901 234 567']);
+  const t = 'Lan 5h ydc +84 901 234 567', r = rr(t); assert.deepEqual([r.serviceIds.length, r.guests, r.dayAsk, r.stray, r.phone.digits, t.slice(r.phone.start, r.phone.end)], [1, null, null, null, '+84901234567', '+84 901 234 567']); // số điện thoại của khách, không hỏi là gì (chủ 27/12)
   const h = rr('Lan 5h mai ydc 45/3 Trần Phú'); assert.deepEqual([h.dayAsk, h.oddDate, h.date], [null, null, '2026-12-26']);
   assert.ok(rr('Lan 5h mai ydc 31/2').dayAsk);
 });

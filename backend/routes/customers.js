@@ -1,9 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const supabase = require('../supabaseClient');
-
-// Normalize Vietnamese diacritics for Latin search
-const normalize = (str) => (str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const { matchesSearch, searchInDb } = require('../lib/customerSearch');
 
 const SEARCH_MAX_ROWS = 20;
 const MAX_PAGE_SIZE = 100;
@@ -24,11 +22,10 @@ router.get('/', async (req, res) => {
     // Cách cũ tải cả bảng rồi lọc: vượt 1000 khách là không tìm ra khách cũ.
     const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
     if (search) {
-      const { data: found, error: rpcErr } = await supabase.rpc('search_customers', { q: search, max_rows: SEARCH_MAX_ROWS });
-      if (!rpcErr) {
-        const rows = found || [];
-        if (!paged) return res.json(rows);
-        return sendPage(slicePage(rows), rows.length, rows.length >= SEARCH_MAX_ROWS);
+      const found = await searchInDb(supabase, search, SEARCH_MAX_ROWS);
+      if (found) {
+        if (!paged) return res.json(found.rows);
+        return sendPage(slicePage(found.rows), found.rows.length, found.limited);
       }
       // Chưa tạo hàm SQL → dùng cách cũ bên dưới
     }
@@ -55,13 +52,7 @@ router.get('/', async (req, res) => {
 
     // Client-side filtering with Latin/diacritics normalization
     if (search) {
-      const searchNorm = normalize(search);
-      const filtered = data.filter(c => {
-        const nameNorm = normalize(c.name);
-        const phone = (c.phone || '').toLowerCase();
-        const id = (c.id || '').toString().toLowerCase();
-        return nameNorm.includes(searchNorm) || phone.includes(searchNorm) || id.includes(searchNorm);
-      });
+      const filtered = data.filter(c => matchesSearch(c, search));
       if (paged) return sendPage(slicePage(filtered), filtered.length);
       return res.json(filtered);
     }

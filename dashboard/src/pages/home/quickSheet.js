@@ -1,7 +1,7 @@
 // Khay "Lịch mới" (#55): ba chỗ dừng khi kéo, và bản nháp. Logic thuần, không đụng trang.
 // full = mở hết; peek = còn 40% màn để liếc Home phía sau; close = đóng, chữ đang nhập giữ lại làm nháp (chủ chốt 26/12)
 import { WALK_IN_CUSTOMER_NAME } from '../../config/business.js';
-import { normalize } from '../bookings/serviceList.js';
+import { isWalkIn } from '../bookings/phoneMatch.js';
 
 export const PEEK = 0.4;
 export const DRAFT_MS = 5 * 60 * 1000; // nháp giữ 5 phút, tính từ lúc khay đóng
@@ -100,8 +100,6 @@ export function forgetTab(store) {
 // Khách đã lưu mà chưa có số: "Chị Thuỷ · Không có SĐT", lịch vẫn gắn với khách đó. Chưa gõ tên: "Khách lạ".
 // Hồ sơ chung "Khách lạ" không phải số của ai: nhận theo tên như màu thẻ lịch (helpers.jsx), "Khách Lạ" hay thừa khoảng trắng cũng là nó.
 // Trả các phần, chỗ hiện nối bằng dấu chấm giữa
-const plainName = s => normalize(s).trim().replace(/\s+/g, ' ');
-const isWalkIn = name => plainName(name) === plainName(WALK_IN_CUSTOMER_NAME);
 export function guestRow({ customer, name }) {
   const who = customer ? customer.name : name, phone = String(customer?.phone || '').trim();
   if (!who || isWalkIn(who)) return [WALK_IN_CUSTOMER_NAME];

@@ -1692,6 +1692,26 @@ function Bookings() {
     return otherCustomer ? 'other_customer' : 'changed';
   };
 
+  // Trước khi gắn khách tìm theo số điện thoại: xem lịch này trên máy chủ đang là của khách nào. Máy khác vừa đổi khách thì đưa lên màn luôn.
+  // → lịch mới nhất; không đọc được thì ném lỗi
+  const lookAgain = booking => autoSaves.add(async () => { // xếp hàng sau lần đang lưu của chính máy này
+    const bk = autoSaves.latest(booking);
+    const [row] = await readAgain(bk, false);
+    if ((row.customer_id || null) === (bk.customer_id || bk.customers?.id || null)) return row;
+    const merge = b => (b.id === row.id ? mergeSaved('contact', b, row) : b);
+    showBookings(bookingsRef.current.map(merge));
+    if (latestDetailRef.current?.id === row.id) {
+      latestDetailRef.current = merge(latestDetailRef.current);
+      setDetailModal(prev => (prev ? merge(prev) : prev));
+      const shown = row.temporary_name || row.customers?.name || '';
+      setDetailEdit(prev => (prev ? {
+        ...prev, customer_search: shown, customer_name: shown, customer_id: row.customers?.id || '',
+        customer_phone: row.customers?.phone || '', customer_email: row.customers?.email || '', customer_habits: row.customers?.habits || ''
+      } : prev));
+    }
+    return row;
+  });
+
   // Đọc lại lịch (cả nhóm: mọi khách cùng ngày) từ máy chủ trước khi gửi lại. Không đọc được → coi như chưa lưu được, không gửi.
   const readAgain = async (booking, group) => {
     try {
@@ -2463,6 +2483,7 @@ function Bookings() {
           loadedDate={toDateStr(currentDate)}
           isModified={isPhoneModified}
           onAutoSave={handlePhoneAutoSave}
+          onLookAgain={lookAgain}
           onGuestServices={handleGuestServices}
           onGuestStaff={handleGuestStaff}
           onLeaveGroup={handleLeaveGroup}

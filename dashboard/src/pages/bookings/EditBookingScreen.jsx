@@ -20,6 +20,13 @@ import TimePickerScreen from './TimePickerScreen';
 import CustomerPickerScreen from './CustomerPickerScreen';
 import CreateCustomerScreen from './CreateCustomerScreen';
 import { carryName } from './customerForm';
+import { choose, isWalkIn, manyText, newPhone, phoneInName } from './phoneMatch';
+import { guestRow } from '../home/quickSheet';
+import PhoneChoices from './PhoneChoices';
+import { runName, snapName } from './nameMorph';
+import PhoneMark from '../../components/PhoneMark';
+import { phoneToast } from '../../components/phoneToast';
+import { usePhoneMatch } from '../../hooks/usePhoneMatch';
 import { GroupSections } from './GroupGuests';
 import { customerLineTap, groupAction, groupStatus, groupGuests, groupTotal } from './groupView';
 import EditSheet, { SheetLine } from './EditSheet';
@@ -51,10 +58,12 @@ const toHHMM = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m %
 // Không có nút Lưu: mỗi lần chọn xong (giờ, nhân viên, dịch vụ, kéo đổi thứ tự) là tự lưu, kèm thông báo có "Hoàn tác".
 // Trạng thái đổi qua viên thuốc trên hình hoặc nút dưới cùng. Mọi việc lưu đi qua onSave / onStatus
 // (Bookings.jsx) với các khay hỏi (nhóm, vướng mắc) ở đây.
+const LEAVE_WAIT = 1500; // bấm quay lại khi còn đang tìm khách theo số: đợi nhiều nhất chừng này
+
 export default function EditBookingScreen({
   booking, edit, members, services, lookup, employees, schedules, dayBookings, loadedDate,
   isModified, busy, onEditChange, onDateTime, onServiceIds, onSave, onStatus, onClose, loadDay, onRefreshDay, onRefreshServices,
-  group = false, onOpenGuest, onOpenGroup, onAddGuest, intent = null, onIntentUsed, onAutoSave = async () => true, searchCustomers, saveCustomer,
+  group = false, onOpenGuest, onOpenGroup, onAddGuest, intent = null, onIntentUsed, onAutoSave = async () => true, onLookAgain = async b => b, searchCustomers, saveCustomer,
   onGuestServices = async () => true,
   onGuestStaff = async () => true,
   onLeaveGroup = async () => true
@@ -199,7 +208,14 @@ export default function EditBookingScreen({
   // Rời màn này (quay lại, hoặc mở lịch một khách trong nhóm). Thay đổi đã tự lưu; còn sót thì lưu nốt rồi mới đi.
   const leave = async (then) => {
     if (busy) return;
-    commitName(); // chữ lưu chưa được lần trước (lỗi mạng) → gửi lại trước khi rời màn
+    const naming = commitName(); // chữ lưu chưa được lần trước (lỗi mạng) → gửi lại trước khi rời màn
+    if (sheetOpen && sheet.type === 'swap') return; // đang hỏi đổi khách
+    if (linked && typedPhone) {
+      const before = swaps.current;
+      const slow = await Promise.race([naming, new Promise(go => setTimeout(() => go('slow'), LEAVE_WAIT))]) === 'slow';
+      if (swaps.current !== before) return; // vừa hỏi đổi khách: ở lại màn này
+      if (slow) { lookTurn.current++; tellKept(`Chưa tìm xong khách có số ${typedPhone.digits}`); } // không đợi nữa, và không đổi gì sau khi đã rời màn
+    }
     commitNote();
     if (!isModified || await saveEdits()) then();
   };
@@ -269,18 +285,171 @@ export default function EditBookingScreen({
   };
   const draftNow = useRef(null);
   draftNow.current = nameDraft;
-  const sentName = useRef(null); // tên đang gửi: rời ô hai lần liền thì chỉ gửi một
-  const commitName = async () => {
-    const draft = nameDraft;
-    if (draft === null || sentName.current === draft || nameTry.current.held) return;
-    if (!draft.trim() || draft.trim() === shownName) { setNameDraft(null); return; }
-    sentName.current = draft;
-    const ok = await onAutoSave({ name: draft }, contactBooking, {
+  const sentName = useRef(null); // { draft, job } tên đang gửi: rời ô hai lần liền thì chỉ gửi một
+  const done = draft => setNameDraft(now => (now === draft ? null : now)); // đã gõ tiếp → giữ chữ trong ô
+  const saveName = async (draft, digits = false) => {
+    const ok = await onAutoSave({ name: draft, digits }, contactNow.current, {
       kept: () => mounted.current && draftNow.current !== null, now: () => draftNow.current, attempt: nameTry.current
     });
-    if (sentName.current === draft) sentName.current = null;
     if (ok === 'other_customer') setNameDraft(null); // lịch đã gắn khách khác: chữ đang gõ không còn là tên của khách này
-    else if (ok) setNameDraft(now => (now === draft ? null : now)); // lưu lỗi, hoặc đã gõ tiếp → giữ chữ trong ô
+    else if (ok) done(draft); // lưu lỗi → giữ chữ trong ô
+    return ok === true;
+  };
+
+  // Vài số điện thoại gõ kèm tên → khách đã lưu có số đó, cùng luật với "Lịch mới" (phoneMatch.js, docs/booking-rules.md).
+  // Số đã có sẵn trong tên đang lưu thì đã trả lời rồi, không tìm lại
+  const digitsOf = text => newPhone(text, shownName);
+  const customerOf = b => (b.customers && !isWalkIn(b.customers.name) ? b.customers : null);
+  const linked = customerOf(contactBooking);
+  const contactNow = useRef(null); // lịch đang giữ khách, mới nhất: trong lúc tìm, máy khác có thể đã gắn khách
+  contactNow.current = contactBooking;
+  const typedPhone = nameDraft === null ? null : digitsOf(nameDraft);
+  const { found, look } = usePhoneMatch(typedPhone);
+  const [choices, setChoices] = useState(null); // danh sách khách còn lại dưới dòng khách sau khi rời ô: { digits, rows, say, again }
+  const offered = useRef(new Set()); // số đã tự chọn: "Hoàn tác" rồi gõ lại thì hỏi, không tự chọn nữa
+  const refused = useRef(new Set()); // số đã trả lời "Khách mới"
+  const decide = (typed, list) => {
+    const owned = customerOf(contactNow.current);
+    if (!owned && refused.current.has(typed.digits)) return { kind: 'none' };
+    const c = choose(typed, list);
+    if (c.kind !== 'pick' || owned || !offered.current.has(typed.digits)) return c;
+    return { kind: 'ask', rows: [c.customer], count: 1 };
+  };
+  const hit = typedPhone && found && !linked ? decide(typedPhone, found) : null;
+  const picked = hit?.kind === 'pick' ? hit.customer : null;
+  const offerOf = (c, digits) => ({ ...c, digits, say: c.why === 'crowd' ? 'Có nhiều khách. Gõ thêm số cho rõ.' : null });
+  const asked = hit?.kind === 'ask' ? offerOf(hit, typedPhone.digits) : null;
+  const offer = nameDraft === null ? choices : asked;
+  // Chuyển động khi gắn khách theo số (nameMorph.js)
+  const [landed, setLanded] = useState(null); // mấy số vừa bay xuống dòng khách, tắt dần
+  const morph = useRef(null);
+  const lineRef = useRef(null);
+  useLayoutEffect(() => {
+    const snap = morph.current;
+    if (!snap || nameDraft !== null) return undefined;
+    morph.current = null;
+    return runName(nameRef.current, shownName, snap, lineRef.current?.querySelector('.pm-hit'));
+  }, [nameDraft, shownName]);
+  useEffect(() => {
+    if (!landed) return undefined;
+    const t = setTimeout(() => setLanded(null), 3300);
+    return () => clearTimeout(t);
+  }, [landed]);
+  // Lịch đã gắn khách mà số vừa gõ không dùng được: nói rõ là chưa đổi gì. Chữ đã gõ ở lại trong ô để sửa
+  const told = useRef(null); // chỉ giữ thông báo mới nhất
+  const tell = (text) => { if (told.current) phoneToast.dismiss(told.current); told.current = phoneToast(text, { autoClose: 6000 }); };
+  const tellKept = (why) => { const c = customerOf(contactNow.current); tell(c ? `${why}. Vẫn là ${c.name}` : why); };
+  const lookTurn = useRef(0);
+  const swaps = useRef(0); // số lần đã hỏi đổi khách
+  // Đổi khách thì phải hỏi. → khách đã chọn, hoặc null
+  const askSwap = async (rows, digits, from) => {
+    swaps.current++;
+    const key = await ask('swap', { rows, digits, from: from.name });
+    return rows.find(x => String(x.id) === key) || null;
+  };
+  // knew = khách của lịch mà người dùng đang thấy. Trước khi lưu thì xem lại lịch: máy khác vừa gắn khách khác thì hỏi, không đè
+  // still = còn đúng lần "Tìm lại" đó không: vừa chọn khách khác, "Khách mới" hay "Khách lạ" trong lúc xem lại lịch thì thôi. Chỉ "Tìm lại" truyền vào
+  const linkTo = async (customer, digits, knew = customerOf(contactNow.current), still = () => true) => {
+    const draft = draftNow.current;
+    // Đã rời màn mà chưa gắn được khách: lưu tên như đã gõ để không mất chữ. Lưu tên cũng lỗi thì Bookings.jsx đưa chữ ra thông báo, có nút sao chép
+    const keepText = async () => {
+      if (mounted.current || draft === null || customerOf(contactNow.current)) return false;
+      if (await saveName(draft, true)) tell(`Chưa gắn được khách ${customer.name}. Đã lưu tên như bạn gõ`);
+      return true;
+    };
+    let row;
+    try { row = await onLookAgain(contactNow.current); } catch { if (!(await keepText())) tellKept('Chưa lưu được, mạng chậm hoặc mất mạng'); return; } // chữ còn trong ô, danh sách còn mở
+    if (!still() || (mounted.current && draftNow.current !== draft)) return;
+    const now = customerOf(row);
+    if (now && now.id !== customer.id && now.id !== knew?.id) {
+      setChoices(null);
+      if (!mounted.current) { tell(`Lịch này vừa được gắn khách ${now.name}. Chưa đổi gì`); return; }
+      const to = await askSwap([customer], digits, now);
+      if (!to) { done(draft); return; }
+    }
+    offered.current.add(digits);
+    setChoices(null);
+    if (!(await onAutoSave({ customer }, contactNow.current))) { await keepText(); return; } // lưu lỗi → chữ còn trong ô
+    const spot = draft === null ? null : phoneInName(draft);
+    if (mounted.current && draftNow.current === draft) {
+      setLanded({ digits });
+      if (spot && document.activeElement !== nameRef.current) morph.current = snapName(nameRef.current, draft, spot);
+    }
+    done(draft);
+  };
+  const chooseCustomer = (c) => {
+    if (c) { linkTo(c, offer.digits); return; }
+    refused.current.add(offer.digits); // "Khách mới": tên như đã gõ, danh sách không mở lại
+    closeOffer();
+    nameRef.current?.blur();
+  };
+  // Rời ô khi tên có số điện thoại mới gõ. Không tìm được khách nào thì chỉ lịch chưa gắn khách mới lưu tên đã gõ
+  const commitPhone = async (draft, typed) => {
+    const turn = ++lookTurn.current, knew = customerOf(contactNow.current);
+    const list = found || await look(typed).catch(() => null);
+    if (turn !== lookTurn.current || (mounted.current && draftNow.current !== draft)) return; // đã rời màn, hoặc đã gõ tiếp
+    const { digits } = typed, from = customerOf(contactNow.current); // có thể vừa được gắn ở máy khác
+    const c = list ? decide(typed, list) : { kind: 'lost' };
+    if (from) {
+      if (c.kind === 'pick' && c.customer.id === from.id) { await linkTo(c.customer, digits); return; }
+      const rows = (c.rows || (c.customer ? [c.customer] : [])).filter(x => x.id !== from.id);
+      if (!rows.length) {
+        tellKept(c.kind === 'lost' ? `Chưa tìm được khách có số ${digits}, mạng chậm hoặc mất mạng` : c.kind === 'none' ? `Không có khách nào có số ${digits}`
+          : c.why === 'crowd' ? `Có nhiều khách có số ${digits}, gõ thêm số cho rõ` : `Số ${digits} là của ${from.name}. Đổi tên thì gõ tên thôi, không kèm số`);
+        return;
+      }
+      if (!mounted.current) { tellKept(`Chưa đổi sang khách có số ${digits}`); return; }
+      const to = await askSwap(rows, digits, from);
+      if (to) await linkTo(to, digits, from); else done(draft);
+      return;
+    }
+    if (c.kind === 'pick') { await linkTo(c.customer, digits, knew); return; }
+    // Lưu tên như đã gõ để không mất chữ; chọn trong danh sách, hoặc tìm lại, thì thay sau
+    if (c.kind === 'ask') setChoices(offerOf(c, digits));
+    if (c.kind === 'lost') setChoices(lostOf(typed));
+    const saved = await saveName(draft, true);
+    if (saved && c.kind === 'lost' && !mounted.current) tell(`Chưa tìm được khách có số ${digits}. Đã lưu tên như bạn gõ`);
+  };
+  // typed đi kèm để "Tìm lại" vẫn chạy khi tên trên màn đã đổi (Hoàn tác, hoặc máy khác vừa gắn khách)
+  const lostOf = typed => ({ digits: typed.digits, typed, rows: [], again: true, say: `Chưa tìm được khách có số ${typed.digits}. Mạng chậm hoặc mất mạng.` });
+  // Khách hoặc tên vừa đổi: đóng "Tìm lại" / danh sách của chữ cũ, và bỏ lần tìm đang chạy cho chữ đó
+  const closeOffer = () => { lookTurn.current++; setChoices(null); };
+  // "Tìm lại" sau khi mạng lỗi: tìm khách cho đúng số và tên đã gõ. Lịch vừa có khách khác thì hỏi, không đè
+  const searchAgain = async () => {
+    const typed = choices?.typed;
+    if (!typed) { setChoices(null); return; }
+    const { digits } = typed, turn = ++lookTurn.current;
+    setChoices({ digits, typed, rows: [], say: `Đang tìm khách có số ${digits}...` });
+    const list = await look(typed).catch(() => null);
+    if (!mounted.current || turn !== lookTurn.current) return;
+    if (draftNow.current !== null) { setChoices(lostOf(typed)); return; } // đang gõ: tên có đổi hay không thì lúc rời ô mới biết
+    const c = list ? decide(typed, list) : { kind: 'lost' };
+    if (c.kind === 'pick') {
+      await linkTo(c.customer, digits, null, () => turn === lookTurn.current);
+      setChoices(o => (o?.typed === typed ? lostOf(typed) : o)); // chưa gắn được: trả lại "Tìm lại"
+      return;
+    }
+    const from = customerOf(contactNow.current);
+    const others = from && c.kind === 'ask' ? c.rows.filter(x => x.id !== from.id) : [];
+    if (others.length) {
+      setChoices(null);
+      const to = await askSwap(others, digits, from);
+      if (to) await linkTo(to, digits, from);
+      return;
+    }
+    if (c.kind === 'none') tell(`Không có khách nào có số ${digits}`);
+    setChoices(c.kind === 'ask' ? offerOf(c, digits) : c.kind === 'lost' ? lostOf(typed) : null);
+  };
+  const commitName = () => {
+    const draft = nameDraft;
+    if (draft !== null && sentName.current?.draft === draft) return sentName.current.job; // đang gửi: đợi đúng lần đó
+    if (draft === null || nameTry.current.held) return undefined;
+    if (!draft.trim() || draft.trim() === shownName) { setNameDraft(null); return undefined; }
+    closeOffer();
+    const typed = digitsOf(draft), mine = { draft };
+    sentName.current = mine;
+    mine.job = (typed ? commitPhone(draft, typed) : saveName(draft)).finally(() => { if (sentName.current === mine) sentName.current = null; });
+    return mine.job;
   };
   // Ghi chú: rời ô thì tự lưu kèm thông báo
   // So với ghi chú đang gửi (nếu còn đang lưu), để sửa lại như cũ ngay lúc đó cũng được lưu.
@@ -306,8 +475,9 @@ export default function EditBookingScreen({
   const openCustPicker = () => { if (!busy) setCustPicker(true); };
   // "Nhóm của …" → Lịch nhóm của nhóm đó; chữ đang gõ và thay đổi còn sót được lưu trước như khi quay lại
   const tapCustomerLine = () => (customerLineTap(group, members) === 'group' ? leave(() => onOpenGroup?.()) : openCustPicker());
-  const pickCustomer = (c) => { setCustPicker(false); onAutoSave({ customer: c }, contactBooking); };
-  const pickWalkIn = () => { setCustPicker(false); onAutoSave({ walkIn: true }, contactBooking); };
+  const dropDigits = () => { closeOffer(); if (typedPhone) setNameDraft(null); }; // chọn khách khác rồi: chữ kèm số còn trong ô không còn dùng
+  const pickCustomer = (c) => { setCustPicker(false); dropDigits(); onAutoSave({ customer: c }, contactBooking); };
+  const pickWalkIn = () => { setCustPicker(false); dropDigits(); onAutoSave({ walkIn: true }, contactBooking); };
 
   // Tên khách dài thì xuống dòng: ô cao theo chữ
   const nameRef = useRef(null);
@@ -367,6 +537,13 @@ export default function EditBookingScreen({
 
   const showStaffButton = !employee && !['arrived', 'completed'].includes(status);
   const sheetOpen = !!sheet && !sheet.closing;
+  // Dòng khách: số khách khớp, khách vừa khớp (chưa lưu), hoặc khách của lịch
+  const matchLine = (c, digits, landing) => ({ text: guestRow({ customer: c }).join(' · '), node: <>{c.name} · <PhoneMark phone={c.phone} digits={digits} landing={landing} /></> });
+  const customerLine = asked ? { text: manyText(asked, asked.digits) }
+    : isGroup ? { text: group ? `${shownName} (${members.length} người)` : guestLine(booking, members) }
+      : picked ? matchLine(picked, typedPhone.digits)
+        : landed && linked ? matchLine(linked, landed.digits, true)
+          : { text: group ? `${shownName} (${members.length} người)` : guestLine(booking, members) };
 
   return (
     <div className="eb" ref={frameRef} role="dialog" aria-modal="true" aria-label={group ? 'Lịch nhóm' : 'Chỉnh lịch'}>
@@ -390,6 +567,9 @@ export default function EditBookingScreen({
         <div className="eb-sheet" data-keyboard-pad>
           <div className="eb-details">
             <label className="eb-name tap" data-field>
+              {hit && hit.kind !== 'none' && (
+                <span className="eb-name-under" aria-hidden="true">{nameDraft.slice(0, typedPhone.start)}<mark>{nameDraft.slice(typedPhone.start, typedPhone.end)}</mark>{nameDraft.slice(typedPhone.end)}</span>
+              )}
               <textarea ref={nameRef} rows={1} className="eb-name-in" value={nameDraft ?? shownName} aria-label="Tên khách"
                 autoComplete="off" spellCheck={false} enterKeyHint="done"
                 onChange={e => {
@@ -405,8 +585,9 @@ export default function EditBookingScreen({
             <div className="eb-field tap" role="button" tabIndex={0} onClick={tapCustomerLine}
               onKeyDown={e => { if (e.key === 'Enter') tapCustomerLine(); }}>
               {group ? <Users size={20} /> : <PersonSimpleRun size={20} />}
-              <span className={!group && booking.customers?.phone ? 'copyable' : undefined}><Roll text={group ? `${shownName} (${members.length} người)` : guestLine(booking, members)} /></span>
+              <span ref={lineRef} className={!group && booking.customers?.phone ? 'copyable' : undefined}><Roll {...customerLine} /></span>
             </div>
+            <PhoneChoices offer={offer} onPick={chooseCustomer} onAgain={searchAgain} />
             <div className="eb-field tap" role="button" tabIndex={0} onClick={openDateSheet}
               onKeyDown={e => { if (e.key === 'Enter') openDateSheet(); }}>
               <CalendarDots size={20} />
@@ -591,6 +772,12 @@ export default function EditBookingScreen({
       <TimePickerScreen open={timePicker} date={edit.booking_date} start={edit.start_time} duration={duration}
         employeeId={group ? '' : edit.employee_id || ''} employees={employees} loadDay={loadDay}
         onDot={askBusyStaff} onClose={closeTimePicker} allowPast={status === 'completed' || status === 'cancelled'} />
+
+      {/* Lịch đã gắn khách khác mà gõ số của khách này */}
+      <EditSheet open={sheetOpen && sheet.type === 'swap'} onClose={() => answer(null)} icon={<Warning size={24} color="#E6A02A" />}
+        title="Đổi sang khách khác?" subtitle={sheet?.type === 'swap' ? `Lịch này đang là của ${sheet.data.from}.` : ''}
+        actions={sheet?.type === 'swap' ? [...sheet.data.rows.map(c => ({ key: String(c.id), label: <span>{c.name} <span className="pm-opt">· <PhoneMark phone={c.phone} digits={sheet.data.digits} /></span></span> })), { key: 'keep', label: `Giữ ${sheet.data.from}` }] : []}
+        onAction={answer} />
 
       {/* Lịch nhóm: cả nhóm hay chỉ lịch này */}
       <EditSheet open={sheetOpen && sheet.type === 'group'} onClose={() => answer(null)}

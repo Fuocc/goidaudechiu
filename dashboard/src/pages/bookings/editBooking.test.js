@@ -53,13 +53,14 @@ test('dòng khách: nhóm, khách lạ, khách quen', () => {
   const me = { id: 'b', temporary_name: 'Chị Group' };
   assert.equal(guestLine(me, [lead, me, { id: 'c' }]), 'Nhóm của Chị Linda (3 người)');
   assert.equal(guestLine({ temporary_name: 'Chị Single' }, []), 'Khách lạ');
-  assert.equal(guestLine({ customers: { name: 'Lan', phone: '0909123456' } }, []), '0909123456');
-  assert.equal(guestLine({ customers: { name: 'Lan' } }, []), 'Khách quen');
+  assert.equal(guestLine({ customers: { name: 'Lan', phone: '0909123456' } }, []), 'Lan · 0909123456');
+  assert.equal(guestLine({ customers: { name: 'Lan' } }, []), 'Lan · Không có SĐT');
+  assert.equal(guestLine({ customers: { name: 'Khách Lạ', phone: '0909000000' } }, []), 'Khách lạ');
 });
 
 test('khách đặt online bằng SĐT có hồ sơ: hiện tên khách gõ, vẫn hiện SĐT', () => {
   const online = { id: 'a', temporary_name: 'Chị Vy', customers: { name: 'Lan', phone: '0909123456' } };
-  assert.equal(guestLine(online, []), '0909123456');
+  assert.equal(guestLine(online, []), 'Lan · 0909123456');
   assert.equal(guestLine(online, [online, { ...online, id: 'b' }]), 'Nhóm của Chị Vy (2 người)');
   assert.equal(contactName([online, { id: 'c', customers: { name: 'Lan' } }]), 'Lan', 'khách mang tên hồ sơ là khách đặt');
   const s = busyStaffSheet({ employees: [{ id: 'vy', name: 'Vy' }], employeeId: 'vy', start: '11:00', end: '12:00',

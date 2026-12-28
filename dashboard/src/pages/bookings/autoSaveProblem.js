@@ -10,7 +10,7 @@ export function autoSaveProblem(err, change, who, { lost = false } = {}) {
   if (err.slow) return `Mạng chậm, chưa rõ ${what} đã lưu chưa${tail}`;
   // Lời của máy chủ chỉ dùng khi nó từ chối bằng tiếng Việt (như check-in, checkInSend.js)
   const said = err.status < 500 && /[^\x00-\x7f]/.test(err.message || '');
-  return `${said ? err.message : `Chưa lưu được ${what}`}${tail}`;
+  return `${said ? (tail ? err.message.trim().replace(/\.$/, '') : err.message) : `Chưa lưu được ${what}`}${tail}`;
 }
 
 // Gửi lại nhưng ô đó đã được sửa ở nơi khác (resend.js) → không lưu, ghi lại chữ vừa gõ

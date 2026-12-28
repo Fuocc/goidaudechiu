@@ -87,3 +87,12 @@ test('đổi tên / khách đặt: không gửi giờ, dịch vụ, nhân viên 
     assert.deepEqual(keys.filter(k => !['customer_id', 'temporary_name', 'customer_update', 'scope'].includes(k)), [], JSON.stringify(change));
   }
 });
+
+test('tên gõ kèm số điện thoại không bao giờ đổi hồ sơ khách, cả nhóm cũng vậy; lịch chưa gắn khách thì vẫn lưu', () => {
+  for (const opts of [{}, { group: true, inGroup: true }]) assert.equal(contactSave(linked, { name: '852 Chị Thúy', digits: true }, opts), null);
+  assert.equal(contactSave(walkIn, { name: '852 Hoa', digits: true }).payload.temporary_name, '852 Hoa');
+});
+test('lịch gắn hồ sơ chung "Khách lạ": đặt tên riêng cho lịch, không đổi hồ sơ chung', () => {
+  const r = contactSave({ ...linked, customers: { id: 'c1', name: 'Khách Lạ' } }, { name: 'Hoa' });
+  assert.deepEqual([r.payload.temporary_name, r.payload.customer_update], ['Hoa', undefined]);
+});
