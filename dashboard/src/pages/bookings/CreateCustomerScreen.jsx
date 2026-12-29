@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { CaretDown, Check, Pencil, User } from '@phosphor-icons/react';
 import SelectScreen from './SelectScreen';
 import EditSheet from './EditSheet';
-import { COUNTRY_CODES, customerPayload, formError, isTyped, splitCode, splitSearch } from './customerForm';
+import { COUNTRY_CODES, customerPayload, formError, formStart, isTyped, splitCode } from './customerForm';
 import { createSaver } from './customerSave';
 import { useConfirm } from '../../components/ConfirmDialog';
 import { phoneToast } from '../../components/phoneToast';
@@ -20,7 +20,7 @@ const takeCode = (form) => {
 };
 
 // Màn "Thêm khách hàng mới" (Figma C1, #56), mở đè lên màn chọn khách; quay lại thì về đúng chỗ đang tìm.
-// query = chữ đang tìm, điền sẵn vào tên hoặc điện thoại. Lưu xong gọi onSaved(khách vừa tạo,
+// query = chữ đang tìm, hoặc { name, phone }: điền sẵn vào tên và điện thoại. Lưu xong gọi onSaved(khách vừa tạo,
 // hoặc khách sẵn có cùng số nếu người dùng chọn khách đó).
 export default function CreateCustomerScreen({ open, query = '', onClose, onSaved, save = createCustomer, find = findCustomers }) {
   const [form, setForm] = useState(EMPTY);
@@ -37,7 +37,7 @@ export default function CreateCustomerScreen({ open, query = '', onClose, onSave
 
   useLayoutEffect(() => {
     if (!open) return;
-    startRef.current = takeCode({ ...EMPTY, ...splitSearch(query) });
+    startRef.current = takeCode({ ...EMPTY, ...formStart(query) });
     setForm(startRef.current);
     setCodeSheet(false);
     saverRef.current = createSaver({

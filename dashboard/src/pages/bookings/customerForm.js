@@ -25,6 +25,9 @@ export function splitSearch(text) {
   return /^[+\d]/.test(m[1]) ? { name: m[2], phone: m[1] } : { name: m[1], phone: m[2] };
 }
 
+// Form mở ra với gì: chữ đang tìm, hoặc { name, phone } đã tách sẵn ("+ Khách mới" trong Chỉnh lịch)
+export const formStart = query => (query && typeof query === 'object' ? { name: query.name, phone: query.phone } : splitSearch(query));
+
 // Tên mang từ màn chọn khách sang form. Ô tìm điền sẵn tên đang có: khách lạ đã có tên riêng (ownName) thì giữ tên đó,
 // còn tên của một hồ sơ khác hoặc "Khách lạ" thì bỏ trống.
 export function carryName(query, { shownName, ownName }) {

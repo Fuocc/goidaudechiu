@@ -48,6 +48,10 @@ export function phoneInName(text) {
   const run = digitRun(words);
   return run && { digits: run.digits, name: nameWords(words.map(x => x.text), i => !words[i].sep && (i < run.from || i > run.to)), start: words[run.from].start, end: words[run.to].end };
 }
+/** "+ Khách mới" sau khi gõ tên kèm số → { name, phone } để điền sẵn form "Thêm khách hàng mới" */
+export const newGuest = typed => ({ name: isWalkIn(typed.name) || typed.name === 'Khách' ? '' : typed.name, phone: typed.digits });
+// Gõ đủ cả số mà không ai có: cũng đưa ra "+ Khách mới", để số vào hồ sơ khách chứ không nằm trong tên (pm 29/12)
+export const offersNew = (c, digits) => c.kind === 'none' && !!full(digits);
 /** Số mới gõ thêm so với tên đang lưu. Số đã có sẵn trong tên thì bỏ qua, xem tiếp số đứng sau nó */
 export function newPhone(text, saved) {
   const x = phoneInName(text), known = phoneInName(saved)?.digits;

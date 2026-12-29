@@ -20,7 +20,7 @@ import TimePickerScreen from './TimePickerScreen';
 import CustomerPickerScreen from './CustomerPickerScreen';
 import CreateCustomerScreen from './CreateCustomerScreen';
 import { carryName } from './customerForm';
-import { choose, isWalkIn, manyText, newPhone, phoneInName } from './phoneMatch';
+import { choose, isWalkIn, manyText, newGuest, newPhone, offersNew, phoneInName } from './phoneMatch';
 import { guestRow } from '../home/quickSheet';
 import PhoneChoices from './PhoneChoices';
 import { runName, snapName } from './nameMorph';
@@ -77,7 +77,7 @@ export default function EditBookingScreen({
   const staffNextRef = useRef(intent === 'service+staff'); // chọn dịch vụ xong thì hỏi luôn nhân viên, lưu một lần
   const [timePicker, setTimePicker] = useState(intent === 'time');
   const [custPicker, setCustPicker] = useState(false);
-  const [newCust, setNewCust] = useState({ open: false, query: '' }); // C1, mở đè lên màn chọn khách
+  const [newCust, setNewCust] = useState({ open: false, query: '' }); // C1, mở đè lên màn chọn khách, hoặc từ "+ Khách mới" dưới dòng khách
   const [sheet, setSheet] = useState(null); // { type, data, closing }
   const answerRef = useRef(null); // resolve của khay đang mở
   const wantTimeRef = useRef(false); // bấm "Chọn giờ khác" trong khay vướng mắc
@@ -317,9 +317,12 @@ export default function EditBookingScreen({
   };
   const hit = typedPhone && found && !linked ? decide(typedPhone, found) : null;
   const picked = hit?.kind === 'pick' ? hit.customer : null;
-  const offerOf = (c, digits) => ({ ...c, digits, say: c.why === 'crowd' ? 'Có nhiều khách. Gõ thêm số cho rõ.' : null });
-  const asked = hit?.kind === 'ask' ? offerOf(hit, typedPhone.digits) : null;
-  const offer = nameDraft === null ? choices : asked;
+  // Có danh sách dưới dòng khách không: cần hỏi là ai, hoặc số mới tinh của lịch chưa có khách (chỉ một dòng "+ Khách mới")
+  const offers = (c, typed) => c.kind === 'ask' || (offersNew(c, typed.digits) && !refused.current.has(typed.digits) && !customerOf(contactNow.current));
+  const offerOf = (c, typed) => ({ rows: [], ...c, typed, digits: typed.digits, say: c.why === 'crowd' ? 'Có nhiều khách. Gõ thêm số cho rõ.' : null });
+  const offering = hit && offers(hit, typedPhone) ? offerOf(hit, typedPhone) : null;
+  const asked = hit?.kind === 'ask' ? offering : null;
+  const offer = nameDraft === null ? choices : offering;
   // Chuyển động khi gắn khách theo số (nameMorph.js)
   const [landed, setLanded] = useState(null); // mấy số vừa bay xuống dòng khách, tắt dần
   const morph = useRef(null);
@@ -379,8 +382,9 @@ export default function EditBookingScreen({
   };
   const chooseCustomer = (c) => {
     if (c) { linkTo(c, offer.digits); return; }
-    refused.current.add(offer.digits); // "Khách mới": tên như đã gõ, danh sách không mở lại
+    refused.current.add(offer.digits); // "Khách mới": danh sách không mở lại
     closeOffer();
+    setNewCust({ open: true, query: newGuest(offer.typed) }); // mở form với tên và số đã gõ (chủ 29/12). Quay lại không lưu thì lịch giữ tên như đã gõ
     nameRef.current?.blur();
   };
   // Rời ô khi tên có số điện thoại mới gõ. Không tìm được khách nào thì chỉ lịch chưa gắn khách mới lưu tên đã gõ
@@ -405,7 +409,7 @@ export default function EditBookingScreen({
     }
     if (c.kind === 'pick') { await linkTo(c.customer, digits, knew); return; }
     // Lưu tên như đã gõ để không mất chữ; chọn trong danh sách, hoặc tìm lại, thì thay sau
-    if (c.kind === 'ask') setChoices(offerOf(c, digits));
+    if (offers(c, typed)) setChoices(offerOf(c, typed));
     if (c.kind === 'lost') setChoices(lostOf(typed));
     const saved = await saveName(draft, true);
     if (saved && c.kind === 'lost' && !mounted.current) tell(`Chưa tìm được khách có số ${digits}. Đã lưu tên như bạn gõ`);
@@ -438,7 +442,7 @@ export default function EditBookingScreen({
       return;
     }
     if (c.kind === 'none') tell(`Không có khách nào có số ${digits}`);
-    setChoices(c.kind === 'ask' ? offerOf(c, digits) : c.kind === 'lost' ? lostOf(typed) : null);
+    setChoices(offers(c, typed) ? offerOf(c, typed) : c.kind === 'lost' ? lostOf(typed) : null);
   };
   const commitName = () => {
     const draft = nameDraft;
