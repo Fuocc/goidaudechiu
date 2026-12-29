@@ -42,7 +42,7 @@ import { within } from '../utils/timeLimit';
 import { contactName, runWithPrompts, screenStatus, statusChange, staffAvailability, conflictSheet } from './bookings/editBooking';
 import { contactSave, savedPayload } from './bookings/contactSave';
 import { createSeenBase } from './bookings/seenBase';
-import { placementToast, savedChange, statusToast, undoneToast, undoPayload } from './bookings/autoSave';
+import { placementOnto, placementToast, savedChange, statusToast, undoneToast, undoPayload } from './bookings/autoSave';
 import { phoneToast, undoToast } from '../components/phoneToast';
 import { dayHours } from './bookings/timeOptions';
 import { pickNewServices } from './bookings/createServices';
@@ -1404,6 +1404,7 @@ function Bookings() {
       seenBase.landed(before, saved);
       loadBookings();
       const fresh = await refreshDetail({ ...before, booking_date: edited.booking_date, branch_id: edited.branch_id });
+      if (!fresh) takeSaved(saved);
       // Ghi chú / khách lấy theo `before`: máy khác vừa sửa thì không phải là phần lần lưu này đã đổi, Hoàn tác không được trả lại
       const after = fresh ? { ...fresh, notes: before.notes, customer_id: before.customer_id, customers: before.customers, temporary_name: before.temporary_name } : {
         ...before, booking_date: edited.booking_date, start_time: edited.start_time, end_time: edited.end_time,
@@ -1460,7 +1461,7 @@ function Bookings() {
         ...(was && scope !== 'group' ? { seen: undoSeen(after, current, was.kind, ownSaves) } : {}),
         ...(payload.start_time ? { base: [seenBase.leftBy(before.id, after)] } : {})
       });
-      if (payload.start_time) seenBase.landed(current, saved);
+      if (payload.start_time) { seenBase.landed(current, saved); takeSaved(saved); }
       if (was) ownSaves.landed(was.rows, old);
       loadBookings();
       // Màn Chỉnh lịch còn mở thì nạp lại (đã đóng thì thôi, không mở lại)
@@ -1478,6 +1479,23 @@ function Bookings() {
     }
   });
 
+  // Vừa lưu xong: danh sách và màn đang mở nhận ngay bản máy chủ trả về, không đợi tải lại (có thể không được).
+  // Màn còn giữ bản cũ thì lần đổi giờ hay "Hoàn tác" kế tiếp tính theo dịch vụ, giờ và nhân viên cũ
+  const takeSaved = (saved) => {
+    // Vừa dời sang ngày / chi nhánh khác thì rời danh sách đang xem
+    showBookings(bookingsRef.current.map(b => placementOnto(b, saved)).filter((b, i) => {
+      const was = bookingsRef.current[i];
+      return b.booking_date === was.booking_date && b.branch_id === was.branch_id;
+    }));
+    const open = latestDetailRef.current;
+    const now = open && placementOnto(open, saved);
+    if (now === open) return;
+    const group = detailGroupModeRef.current;
+    handleOpenDetail(now, { groupMode: group, keepTyped: true });
+    // Lần tải lại trước không được thì danh sách trống, không đếm được nhóm: giữ màn "Lịch nhóm" đang xem
+    if (!bookingsRef.current.length) setDetailGroupMode(group);
+  };
+
   // Lịch nhóm (G1): chọn dịch vụ cho một khách → lưu ngay cho riêng khách đó (dịch vụ là của từng khách,
   // nhóm nhiều dịch vụ chưa lưu "cả nhóm" được), kèm thông báo có "Hoàn tác".
   const handleGuestServices = (member, ids, ask) => run('saveDetailFlow', async () => {
@@ -1490,6 +1508,7 @@ function Bookings() {
       const saved = await runWithPrompts(p => updateBooking(member.id, p), payload, { ...ask, scope: () => Promise.resolve('booking') });
       if (!saved) return false;
       seenBase.landed(member, saved);
+      takeSaved(saved);
       await loadBookings();
       const after = { ...member, service_id: ids[0], service_list: ids.map(id => ({ service_id: id })), end_time: `${end}:00` };
       const text = placementToast(member, after, { lookup });
@@ -1536,6 +1555,7 @@ function Bookings() {
       const saved = await runWithPrompts(p => updateBooking(member.id, p), payload, { ...ask, scope: () => Promise.resolve('booking') });
       if (!saved) return false;
       seenBase.landed(member, saved);
+      takeSaved(saved);
       await loadBookings();
       const after = { ...member, employee_id: employeeId || null };
       const change = savedChange(member, after, saved);

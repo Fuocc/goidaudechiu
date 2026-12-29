@@ -31,7 +31,9 @@ export function undoPayload(before, after, current, { scope } = {}) {
     const old = savedPayload(before);
     const ids = initialServiceIds(before);
     p.service_id = ids[0] || old.service_id;
-    if (!sameList(ids, serviceIds(current))) p.service_ids = ids;
+    // Lần lưu đó đổi dịch vụ thì luôn gửi danh sách cũ: màn có thể chưa tải lại nên current còn đúng danh sách cũ,
+    // chỉ so với current thì giờ kết thúc về cũ mà dịch vụ ở lại
+    if (!sameList(ids, serviceIds(after)) || !sameList(ids, serviceIds(current))) p.service_ids = ids;
     Object.assign(p, {
       branch_id: old.branch_id, booking_date: old.booking_date,
       start_time: old.start_time, end_time: old.end_time,
@@ -60,6 +62,14 @@ export function undoPayload(before, after, current, { scope } = {}) {
 
   if (!changed) return null;
   return scope ? { ...p, scope } : p;
+}
+
+// Phần đặt lịch máy chủ vừa lưu (trả lời của PUT) chép lên lịch đang có trên máy; ghi chú và khách tự lưu riêng nên giữ bản trên máy
+const PLACEMENT = ['status', 'booking_date', 'start_time', 'end_time', 'branch_id', 'branches', 'employee_id', 'employees', 'employee_picked',
+  'service_id', 'services', 'service_list', 'bed_id', 'beds', 'total_price'];
+export function placementOnto(booking, saved) {
+  if (saved?.id !== booking.id || !saved.start_time) return booking;
+  return { ...booking, ...Object.fromEntries(PLACEMENT.filter(k => k in saved).map(k => [k, saved[k]])) };
 }
 
 // Nhân viên trước và sau lần lưu này theo máy chủ (saved = trả lời của PUT, có oldBooking), không theo bản trên màn:
