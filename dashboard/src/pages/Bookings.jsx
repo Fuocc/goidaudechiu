@@ -41,6 +41,7 @@ import { signedInUser } from '../authUser';
 import { within } from '../utils/timeLimit';
 import { contactName, runWithPrompts, screenStatus, statusChange, staffAvailability, conflictSheet } from './bookings/editBooking';
 import { contactSave, savedPayload } from './bookings/contactSave';
+import { createSeenBase } from './bookings/seenBase';
 import { placementToast, savedChange, statusToast, undoneToast, undoPayload } from './bookings/autoSave';
 import { phoneToast, undoToast } from '../components/phoneToast';
 import { dayHours } from './bookings/timeOptions';
@@ -124,6 +125,7 @@ function Bookings() {
   detailGroupModeRef.current = detailGroupMode;
   const [autoSaves] = useState(createSaveQueue);
   const [ownSaves] = useState(createOwnSaves);
+  const [seenBase] = useState(createSeenBase); // bản lịch màn đang thấy, gửi kèm mỗi lần lưu (hai điện thoại)
   // Đóng màn lịch giữa lúc đang trượt → bỏ luôn bản sao của màn cũ, Home nhận chạm lại
   useLayoutEffect(() => { if (!detailModal) dropHeldScreen(); }, [detailModal]);
   useEffect(() => dropHeldScreen, []);
@@ -597,9 +599,9 @@ function Bookings() {
 
   // Hủy = status cancelled. Gửi scope khi đã biết; lịch thuộc nhóm mà backend vẫn báo SCOPE_REQUIRED
   // (VD khách cùng nhóm không hiện trên màn hình) → hỏi "Hủy cả nhóm / Chỉ khách này" rồi gửi lại. null = không hủy
-  const cancelConfirmingScope = async (id, scope) => {
+  const cancelConfirmingScope = async (id, scope, base) => {
     try {
-      return await cancelBooking(id, { scope });
+      return await cancelBooking(id, { scope, base });
     } catch (err) {
       if (err?.status !== 409 || err.data?.code !== 'SCOPE_REQUIRED' || scope) throw err;
       const choice = await confirmDialog({
@@ -611,7 +613,7 @@ function Bookings() {
         danger: true
       });
       if (!choice) return null;
-      return await cancelBooking(id, { scope: choice === true ? 'group' : 'booking' });
+      return await cancelBooking(id, { scope: choice === true ? 'group' : 'booking', base });
     }
   };
 
@@ -652,7 +654,7 @@ function Bookings() {
 
     await run('cancel', async () => {
       try {
-        const result = await cancelConfirmingScope(id, scope);
+        const result = await cancelConfirmingScope(id, scope, booking && seenBase.statuses(booking, getGroupMembers(booking)));
         if (!result) return;
         notifyCancelled(result);
         loadBookings();
@@ -660,6 +662,7 @@ function Bookings() {
         setShowDetailMore(false);
       } catch (err) {
         toast.error(err.message);
+        if (needsReload(err)) reloadNewest();
       }
     });
   });
@@ -783,14 +786,17 @@ function Bookings() {
         employee_id: dragConfirm.toStaffId === UNASSIGNED_COLUMN_ID ? null : dragConfirm.toStaffId,
         start_time: dragConfirm.newStart,
         end_time: dragConfirm.newEnd,
-        booking_date: dragConfirm.newDate
+        booking_date: dragConfirm.newDate,
+        base: seenBase.list(bk, getGroupMembers(bk))
       });
       if (saved) {
+        seenBase.landed(bk, saved);
         notifySaved(saved, 'Đã cập nhật lịch hẹn!');
         loadBookings();
       }
     } catch (err) {
       toast.error('Lỗi: ' + err.message);
+      if (needsReload(err)) reloadNewest();
     }
     setDragConfirm(null);
     setDragSaving(false);
@@ -1311,17 +1317,19 @@ function Bookings() {
 
     await run('saveDetail', async () => {
       try {
-        const updated = await updateBookingConfirmingConflict(detailModal.id, buildDetailUpdate());
+        const updated = await updateBookingConfirmingConflict(detailModal.id, { ...buildDetailUpdate(), base: seenBase.list(detailModal, getGroupMembers(detailModal)) });
         if (!updated) return; // chọn không lưu khi trùng lịch → giữ modal để chỉnh tiếp
 
         // update list in UI immediately
         loadBookings();
 
         notifySaved(updated, 'Cập nhật thành công!');
+        seenBase.landed(detailModal, updated);
 
         setDetailModal(null);
       } catch (err) {
         toast.error(err.message);
+        if (needsReload(err)) reloadNewest();
       }
     });
   });
@@ -1391,8 +1399,9 @@ function Bookings() {
     }
     try {
       let usedScope;
-      const saved = await runWithPrompts(p => { usedScope = p.scope; return updateBooking(before.id, p); }, buildPlacementUpdate(), ask);
+      const saved = await runWithPrompts(p => { usedScope = p.scope; return updateBooking(before.id, p); }, { ...buildPlacementUpdate(), base: seenBase.list(before, getGroupMembers(before)) }, ask);
       if (!saved) { revert(); return false; }
+      seenBase.landed(before, saved);
       loadBookings();
       const fresh = await refreshDetail({ ...before, booking_date: edited.booking_date, branch_id: edited.branch_id });
       // Ghi chú / khách lấy theo `before`: máy khác vừa sửa thì không phải là phần lần lưu này đã đổi, Hoàn tác không được trả lại
@@ -1405,7 +1414,8 @@ function Bookings() {
       const moved = saved?.group_updated_ids?.length || 0;
       const text = moved > 0 ? `Đã cập nhật cả nhóm ${moved + 1} khách!`
         : placementToast(change.before, change.after, { lookup: detailLookup, employeeName: id => employees.find(e => e.id === id)?.name || '' });
-      undoToast(text, () => undoAutoSave(change.before, change.after, usedScope, saved?.undo));
+      if (saved.already) phoneToast(text); // lần gửi trước đã lưu: không có gì đáng tin để hoàn tác
+      else undoToast(text, () => undoAutoSave(change.before, change.after, usedScope, saved?.undo));
       if (saved?.group_failed_count > 0) {
         phoneToast(`Có ${saved.group_failed_count} lịch trong nhóm chưa cập nhật được, vui lòng kiểm tra lại.`);
       }
@@ -1413,6 +1423,7 @@ function Bookings() {
     } catch (err) {
       phoneToast(describeError(err));
       revert();
+      if (needsReload(err)) await reloadNewest();
       return false;
     }
   });
@@ -1444,7 +1455,12 @@ function Bookings() {
     if (!payload) return;
     try {
       // Máy khác đã sửa ô này sau lần lưu mà màn chưa thấy → máy chủ từ chối, không trả bản cũ đè lên
-      await updateBooking(before.id, was && scope !== 'group' ? { ...payload, seen: undoSeen(after, current, was.kind, ownSaves) } : payload);
+      const saved = await updateBooking(before.id, {
+        ...payload,
+        ...(was && scope !== 'group' ? { seen: undoSeen(after, current, was.kind, ownSaves) } : {}),
+        ...(payload.start_time ? { base: [seenBase.leftBy(before.id, after)] } : {})
+      });
+      if (payload.start_time) seenBase.landed(current, saved);
       if (was) ownSaves.landed(was.rows, old);
       loadBookings();
       // Màn Chỉnh lịch còn mở thì nạp lại (đã đóng thì thôi, không mở lại)
@@ -1454,7 +1470,8 @@ function Bookings() {
     } catch (err) {
       phoneToast(undoProblem(err));
       // Bản trên màn đã cũ → hiện ngay bản mới nhất
-      if (err?.data?.code === 'FIELD_CHANGED') {
+      if (needsReload(err)) await reloadNewest();
+      else if (err?.data?.code === 'FIELD_CHANGED') {
         refreshBookingsOnly();
         if (latestDetailRef.current) await refreshDetail(latestDetailRef.current);
       }
@@ -1468,16 +1485,20 @@ function Bookings() {
     const lookup = serviceLookup(services, member);
     const start = (member.start_time || '').substring(0, 5);
     const end = calculateEndTime(start, summarize(ids, lookup).minutes);
-    const payload = { ...savedPayload(member), service_id: ids[0], service_ids: ids, end_time: end, scope: 'booking' };
+    const payload = { ...savedPayload(member), service_id: ids[0], service_ids: ids, end_time: end, scope: 'booking', base: [seenBase.baseFor(member)] };
     try {
       const saved = await runWithPrompts(p => updateBooking(member.id, p), payload, { ...ask, scope: () => Promise.resolve('booking') });
       if (!saved) return false;
+      seenBase.landed(member, saved);
       await loadBookings();
       const after = { ...member, service_id: ids[0], service_list: ids.map(id => ({ service_id: id })), end_time: `${end}:00` };
-      undoToast(placementToast(member, after, { lookup }), () => undoAutoSave(member, after, 'booking'));
+      const text = placementToast(member, after, { lookup });
+      if (saved.already) phoneToast(text);
+      else undoToast(text, () => undoAutoSave(member, after, 'booking'));
       return true;
     } catch (err) {
       phoneToast(describeError(err));
+      if (needsReload(err)) await reloadNewest();
       return false;
     }
   });
@@ -1510,18 +1531,21 @@ function Bookings() {
   // Lịch nhóm (G1): đổi nhân viên của một khách, lưu ngay cho khách đó (không hỏi cả nhóm), kèm "Hoàn tác"
   const handleGuestStaff = (member, employeeId, ask) => run('saveDetailFlow', async () => {
     if (!member || (employeeId || '') === (member.employee_id || '')) return true;
-    const payload = { ...savedPayload(member), employee_id: employeeId || null, scope: 'booking' };
+    const payload = { ...savedPayload(member), employee_id: employeeId || null, scope: 'booking', base: [seenBase.baseFor(member)] };
     try {
       const saved = await runWithPrompts(p => updateBooking(member.id, p), payload, { ...ask, scope: () => Promise.resolve('booking') });
       if (!saved) return false;
+      seenBase.landed(member, saved);
       await loadBookings();
       const after = { ...member, employee_id: employeeId || null };
       const change = savedChange(member, after, saved);
       const text = placementToast(change.before, change.after, { lookup: serviceLookup(services, member), employeeName: id => employees.find(e => e.id === id)?.name || '' });
-      undoToast(text, () => undoAutoSave(change.before, change.after, 'booking'));
+      if (saved.already) phoneToast(text);
+      else undoToast(text, () => undoAutoSave(change.before, change.after, 'booking'));
       return true;
     } catch (err) {
       phoneToast(describeError(err));
+      if (needsReload(err)) await reloadNewest();
       return false;
     }
   });
@@ -1752,6 +1776,18 @@ function Bookings() {
     } catch { return null; /* giữ màn như cũ, lịch vẫn tải lại bên dưới */ }
   };
 
+  // Máy chủ từ chối vì lịch vừa được đổi ở nơi khác → hiện ngay bản mới nhất. Đọc theo id: lịch có thể đã sang ngày khác
+  const reloadNewest = async () => {
+    seenBase.forget();
+    refreshBookingsOnly();
+    const open = latestDetailRef.current;
+    if (!open) return;
+    try {
+      const row = await within(4000, signal => getBooking(open.id, { signal }));
+      if (row && latestDetailRef.current?.id === open.id) handleOpenDetail(row, { groupMode: detailGroupModeRef.current, keepTyped: true });
+    } catch { /* mất mạng: giữ màn, danh sách tự tải lại */ }
+  };
+
   // Đổi trạng thái từ khay "Chọn trạng thái" hoặc nút dưới cùng (Khách đã tới / Khôi phục / Thanh toán)
   const handlePhoneStatus = (to, ask) => run('statusFlow', async () => {
     const booking = detailModal;
@@ -1778,10 +1814,10 @@ function Bookings() {
         }, inGroupView ? { scope: 'group' } : {}, prompts); // Lịch nhóm: gửi cả nhóm ngay, để không có trả lời thì xem lại đủ mọi khách
         count = result?.checked_in || 1;
       } else if (change.kind === 'status') {
-        result = await runWithPrompts(p => updateBookingStatus(booking.id, change.status, p), {}, prompts);
+        result = await runWithPrompts(p => updateBookingStatus(booking.id, change.status, p), { base: seenBase.statuses(booking, members) }, prompts);
         count = result?.updated_ids?.length || 1;
       } else if (change.kind === 'cancel') {
-        result = await runWithPrompts(p => cancelBooking(booking.id, p), {}, { ...prompts, scope: n => ask.scope(n, 'cancel') });
+        result = await runWithPrompts(p => cancelBooking(booking.id, p), { base: seenBase.statuses(booking, members) }, { ...prompts, scope: n => ask.scope(n, 'cancel') });
         count = result?.cancelled_ids?.length || 1;
       } else {
         return false;
@@ -1799,7 +1835,7 @@ function Bookings() {
       await ask.ready;
       const name = (inGroupView && contactName(getGroupMembers(booking))) || booking.temporary_name || booking.customers?.name || 'khách';
       if (change.kind === 'check_in') problems.show(booking.id, checkInProblem(err, name)); else phoneToast(describeError(err));
-      if (change.kind === 'check_in' && needsReload(err)) { loadBookings(); refreshDetail(booking); }
+      if (needsReload(err)) await reloadNewest();
       return false;
     }
   });
@@ -2005,7 +2041,12 @@ function Bookings() {
   const handleArrivalDone = ({ id, name, before, undo, assign, group }) => {
     setArrivals(list => list.filter(a => a.id !== id));
     if (group) return; // Lịch nhóm đã báo ngay lúc lưu
-    if (assign) { undoToast(assign.text, () => undoAssign(id, before, assign)); return; }
+    if (assign) {
+      seenBase.landed(before[0], assign.saved);
+      if (assign.saved.already) phoneToast(assign.text); // lần gửi trước đã lưu: không có gì đáng tin để hoàn tác
+      else undoToast(assign.text, () => undoAssign(id, before, assign));
+      return;
+    }
     problems.clear([id, ...before.map(b => b.id)]);
     const text = checkInText(name);
     if (!undo?.sig) { phoneToast(text); return; } // máy chủ cũ chưa trả undo → không hiện nút Hoàn tác hỏng
@@ -2073,7 +2114,7 @@ function Bookings() {
   const handleQuickCancel = (row, scope) => run(`quickcancel:${row.booking.id}`, async () => {
     const release = holdRefresh();
     try {
-      const res = await cancelBooking(row.booking.id, { scope });
+      const res = await cancelBooking(row.booking.id, { scope, base: seenBase.statuses(row.booking, getGroupMembers(row.booking)) });
       await sheetGone();
       const gone = new Set(res?.cancelled_ids || [row.booking.id]);
       const before = bookings.filter(b => gone.has(b.id));
@@ -2099,6 +2140,7 @@ function Bookings() {
       }));
     } catch (err) {
       phoneToast(describeError(err));
+      if (needsReload(err)) { release(); reloadNewest(); }
     } finally {
       release();
     }
@@ -2134,6 +2176,7 @@ function Bookings() {
     let result;
     const before = [booking];
     body.booking_dates = seenDates(before);
+    body.base = seenBase.list(booking);
     const ids = before.map(b => b.id);
     pendingCheckIns.start(before);
     setFrozen(f => ({ ...f, ...Object.fromEntries(before.map(b => [b.id, b])) }));
@@ -2221,11 +2264,12 @@ function Bookings() {
       const change = savedChange(before[0], { ...before[0], ...own }, saved);
       const payload = undoPayload(change.before, change.after, bookingsRef.current.find(b => b.id === id) || change.after, { scope: 'booking' });
       if (!payload) return;
-      await updateBooking(id, payload);
+      seenBase.landed(change.after, await updateBooking(id, { ...payload, base: [seenBase.leftBy(id, change.after)] }));
       slideHome(() => setBookings(prev => mergeCheckedIn(prev, before)));
       phoneToast('Đã hoàn tác');
     } catch (err) {
       phoneToast(undoProblem(err));
+      if (needsReload(err)) seenBase.forget();
     }
     refreshBookingsOnly();
   });
@@ -2347,7 +2391,8 @@ function Bookings() {
           customer_id: booking.customer_id || booking.customers?.id || null,
           temporary_name: booking.temporary_name || null,
           notes: booking.notes || '',
-          internal_note: null // Clear warning
+          internal_note: null, // Clear warning
+          base: seenBase.list(booking, getGroupMembers(booking))
         };
         // Cảnh báo chống spam gắn với cả lần đặt online → tắt cho cả nhóm, không hỏi "Cả nhóm / Chỉ khách này"
         if (getGroupMembers(booking).length > 1) bookingUpdate.scope = 'group';
@@ -2363,6 +2408,7 @@ function Bookings() {
       } catch (err) {
 
         toast.error('Không thể tắt cảnh báo: ' + err.message);
+        if (needsReload(err)) reloadNewest();
       }
     });
   };

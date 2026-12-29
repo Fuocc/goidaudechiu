@@ -275,15 +275,16 @@ async function guardKnowsExpect(supabase) {
  * @param opts.lockDates ngày khác cũng bị ghi (VD ngày cũ khi dời lịch sang ngày mới)
  * @param opts.override  true / (conflicts) => boolean — người dùng đã xác nhận "Vẫn lưu" cho ĐÚNG các vướng mắc này
  * @param opts.expect    [{ id, statuses, booking_date, employee_id, branch_id, start_time, end_time }] — các lịch phải còn đúng như vậy lúc ghi, nếu không thì không ghi gì
+ * @param opts.expectSoft true = database chưa biết expect thì vẫn ghi như trước (người gọi đã tự so ngay trước đó), không từ chối
  * @param opts.build     (assignments) => ({ inserts, updates }) — dòng cần ghi, đã gắn NV + giường
  * @returns { ok: true, ids, assignments, accepted } | { ok: false, conflicts, policy }
  *        | { ok: false, stale: [{ id, status }], conflicts: [] } — lịch trong expect vừa đổi, người gọi đọc lại rồi quyết định
  *        | { ok: false, refused: { code, message }, conflicts: [] } — từ chối hẳn, xác nhận cũng không lưu
  */
-async function placeBookings(supabase, { source, branchId, date, items, excludeIds = [], lockDates = [], override = false, settings, expect, build }) {
+async function placeBookings(supabase, { source, branchId, date, items, excludeIds = [], lockDates = [], override = false, settings, expect, expectSoft = false, build }) {
   settings = settings || await loadSettings(supabase);
   const policy = policyFor(source, settings);
-  if (expect && !(await guardKnowsExpect(supabase))) return { ok: false, refused: DB_OUTDATED, conflicts: [], policy };
+  if (expect && !expectSoft && !(await guardKnowsExpect(supabase))) return { ok: false, refused: DB_OUTDATED, conflicts: [], policy };
 
   for (let attempt = 1; ; attempt++) {
     const day = await loadDay(supabase, { branchId, date });

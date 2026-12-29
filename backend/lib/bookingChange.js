@@ -4,6 +4,7 @@
 const { toMinutes, toHHMM, endTime } = require('./timeOfDay');
 const { placeBookings, guardWrite } = require('./bookingEngine');
 const { isHoldBooking } = require('./holds');
+const { validBase, entryOf, asSeen, overwrites, alreadySaved, expectOf, changedElsewhere } = require('./seenBooking');
 const { bookingLength, buildServiceRows, guardRows, totalPrice, sameServiceList, SERVICE_LIST_SELECT, withServiceList } = require('./serviceList');
 
 // Danh sách dịch vụ đọc kèm lịch khi sửa (đủ để tính thời lượng, giá, và hoàn tác)
@@ -44,18 +45,20 @@ const INFO_KEYS = ['notes', 'internal_note', 'customer_id', 'temporary_name', 'c
 /**
  * Body của PUT /bookings/:id → change cho changeBooking (thuần). Có ô đặt lịch nào thì phải gửi đủ, trừ nhân viên:
  * không gửi employee_id = giữ người đang xếp trong database, null / rỗng = bỏ nhân viên.
- * @returns {{ change, seen? } | { error }}
+ * @returns {{ change, seen?, base? } | { error }}
  * seen (tùy chọn) = [{ id, notes }] hoặc [{ id, customer_id, temporary_name, customer_name }]: giá trị lúc người dùng bắt đầu gõ.
+ * base (tùy chọn) = các lịch như màn đang thấy, xem lib/seenBooking.js.
  */
 function staffChange(body = {}) {
-  const { seen } = body;
+  const { seen, base } = body;
   if (seen !== undefined && !(Array.isArray(seen) && seen.length <= 50 && seen.every(v => v && typeof v === 'object' && typeof v.id === 'string'))) {
     return { error: 'seen must be an array of { id, … }' };
   }
+  if (base !== undefined && !validBase(base)) return { error: 'base must be an array of { id, … }' };
   const cu = onlyFields(body.customer_update);
   if (cu.error) return cu;
   const result = changeOf({ ...body, customer_update: cu.value });
-  return seen === undefined || result.error ? result : { ...result, seen };
+  return result.error ? result : { ...result, ...(seen !== undefined && { seen }), ...(base !== undefined && { base }) };
 }
 
 // customer_update.only = tên các ô thật sự muốn đổi. Điện thoại gửi kèm cả hồ sơ cho máy chủ cũ (ô nào thiếu là bị xóa);
@@ -423,11 +426,13 @@ function guardUpdate(id, from, set) {
  * @param opts.change   service_id | service_ids (danh sách có thứ tự, #38), branch_id, employee_id, booking_date, start_time, end_time, notes,
  *                      employee_picked (true / false = nói rõ ai chọn NV; không gửi → tự suy ra), internal_note, customer_id, temporary_name, customer_update ({ name, phone, email, habits })
  * @param opts.seen     [{ id, notes | customer_id, temporary_name, customer_name }] — giá trị lúc bắt đầu gõ; đã khác → FIELD_CHANGED, không ghi gì
+ * @param opts.base     các lịch như màn đang thấy (lib/seenBooking.js); lần lưu sẽ đè thứ người khác vừa đổi → BOOKING_CHANGED, không ghi gì
+ *                      đã được chính lần lưu này ghi rồi (gửi lại) → ok kèm already: true, không ghi gì
  * @param opts.confirm  true = đã bấm "Vẫn lưu" cho vướng mắc; hoặc (conflicts) => boolean (token xác nhận của AI)
  * @returns { ok: true, booking, before, groupUpdatedIds, groupBookings, snapshot, customerChange? } | { ok: false, code: 'SCOPE_REQUIRED', groupSize }
  *        | { ok: false, code: 'BOOKING_CONFLICT', conflicts } | { ok: false, status, error }
  */
-async function changeBooking(supabase, { source, bookingId, scope, change, seen, confirm = false, broadcast = () => { } }) {
+async function changeBooking(supabase, { source, bookingId, scope, change, seen, base, confirm = false, broadcast = () => { } }) {
   if (scope !== undefined && scope !== 'booking' && scope !== 'group') throw new Error(`Scope không hợp lệ: ${scope}`);
   const fail = (status, error) => ({ ok: false, status, error });
 
@@ -498,6 +503,21 @@ async function changeBooking(supabase, { source, bookingId, scope, change, seen,
     customer = cust;
   }
 
+  const seenMain = entryOf(base, booking.id);
+  if (seenMain) {
+    if (seenMain.status !== undefined && seenMain.status !== booking.status) return changedElsewhere(booking.status);
+    const again = savedAlready({ booking, group, base, service, catalog, change, scope, customer });
+    if (again) {
+      const { data: rows, error: againErr } = await supabase.from('bookings').select(UPDATED_SELECT).in('id', again.map(r => r.now.id));
+      if (againErr) throw againErr;
+      const now = (rows || []).map(withServiceList);
+      return {
+        ok: true, already: true, booking: now.find(b => b.id === booking.id), before: again[0].seenRow,
+        groupUpdatedIds: again.slice(1).map(r => r.now.id), groupBookings: now.filter(b => b.id !== booking.id), snapshot: []
+      };
+    }
+  }
+
   const plan = planChange({ booking, service, catalog, change, scope, group, customer });
   if (plan.scopeRequired) return { ok: false, code: 'SCOPE_REQUIRED', groupSize: plan.groupSize };
   if (plan.refused) return fail(400, plan.refused);
@@ -510,6 +530,15 @@ async function changeBooking(supabase, { source, bookingId, scope, change, seen,
   const [target] = rows;
   const siblings = rows.slice(1);
   const placed = rows.filter(r => r.placementChanged);
+  // Lần lưu này đè lên thứ người khác vừa đổi (kể cả khách vừa vào nhóm mà màn chưa thấy) → không ghi gì
+  if (seenMain) {
+    // Khách màn không thấy: đã thanh toán thì không bao giờ bị "Cả nhóm" đè; chưa thì chỉ chặn khi màn có thấy nhóm (khách vừa vào, cùng ngày, cùng chi nhánh)
+    const joined = r => r.from.status === 'completed'
+      || (base.length > 1 && r.from.booking_date === booking.booking_date && r.from.branch_id === booking.branch_id);
+    const clash = rows.find(r => { const seenRow = entryOf(base, r.id); return seenRow ? overwrites({ from: r.from, set: r.set, seen: seenRow }) : joined(r); });
+    if (clash) return changedElsewhere(clash.from.status === entryOf(base, clash.id)?.status ? undefined : clash.from.status);
+  }
+  const expect = seenMain ? rows.map(r => expectOf(r.from)) : undefined;
   // Vị trí không đổi nhưng người đang xếp vừa được xác nhận (Chat nêu tên) → chỉ ghi lại ghi nhận
   if (!target.placementChanged && booking.employee_id && employeePicked !== !!booking.employee_picked) {
     target.set.employee_picked = employeePicked;
@@ -584,6 +613,7 @@ async function changeBooking(supabase, { source, bookingId, scope, change, seen,
         excludeIds: items.map(it => it.ref),
         lockDates: [...new Set(rows.flatMap(r => [r.from.booking_date, r.eff.booking_date]))],
         override: typeof confirm === 'function' ? confirm : confirm === true,
+        expect, expectSoft: true,
         // Lịch đổi vị trí → gắn NV + giường do engine xếp; lịch chỉ đổi ghi chú / khách đặt… → ghi đúng phần đổi
         build: (assignments) => {
           const byRef = new Map(assignments.map(a => [a.ref, a]));
@@ -599,6 +629,7 @@ async function changeBooking(supabase, { source, bookingId, scope, change, seen,
       });
       if (!result.ok) {
         await rollbackCustomer();
+        if (result.stale) return changedElsewhere(staleStatus(result.stale, rows));
         if (result.refused) return { ok: false, status: 400, code: result.refused.code, error: result.refused.message };
         // Nhiều khách → ghi kèm tên khách để "Vẫn lưu?" nói rõ vướng mắc của ai
         const guestName = new Map(items.map(it => [it.ref, it.name]));
@@ -610,8 +641,12 @@ async function changeBooking(supabase, { source, bookingId, scope, change, seen,
     } else {
       // Vị trí KHÔNG đổi (NV / chi nhánh / ngày / giờ ghi lại đúng giá trị cũ) và chỉ 1 lịch → không cần khóa
       // + kiểm tra trùng; vẫn ghi qua booking_guard_write để danh sách dịch vụ đổi cùng service_id (1 transaction)
-      const { data: written, error: upErr } = await guardWrite(supabase, { updates: [guardUpdate(booking.id, booking, target.set)] });
+      const { data: written, error: upErr } = await guardWrite(supabase, { updates: [guardUpdate(booking.id, booking, target.set)], ...(expect && { expect }) });
       if (upErr) throw upErr;
+      if (written?.stale) {
+        await rollbackCustomer();
+        return changedElsewhere(staleStatus(written.stale, rows));
+      }
       if (!written?.ok) throw new Error('booking_guard_write không ghi được lịch');
     }
   } catch (writeErr) {
@@ -635,6 +670,28 @@ async function changeBooking(supabase, { source, bookingId, scope, change, seen,
 
   // snapshot = mọi dòng trong lệnh trước khi đổi — để AI hoàn tác
   return { ok: true, booking: updated, before: booking, groupUpdatedIds, groupBookings, snapshot: rows.map(r => r.from), customerChange: customerChange(plan.customerUpdate, customer) };
+}
+
+// Trạng thái mới của lịch vừa đổi ngay lúc ghi (cho câu báo); chỉ đổi giờ / NV… → undefined
+const staleStatus = (stale, rows) => stale.find(s => s.status !== rows.find(r => r.id === s.id)?.from.status)?.status;
+
+/**
+ * Chính lần lưu này đã được ghi rồi (gửi lại vì không có trả lời)? Lập lại kế hoạch từ bản màn đang thấy rồi so với bản đang lưu.
+ * @returns [{ now, seenRow, set }] (lịch đang sửa trước) hoặc null
+ */
+function savedAlready({ booking, group, base, service, catalog, change, scope, customer }) {
+  const seenOf = b => asSeen(b, entryOf(base, b.id), catalog);
+  const seenGroup = group.map(seenOf);
+  const plan = planChange({ booking: seenOf(booking), group: seenGroup, service, catalog, change, scope, customer });
+  if (!plan.targets || customerChange(plan.customerUpdate, customer)) return null;
+  const nowOf = new Map([booking, ...group].map(b => [b.id, b]));
+  const rows = plan.targets.map(t => ({ now: nowOf.get(t.id), seenRow: seenOf(nowOf.get(t.id)), set: t.set }));
+  if (rows.some(r => (entryOf(base, r.now.id)?.status ?? r.now.status) !== r.now.status)) return null;
+  // Đổi chi nhánh thì app có thể tự xếp NV → không so, trừ khi lần lưu này chọn hẳn một người khác
+  const [{ set, seenRow }] = rows;
+  const employee = change.employee_id !== undefined
+    && (set.branch_id === seenRow.branch_id || (!!change.employee_id && change.employee_id !== seenRow.employee_id));
+  return alreadySaved(rows, { employee }) ? rows : null;
 }
 
 // Có lịch nào trong seen đã khác lúc người dùng bắt đầu gõ không (lịch không còn cũng là khác).
@@ -680,11 +737,12 @@ async function restoreCustomer(supabase, change) {
  * @param opts.source  'staff' | 'ai'
  * @param opts.scope   'booking' | 'group' | undefined (lịch thuộc nhóm mà không gửi → SCOPE_REQUIRED)
  * @param opts.status  'pending' | 'confirmed' | 'completed' | 'cancelled'
+ * @param opts.base    [{ id, status }] trạng thái như màn đang thấy; đã khác → BOOKING_CHANGED, không ghi gì. Đã ở đúng trạng thái muốn đổi → ok kèm already: true
  * @param opts.confirm true = đã bấm "Vẫn lưu" cho vướng mắc khi khôi phục; AI: hàm (conflicts) → true khi token xác nhận khớp
  * @returns { ok: true, booking, before, updatedIds, skippedIds, snapshot } | { ok: false, code: 'SCOPE_REQUIRED', groupSize }
  *        | { ok: false, code: 'BOOKING_CONFLICT', conflicts } | { ok: false, status, error }
  */
-async function changeStatus(supabase, { source, bookingId, scope, status, confirm = false, broadcast = () => { } }) {
+async function changeStatus(supabase, { source, bookingId, scope, status, base, confirm = false, broadcast = () => { } }) {
   if (scope !== undefined && scope !== 'booking' && scope !== 'group') throw new Error(`Scope không hợp lệ: ${scope}`);
   const fail = (code, error) => ({ ok: false, status: code, error });
 
@@ -702,6 +760,18 @@ async function changeStatus(supabase, { source, bookingId, scope, status, confir
     group = members || [];
   }
 
+  const seenMain = entryOf(base, booking.id);
+  if (seenMain && seenMain.status !== booking.status) {
+    // Đã ở đúng trạng thái này rồi (gửi lại vì không có trả lời, hoặc máy khác vừa làm đúng việc đó). Lưu cả nhóm là tất cả hoặc không:
+    // còn khách chưa đổi → không phải lần gửi trước của máy này
+    const twins = scope === 'group' ? group.filter(g => g.status === status) : [];
+    const left = scope === 'group' && planStatusChange({ booking: { ...booking, status: seenMain.status }, group, status, scope }).targets?.some(t => t.id !== booking.id);
+    if (booking.status !== status || left) return changedElsewhere(booking.status);
+    const { data: done, error: doneErr } = await supabase.from('bookings').select(UPDATED_SELECT).eq('id', booking.id).single();
+    if (doneErr) throw doneErr;
+    return { ok: true, already: true, booking: withServiceList(done), before: { ...booking, status: seenMain.status }, updatedIds: [booking.id, ...twins.map(g => g.id)], skippedIds: [], snapshot: [] };
+  }
+
   const plan = planStatusChange({ booking, group, status, scope });
   if (plan.scopeRequired) return { ok: false, code: 'SCOPE_REQUIRED', groupSize: plan.groupSize };
   if (plan.refused) return fail(400, plan.refused);
@@ -709,6 +779,10 @@ async function changeStatus(supabase, { source, bookingId, scope, status, confir
   const rowOf = new Map([booking, ...group].map(b => [b.id, b]));
   const targets = plan.targets.map(t => ({ ...t, from: rowOf.get(t.id) }));
   const ids = targets.map(t => t.id);
+  // Khách màn không thấy mà đã thanh toán → cũng là đã khác, không đổi trạng thái theo cả nhóm
+  const clash = seenMain && targets.find(t => (entryOf(base, t.id)?.status ?? (t.from.status === 'completed' ? null : t.from.status)) !== t.from.status);
+  if (clash) return changedElsewhere(clash.from.status);
+  const expect = seenMain ? targets.map(t => expectOf(t.from)) : undefined;
 
   if (targets[0].placementChanged) {
     // Khôi phục: chiếm lại chỗ ở đúng giờ + NV cũ; giường cũ bận → tự đổi giường khác.
@@ -727,9 +801,11 @@ async function changeStatus(supabase, { source, bookingId, scope, status, confir
       items,
       excludeIds: ids,
       override: typeof confirm === 'function' ? confirm : confirm === true,
+      expect, expectSoft: true,
       build: (assignments) => ({ updates: assignments.map(a => ({ id: a.ref, set: { status, bed_id: a.bed_id } })) })
     });
     if (!result.ok) {
+      if (result.stale) return changedElsewhere(staleStatus(result.stale, targets));
       if (result.refused) return { ok: false, status: 400, code: result.refused.code, error: result.refused.message };
       const guestName = new Map(items.map(it => [it.ref, it.name]));
       const conflicts = targets.length > 1
@@ -737,6 +813,12 @@ async function changeStatus(supabase, { source, bookingId, scope, status, confir
         : result.conflicts;
       return { ok: false, code: 'BOOKING_CONFLICT', conflicts };
     }
+  } else if (expect) {
+    // Chỉ đổi trạng thái, nhưng ghi qua booking_guard_write để so lại trạng thái trong cùng transaction: máy khác vừa thanh toán / hủy thì không đè
+    const { data: written, error: upErr } = await guardWrite(supabase, { updates: ids.map(id => ({ id, set: { status } })), expect: expect.map(({ id, statuses }) => ({ id, statuses })) });
+    if (upErr) throw upErr;
+    if (written?.stale) return changedElsewhere(staleStatus(written.stale, targets));
+    if (!written?.ok) throw new Error('booking_guard_write không ghi được trạng thái');
   } else {
     // Ngoại lệ có chủ ý với "mọi vị trí qua booking engine": chỉ ghi status, vị trí không đổi
     // (hủy thì giải phóng chỗ — booking engine và lịch trống đã bỏ qua lịch cancelled)

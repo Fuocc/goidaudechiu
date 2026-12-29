@@ -1,4 +1,5 @@
 const { toHHMM, toMinutes } = require('./timeOfDay');
+const { entryOf, serviceIdsOf, sameIds } = require('./seenBooking');
 const { planCheckIn, WAITING } = require('./bookingChange');
 
 // Giờ VN hiện tại làm tròn tới mốc 5 phút gần nhất (4:01/4:02 → 4:00, 4:03 → 4:05); không vượt quá 23:55
@@ -30,6 +31,7 @@ function roundedVnTime(now = new Date()) {
  * @param opts.serviceIds  (#52, check-in từ Home) danh sách dịch vụ vừa chọn cho khách này — ghi cùng lần với giờ
  * @param opts.employeeId  (#52) nhân viên vừa chọn cho khách này; bận / ngoài ca → "Vẫn lưu?", không tự đổi người
  * @param opts.days        { [id lịch]: 'YYYY-MM-DD' } ngày của từng khách như người bấm đã thấy (không gửi → chỉ so từ lúc máy chủ đọc)
+ * @param opts.base        các lịch như màn đang thấy (lib/seenBooking.js): dịch vụ / NV chọn kèm mà máy khác vừa đổi sang thứ khác → BOOKING_CHANGED
  * @returns { success: true, ... } | { success: true, already: true, snapshot: [] } | { scopeRequired: true, groupSize } | { blocked: true, conflicts, days } | { error, code? } | { invalid }
  *   code: NOT_WAITING (đã hoàn thành / đã hủy) | BOOKING_CHANGED (đổi liên tục, hoặc đã sang ngày khác; kèm days = ngày đã thấy); không có code = không tìm thấy lịch
  *   invalid = dịch vụ / NV chọn kèm không hợp lệ (400); khác với blocked.refused của booking engine (VD qua nửa đêm)
@@ -72,7 +74,7 @@ function undoSnapshot(before, wrote, updated) {
 }
 
 // Một lần thử; { stale: true, seen, days } = lịch đổi giữa lúc đọc và lúc ghi (hoặc đã sang ngày khác), chưa ghi gì
-async function tryCheckIn(bookingId, broadcast, { source = 'staff', scope, override = false, serviceIds, employeeId, days }, seen) {
+async function tryCheckIn(bookingId, broadcast, { source = 'staff', scope, override = false, serviceIds, employeeId, days, base }, seen) {
   if (scope !== undefined && scope !== 'booking' && scope !== 'group') throw new Error(`Scope không hợp lệ: ${scope}`);
   const supabase = require('../supabaseClient'); // require lười: test roundedVnTime không cần env Supabase
   const { placeBookings } = require('./bookingEngine');
@@ -100,6 +102,14 @@ async function tryCheckIn(bookingId, broadcast, { source = 'staff', scope, overr
   // Một khách sắp check-in đã sang ngày khác → không ghi ai
   const arriving = [booking, ...(scope === 'group' ? group : [])].filter(b => WAITING.includes(b.status));
   if (arriving.some(b => days[b.id] && days[b.id] !== b.booking_date)) return { stale: true };
+
+  // Dịch vụ / NV chọn trên màn cũ không đè lên thứ máy khác vừa chọn cho khách này
+  const shown = WAITING.includes(booking.status) && entryOf(base, booking.id);
+  if (shown) {
+    const list = serviceIdsOf(booking);
+    if (serviceIds !== undefined && shown.service_ids && !sameIds(shown.service_ids, list) && !sameIds(serviceIds, list)) return { stale: true };
+    if (employeeId && shown.employee_id !== undefined && (shown.employee_id || null) !== (booking.employee_id || null) && booking.employee_id !== employeeId) return { stale: true };
+  }
 
   // #52: thực đơn của các dịch vụ vừa chọn (dịch vụ lạ → bước lên kế hoạch từ chối)
   let catalog = [];

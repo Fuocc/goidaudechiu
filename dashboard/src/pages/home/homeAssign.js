@@ -1,6 +1,7 @@
 // Xếp khách từ "Lịch chưa sắp xếp" ở Home (chủ 28/12, docs/booking-rules.md › "Phone Home"). Logic thuần, không React.
 import { needsWork } from './checkInSteps.js';
 import { savedPayload } from '../bookings/contactSave.js';
+import { baseOf } from '../bookings/seenBase.js';
 
 // Dòng trên Home có thể đang giữ bản cũ (vừa đóng Lịch nhóm, mèo chưa bay): mọi việc làm trên dòng đều dùng bản mới nhất.
 // Không còn trong ngày này (vừa hủy, dời ngày) → null: không làm gì, để không lưu đè bản cũ
@@ -16,10 +17,11 @@ export const latestWithin = (pull, ms) => Promise.race([Promise.resolve(pull()).
 // Lịch nhóm vừa mở: bản đang giữ có phải của chính nhóm này không (đóng rồi mở lại ngay). Nhóm khác → giữ lại từ đầu
 export const sameGroup = (rows, booking) => !!booking.group_booking_id && rows[0]?.group_booking_id === booking.group_booking_id;
 
-// Giữ giờ bắt đầu, giờ xong theo thời lượng dịch vụ mới. serviceIds / employeeId không có = không đổi phần đó
+// Giữ giờ bắt đầu, giờ xong theo thời lượng dịch vụ mới. serviceIds / employeeId không có = không đổi phần đó.
+// base: bản Home đang thấy, máy chủ không cho đè thứ máy khác vừa đổi (docs/booking-rules.md › "Two phones")
 export function assignPayload(booking, { serviceIds, end, employeeId }) {
   return {
-    ...savedPayload(booking), scope: 'booking',
+    ...savedPayload(booking), scope: 'booking', base: [baseOf(booking)],
     ...(serviceIds ? { service_id: serviceIds[0], service_ids: serviceIds, end_time: end } : {}),
     ...(employeeId ? { employee_id: employeeId } : {})
   };

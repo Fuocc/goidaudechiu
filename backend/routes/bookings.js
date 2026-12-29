@@ -16,6 +16,7 @@ const {
 const { checkInBooking } = require('../lib/checkIn');
 const { changeBooking, staffChange, changeStatus, restoreBookings, restoreCustomer, leaveGroup, planNewServices } = require('../lib/bookingChange');
 const { UNDO_MAX_AGE_MS, fingerprintRow, verifyUndoAction, signUndoAction, checkInUndo, groupSaveUndo, pickRestorable } = require('../lib/undoToken');
+const { validBase, parseStatuses } = require('../lib/seenBooking');
 const { SERVICE_LIST_SELECT, withServiceList, serviceNames } = require('../lib/serviceList');
 const { planGuestChoices, namedFirst, arrivedProblem } = require('../lib/guestChoices');
 const { endTime } = require('../lib/timeOfDay');
@@ -651,7 +652,8 @@ router.get('/:id', async (req, res) => {
  * Body: { service_id | service_ids (danh sách có thứ tự, #38), branch_id, start_time, employee_id? (null = chưa xếp NV, không gửi = giữ người đang xếp),
  *         end_time?, booking_date?, notes?, internal_note?, customer_id?, temporary_name?,
  *         customer_update? { name, phone, email, habits } (ô không gửi thì giữ; only? = ['name', …]: chỉ đổi các ô này), seen? (giá trị lúc bắt đầu gõ → 409 FIELD_CHANGED
- *         khi đã được sửa ở nơi khác), allow_conflict? (đã bấm "Vẫn lưu"),
+ *         khi đã được sửa ở nơi khác),
+ *         base? (các lịch như màn đang thấy, lib/seenBooking.js → 409 BOOKING_CHANGED khi lần lưu sẽ đè thứ vừa đổi ở nơi khác), allow_conflict? (đã bấm "Vẫn lưu"),
  *         scope? ('group' = Cả nhóm | 'booking' = Chỉ khách này) }
  * Chỉ sửa ghi chú / khách đặt → không cần (và không nên) gửi ô đặt lịch nào: các ô đó giữ nguyên trong database.
  * Adapter: dịch request thành 1 Booking change (lib/bookingChange › staffChange).
@@ -659,7 +661,7 @@ router.get('/:id', async (req, res) => {
  */
 router.put('/:id', async (req, res) => {
   try {
-    const { change, seen, error } = staffChange(req.body);
+    const { change, seen, base, error } = staffChange(req.body);
     if (error) return res.status(400).json({ error });
 
     const result = await changeBooking(supabase, {
@@ -668,6 +670,7 @@ router.put('/:id', async (req, res) => {
       scope: scopeOf(req.body),
       change,
       seen,
+      base,
       confirm: req.body.allow_conflict === true,
       broadcast: getBroadcast(req)
     });
@@ -676,8 +679,8 @@ router.put('/:id', async (req, res) => {
     if (!result.ok) return res.status(result.status).json({ code: result.code, error: result.error });
 
     // Lưu cả nhóm: "Hoàn tác" trả lại đúng của từng khách (qua POST /bookings/undo), không chép của khách đầu sang mọi người
-    const undo = await groupSaveUndo(result, change, req.auth?.id);
-    res.json({ ...result.booking, oldBooking: result.before, group_updated_ids: result.groupUpdatedIds, group_failed_count: 0, undo });
+    const undo = result.already ? undefined : await groupSaveUndo(result, change, req.auth?.id);
+    res.json({ ...result.booking, already: result.already, oldBooking: result.before, group_updated_ids: result.groupUpdatedIds, group_failed_count: 0, undo });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1081,12 +1084,13 @@ router.post('/', bookingRateLimiter, async (req, res) => {
 /**
  * Adapter chung cho đổi trạng thái / hủy: dịch kết quả Booking change thành response HTTP.
  */
-async function respondStatusChange(req, res, { status, scope, allowConflict }) {
+async function respondStatusChange(req, res, { status, scope, allowConflict, base }) {
   const result = await changeStatus(supabase, {
     source: 'staff',
     bookingId: req.params.id,
     scope,
     status,
+    base,
     confirm: allowConflict === true,
     broadcast: getBroadcast(req)
   });
@@ -1098,7 +1102,8 @@ async function respondStatusChange(req, res, { status, scope, allowConflict }) {
 
 /**
  * PUT /api/bookings/:id/status — nhân viên đổi trạng thái (hoàn thành, khôi phục lịch đã hủy…)
- * Body: { status, scope? ('group' = Cả nhóm | 'booking' = Chỉ khách này), allow_conflict? (đã bấm "Vẫn lưu") }
+ * Body: { status, scope? ('group' = Cả nhóm | 'booking' = Chỉ khách này), allow_conflict? (đã bấm "Vẫn lưu"),
+ *         base? [{ id, status }] như màn đang thấy → đã khác thì 409 BOOKING_CHANGED }
  * Lịch thuộc nhóm mà không gửi scope → 409 SCOPE_REQUIRED (kèm group_size).
  * Rời trạng thái hủy → lịch chiếm lại chỗ cũ; vướng mắc → 409 BOOKING_CONFLICT, gửi lại kèm allow_conflict.
  * 'arrived' chỉ đặt qua check-in.
@@ -1110,7 +1115,7 @@ router.put('/:id/status', async (req, res) => {
     if (!validStatuses.includes(status)) {
       return res.status(400).json({ error: `Invalid status. Must be one of: ${validStatuses.join(', ')}` });
     }
-    const result = await respondStatusChange(req, res, { status, scope: scopeOf(req.body), allowConflict: req.body.allow_conflict });
+    const result = await respondStatusChange(req, res, { status, scope: scopeOf(req.body), allowConflict: req.body.allow_conflict, base: validBase(req.body.base) ? req.body.base : undefined });
     if (!result?.ok) return;
     res.json({ ...result.booking, oldBooking: result.before, updated_ids: result.updatedIds });
   } catch (err) {
@@ -1154,6 +1159,7 @@ router.post('/:id/check-in', async (req, res) => {
       scope: scopeOf(req.body),
       override: req.body?.allow_conflict === true,
       days: seenDaysOf(req.body),
+      base: validBase(req.body?.base) ? req.body.base : undefined,
       serviceIds: Array.isArray(req.body?.service_ids) ? req.body.service_ids : undefined,
       employeeId: typeof req.body?.employee_id === 'string' && req.body.employee_id ? req.body.employee_id : undefined
     });
@@ -1171,16 +1177,16 @@ router.post('/:id/check-in', async (req, res) => {
 
 /**
  * DELETE /api/bookings/:id — nhân viên hủy lịch: status cancelled, KHÔNG xóa dòng lịch (chỉ giữ chỗ hết hạn mới bị xóa).
- * Query: scope=group (Cả nhóm) | scope=booking (Chỉ khách này). Lịch thuộc nhóm mà không gửi → 409 SCOPE_REQUIRED.
+ * Query: base=id:status,… (trạng thái như màn đang thấy → đã khác thì 409 BOOKING_CHANGED); scope=group (Cả nhóm) | scope=booking (Chỉ khách này). Lịch thuộc nhóm mà không gửi → 409 SCOPE_REQUIRED.
  * Số khách của nhóm tính từ các lịch chưa hủy, không ghi lại num_guests.
  * Trả kèm `undo` (action đã ký, #53) để dashboard hoàn tác qua POST /bookings/undo.
  */
 router.delete('/:id', async (req, res) => {
   try {
-    const result = await respondStatusChange(req, res, { status: 'cancelled', scope: scopeOf(req.query) });
+    const result = await respondStatusChange(req, res, { status: 'cancelled', scope: scopeOf(req.query), base: parseStatuses(req.query.base) });
     if (!result?.ok) return;
     // #53: kèm undo đã ký → toast "Hoàn tác" đưa lịch về đúng như trước khi hủy (qua POST /bookings/undo)
-    const undo = await signUndoAction({ type: 'cancel', booking_ids: result.updatedIds, snapshot: result.snapshot }, req.auth?.id);
+    const undo = result.already ? undefined : await signUndoAction({ type: 'cancel', booking_ids: result.updatedIds, snapshot: result.snapshot }, req.auth?.id);
     res.json({ message: 'Booking cancelled successfully', cancelled_ids: result.updatedIds, skipped_ids: result.skippedIds, undo });
   } catch (err) {
     res.status(500).json({ error: err.message });

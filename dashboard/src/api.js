@@ -95,8 +95,9 @@ export const getBookingsRange = (dateFrom, dateTo, branchId, options) => {
 export const getBooking = (id, options) => request(`/bookings/${id}`, options);
 export const createBooking = (data, options) => request('/bookings', { ...options, method: 'POST', body: JSON.stringify(data) });
 // scope: 'group' (Cả nhóm) | 'booking' (Chỉ khách này); lịch thuộc nhóm mà không gửi → 409 SCOPE_REQUIRED
-export const updateBookingStatus = (id, status, { scope, allow_conflict } = {}) =>
-  request(`/bookings/${id}/status`, { method: 'PUT', body: JSON.stringify({ status, scope, allow_conflict }) });
+// base = [{ id, status }] như màn đang thấy: đã khác (máy khác vừa thanh toán / hủy) → 409 BOOKING_CHANGED
+export const updateBookingStatus = (id, status, { scope, allow_conflict, base } = {}) =>
+  request(`/bookings/${id}/status`, { method: 'PUT', body: JSON.stringify({ status, scope, allow_conflict, base }) });
 export const updateBooking = (id, data, options) => request(`/bookings/${id}`, { ...options, method: 'PUT', body: JSON.stringify(data) });
 // Tách khỏi nhóm (owner 30/11); trả kèm `undo` để hoàn tác qua undoBookingActions
 export const leaveGroup = (id) => request(`/bookings/${id}/leave-group`, { method: 'POST' });
@@ -104,8 +105,8 @@ export const undoBookingActions = (actions) => request('/bookings/undo', { metho
 // body.allow_conflict = true sau khi người dùng xác nhận "Vẫn lưu" (khách trễ chồng lên lịch kế tiếp)
 export const checkInBooking = (id, body, options) => request(`/bookings/${id}/check-in`, { ...options, method: 'POST', body: JSON.stringify(body || {}) });
 // Hủy lịch (status cancelled, không xóa). scope như updateBookingStatus
-export const cancelBooking = (id, { scope } = {}) =>
-  request(`/bookings/${id}${scope ? `?scope=${scope}` : ''}`, { method: 'DELETE' });
+export const cancelBooking = (id, { scope, base } = {}) =>
+  request(withQuery(`/bookings/${id}`, { scope, base: base?.map(b => `${b.id}:${b.status}`).join(',') }), { method: 'DELETE' });
 
 // Availability
 export const getAvailability = (params) => {

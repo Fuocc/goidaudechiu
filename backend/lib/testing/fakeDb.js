@@ -28,7 +28,7 @@ function fakeDb({ date, bookings = [], customers = [], column = true, guard = tr
       eq: (k, v) => { rows = rows.filter(r => r[k] === v); return q; },
       neq: (k, v) => { rows = rows.filter(r => r[k] !== v); return q; },
       in: (k, v) => { rows = rows.filter(r => v.includes(r[k])); return q; },
-      update: (set) => ({ eq: async (k, v) => { tables[name].filter(r => r[k] === v).forEach(r => Object.assign(r, set)); return { error: null }; } }),
+      update: (set) => ({ in: async (k, v) => { tables[name].filter(r => v.includes(r[k])).forEach(r => Object.assign(r, set)); return { error: null }; }, eq: async (k, v) => { tables[name].filter(r => r[k] === v).forEach(r => Object.assign(r, set)); return { error: null }; } }),
       single: async () => ({ data: rows[0] || null, error: rows[0] ? null : { message: 'not found' } }),
       maybeSingle: async () => ({ data: rows[0] || null, error: null }),
       then: (ok, bad) => Promise.resolve({ data: rows, error: null }).then(ok, bad)
@@ -60,7 +60,7 @@ function fakeDb({ date, bookings = [], customers = [], column = true, guard = tr
       ids.push(id);
     }
     for (const u of p.updates || []) {
-      Object.assign(tables.bookings.find(b => b.id === u.id), u.set);
+      Object.assign(tables.bookings.find(b => b.id === u.id), u.set, u.services && { booking_services: u.services.map((s, position) => ({ position, ...s })) });
       ids.push(u.id);
     }
     return { data: { ok: true, ids }, error: null };

@@ -42,6 +42,7 @@ export function autoSaveGroupChanged(change, { changes = [], moved = false, text
 export function undoProblem(err) {
   const code = err?.status === 409 ? err.data?.code : null;
   const why = code === 'BOOKING_CONFLICT' ? 'giờ cũ đã có lịch khác'
+    : code === 'BOOKING_CHANGED' ? 'lịch vừa được đổi ở nơi khác'
     : code === 'FIELD_CHANGED' ? 'phần này vừa được sửa ở nơi khác' : describeError(err);
   return `Không hoàn tác được: ${why}`;
 }
