@@ -16,7 +16,7 @@ import { toDateStr } from '../../utils/time';
 import { staffTone } from '../bookings/editBooking';
 import { getLogicalDate } from '../bookings/helpers';
 import { isPlaceholder } from '../bookings/serviceList';
-import { homeSections, showEmptyCard } from './homeSections';
+import { freeLabel, homeSections, showEmptyCard } from './homeSections';
 import { isOtherDay } from './weekSlots';
 import WeekStrip from './WeekStrip';
 import { Bars, DayHead, Section, tapProps } from './HomeFrame';
@@ -181,10 +181,10 @@ function StaffBody({ sections, today, onOpen, onCreate, onHold }) {
         <div className="ph-group" data-m="free">
           <div className="ph-cust">{today ? 'Đang rảnh' : 'Có ca hôm đó'}</div>
           {free.map(f => (
-            <div key={f.employee.id} className="ph-prow tap" data-m={`f:${f.employee.id}`} {...tapProps(() => onCreate(f.employee), `Tạo lịch cho ${f.employee.name}`)}>
+            <div key={f.employee.id} className={`ph-prow tap${f.guest ? ' prep' : ''}`} data-m={`f:${f.employee.id}`} {...tapProps(() => onCreate(f.employee), `Tạo lịch cho ${f.employee.name}`)}>
               <Avatar employee={f.employee} />
               <span className="ph-pname">{f.employee.name}</span>
-              <span className="ph-pright">{f.left ? `Rảnh ${f.left} phút tới ${f.until}` : f.until ? `Rảnh tới ${f.until}` : today ? 'Không còn lịch' : ''}</span>
+              <span className="ph-pright">{freeLabel(f, today)}</span>
             </div>
           ))}
         </div>

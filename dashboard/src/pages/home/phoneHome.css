@@ -146,6 +146,10 @@
 /* Tên khách rất dài: tối đa nửa hàng rồi xuống dòng, không ép chữ bên trái thành từng chữ một */
 .ph-prow.svc .ph-pright { max-width: 50%; overflow-wrap: anywhere; }
 .ph-prow.svc .ph-pname { overflow-wrap: normal; word-break: normal; }
+/* "Chuẩn bị làm cho {tên khách}": một dòng, tên dài thì cắt "…"; tên nhân viên giữ chỗ trước, tối đa 40% hàng */
+.ph-prow.prep .ph-pname { flex: none; max-width: 40%; }
+.ph-prow.prep .ph-pright { flex: 1 1 0; min-width: 0; }
+.ph-prow.prep :is(.ph-pname, .ph-pright) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ph-pright.strong { font-size: 16px; font-weight: 500; line-height: normal; color: var(--ph-s900); }
 /* Ô sao "Chọn dịch vụ" (Service icon 58703:813): 24×24, bo 8, nền stone-300, sao đặc 16 trắng ở giữa */
 .ph-star { flex: none; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--ph-s300); }

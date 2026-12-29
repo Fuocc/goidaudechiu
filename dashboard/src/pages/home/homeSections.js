@@ -84,6 +84,9 @@ export function homeSections({ bookings = [], employees = [], schedules = [], no
   }));
 
   // Rảnh: có ca (không nghỉ); hôm nay thì phải đang trong ca và không đang làm
+  // Khách đã tới nhưng mới có "Giữ chỗ": chưa tính là đang làm, nhưng nhân viên của khách đang chờ làm cho người đó.
+  // Hai khách cùng chờ một nhân viên: lấy người bắt đầu trước
+  const waitingFor = new Map(arrived.filter(onlyHold).sort(byStart).reverse().map(b => [b.employee_id, guestName.get(b.id)]));
   const shiftOf = new Map(schedules.map(s => [s.employee_id, s]));
   const free = employees.filter(e => {
     const s = shiftOf.get(e.id);
@@ -96,7 +99,7 @@ export function homeSections({ bookings = [], employees = [], schedules = [], no
       .filter(b => b.employee_id === e.id && ['pending', 'confirmed'].includes(b.status) && hm(b.start_time) >= now)
       .sort(byStart)[0];
     const left = next ? mins(next.start_time) - mins(now) : 0;
-    return { employee: e, until: next ? hm12(hm(next.start_time)) : null, ...(left > 0 && left < longest ? { left } : {}) };
+    return { employee: e, until: next ? hm12(hm(next.start_time)) : null, ...(left > 0 && left < longest ? { left } : {}), ...(waitingFor.has(e.id) ? { guest: waitingFor.get(e.id) } : {}) };
   });
 
   return {
@@ -115,4 +118,13 @@ export function homeSections({ bookings = [], employees = [], schedules = [], no
 export function showEmptyCard(sections, today, flying = false) {
   if (flying || sections.upcoming.length || sections.unassigned.length) return false;
   return today || !(sections.serving.length || sections.finished.length);
+}
+
+const preparing = (guest) => `Chuẩn bị làm cho ${guest}`; // đổi chữ ở đây
+// Chữ bên phải của một người ở "Đang rảnh". Ngày khác: không ghi.
+export function freeLabel(f, today) {
+  if (f.guest) return preparing(f.guest);
+  if (f.left) return `Rảnh ${f.left} phút tới ${f.until}`;
+  if (f.until) return `Rảnh tới ${f.until}`;
+  return today ? 'Không còn lịch' : '';
 }
