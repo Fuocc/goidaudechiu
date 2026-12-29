@@ -23,6 +23,10 @@ export function pullAxis({ dx, dy }) {
 // Bắt đầu kéo khi trang đang cuộn xuống `from`: phần đầu của cú kéo cuộn trang về, phần còn lại mới kéo màn xuống
 export const pullSplit = (from, dy) => ({ scroll: Math.max(0, from - dy), pull: Math.max(0, dy - from) });
 
+// Đầu trang đứng yên khi cuộn (Home): trang đã cuộn lên bao nhiêu thì đầu trang bớt hạ xuống bấy nhiêu, y như thân.
+// Hạ nguyên y mà trang đang cuộn (vuốt lên lúc màn còn nảy về) thì thân ló ra phía trên đầu trang (chủ 29/12)
+export const pullHead = (y, scrolled) => Math.max(0, y - Math.max(0, scrolled));
+
 // Hình tròn trong khoảng trống: rõ dần và quay theo ngón tay, đủ xa thì hiện hẳn
 export function pullIcon(y) {
   const k = Math.min(1, Math.max(0, (y - 14) / (PULL.trigger - 14)));

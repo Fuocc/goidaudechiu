@@ -6,6 +6,8 @@
 .pr-icon svg { display: block; }
 /* Đầu trang có hình sọc: chừa vùng tai thỏ */
 .ss-hero > .pr-icon, .nt-top > .pr-icon { top: env(safe-area-inset-top); }
+/* Home: trình duyệt cuộn trước, mã chạy sau một nhịp. Nền trên đầu trang cao bằng mức kéo tối đa (PULL.max) để thân không ló ra trong nhịp đó (chủ 29/12) */
+.ph-home > .ph-top::before { height: calc(var(--safe-area-top) + 150px); }
 /* Vạch tải: đi theo đúng viền bo của tấm trắng, từ trái sang phải */
 .pr-line { position: absolute; z-index: 3; left: 0; right: 0; top: 0; box-sizing: border-box; height: 20px; border: 2px solid #25836b; border-bottom: 0; border-radius: 20px 20px 0 0;
   -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent);

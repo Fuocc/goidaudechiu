@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { phoneToast } from '../components/phoneToast';
 import { runSpring } from '../components/motion/spring';
-import { PULL, pullAxis, pullBack, pullIcon, pullSplit, pullTo } from '../utils/pullRefresh';
+import { PULL, pullAxis, pullBack, pullHead, pullIcon, pullSplit, pullTo } from '../utils/pullRefresh';
 import { within } from '../utils/timeLimit';
 
 const LOAD_MS = 15000;
@@ -14,6 +14,7 @@ const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').ma
  * Đầu trang và nội dung cùng đi xuống theo ngón tay, buông ra thì nảy về ngay, không đợi tải xong. Vạch mảnh ở mép dưới đầu trang báo đang tải / đã xong.
  * frameRef = khung của màn, có [data-pull-frame]. Trong khung:
  *   [data-pull="move"] đi xuống;  [data-pull="stay"] và .ss-foot đứng yên dù nằm trong phần đi xuống;
+ *   [data-pull-sticky] (đặt thêm trên phần "move") dính ở đầu trang khi cuộn: trang cuộn tới đâu thì bớt hạ tới đó;
  *   [data-pull="off"] không kéo được từ đây;  <PullIcon /> và <PullLine />.
  * scrollRef = phần cuộn; bỏ trống = cả trang cuộn (Home).
  * near = trang mới cuộn xuống chừng này (px) thì vẫn kéo được. Home, Thông báo và các màn "Chọn …" truyền PULL.near; bỏ trống = phải ở đúng đầu trang (các trang danh sách kiểu cũ giữ như trước).
@@ -39,12 +40,16 @@ export function createPull(frame, scroller, load, near = 0) {
   const place = (v) => {
     y = v;
     parts ??= { move: all('[data-pull="move"]'), stay: all('[data-pull="stay"], .ss-foot'), icon: all('.pr-icon')[0] };
-    parts.move.forEach((el) => { el.style.transform = v ? `translateY(${v}px)` : ''; });
+    const head = v && parts.move.some(el => el.hasAttribute('data-pull-sticky')) ? pullHead(v, scrolled()) : v;
+    parts.move.forEach((el) => {
+      const at = el.hasAttribute('data-pull-sticky') ? head : v;
+      el.style.transform = at ? `translateY(${at}px)` : '';
+    });
     parts.stay.forEach((el) => { el.style.transform = v ? `translateY(${-v}px)` : ''; });
     if (parts.icon) {
-      const i = pullIcon(v);
+      const i = pullIcon(head);
       parts.icon.style.opacity = i.opacity;
-      parts.icon.style.transform = `translateY(${-v / 2}px) translateY(-50%) scale(${i.scale})`;
+      parts.icon.style.transform = `translateY(${-head / 2}px) translateY(-50%) scale(${i.scale})`;
       parts.icon.firstElementChild.style.transform = reduced() ? '' : `rotate(${i.turn}deg)`;
       parts.icon.classList.toggle('ready', i.ready);
     }
@@ -121,7 +126,10 @@ export function createPull(frame, scroller, load, near = 0) {
   // Kéo xong thì cú nhấc tay không phải là bấm vào dòng bên dưới
   const eat = (e) => { if (performance.now() - ate < 350) { e.preventDefault(); e.stopPropagation(); } };
 
-  const atTop = () => { frame.toggleAttribute('data-pull-top', scrolled() <= near); };
+  const atTop = () => {
+    frame.toggleAttribute('data-pull-top', scrolled() <= near);
+    if (y) place(y); // trang cuộn lúc màn còn đang hạ: đầu trang theo kịp ngay
+  };
   atTop();
   document.addEventListener('scroll', atTop, { passive: true, capture: true });
   frame.addEventListener('touchstart', down, { passive: true });

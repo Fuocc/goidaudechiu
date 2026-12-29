@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { PULL, pullAxis, pullBack, pullIcon, pullSplit, pullTo } from './pullRefresh.js';
+import { PULL, pullAxis, pullBack, pullHead, pullIcon, pullSplit, pullTo } from './pullRefresh.js';
 
 test('kéo có sức ghì: luôn đi chậm hơn ngón tay, càng xa càng nặng, không quá max', () => {
   assert.equal(pullTo(0), 0);
@@ -44,6 +44,24 @@ test('trang đang cuộn xuống một chút: cú kéo cuộn trang về trướ
   assert.ok(PULL.near >= 56, 'thanh địa chỉ của Chrome cao 56: Home ít lịch vẫn cuộn được chừng đó');
   assert.deepEqual([pullSplit(0, 40), pullSplit(56, 40), pullSplit(56, 56), pullSplit(56, 90)], [{ scroll: 0, pull: 40 }, { scroll: 16, pull: 0 }, { scroll: 0, pull: 0 }, { scroll: 0, pull: 34 }]);
   assert.deepEqual(pullSplit(56, -10), { scroll: 66, pull: 0 }, 'đưa tay ngược lên thì cuộn tiếp');
+});
+// Chủ 29/12: vuốt lên lúc màn còn nảy về thì thân ló ra phía trên đầu trang
+test('trang cuộn lúc màn còn đang hạ: đầu trang luôn che mép trên của thân, không hở, không ra ngoài màn', () => {
+  const H = 72;
+  for (let y = 0; y <= PULL.max; y += 5) {
+    assert.equal(pullHead(y, 0), y, 'kéo bình thường: đi cùng thân như trước');
+    assert.equal(pullHead(y, -30), y, 'iPhone nảy quá đầu trang');
+    for (let s = 0; s <= 400; s += 7) {
+      const head = pullHead(y, s), sheet = H + y - s;
+      assert.ok(head >= 0 && sheet <= head + H, `y=${y} s=${s}: không hở dưới đầu trang`);
+      assert.ok(head === 0 || sheet >= head, `y=${y} s=${s}: thân không ló ra phía trên`);
+    }
+  }
+});
+test('Home: đầu trang được đánh dấu là dính, phía trên có nền che cao bằng mức kéo tối đa', () => {
+  assert.match(read('../pages/home/PhoneHome.jsx'), /<header className="ph-top" data-pull="move" data-pull-sticky>/);
+  const cover = read('../styles/pull-refresh.css').match(/\.ph-home > \.ph-top::before \{ height: calc\(var\(--safe-area-top\) \+ (\d+)px\); \}/);
+  assert.ok(+cover[1] >= PULL.max);
 });
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 test('Home, Thông báo và các màn chọn: ở đầu trang trình duyệt không được giành cú kéo xuống', () => {

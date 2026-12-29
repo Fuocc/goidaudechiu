@@ -408,7 +408,7 @@ export default function PhoneHome({
     <>
     <BeforeChange on={loading} take={() => { before.current = snapshot(homeRef.current, fxRef.current); }} />
     <div className={`ph-home${glance ? ' glance' : ''}`} ref={homeRef} data-pull-frame {...swipeProps}>
-      <header className="ph-top" data-pull="move">
+      <header className="ph-top" data-pull="move" data-pull-sticky>
         <PullIcon /><PullLine />
         <div className="ph-account">
           {headerReady && (
