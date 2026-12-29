@@ -31,7 +31,9 @@ function catElement() {
  */
 export function playCheckIn({ root, fx, ids, land, swap, done, end, still = false }) {
   const row = (id, cls) => root.querySelector(`.${cls}[data-booking-ids~="${CSS.escape(id)}"]`);
-  const box = ids.map(id => row(id, 'ph-brow')?.querySelector('.ph-check')).find(Boolean);
+  // Check-in: từ ô nét đứt. "Lịch chưa sắp xếp" → "Nhân viên": từ ô sao, cùng cỡ 24 (chủ 28/12)
+  const box = ids.map(id => row(id, 'ph-brow')?.querySelector('.ph-check')).find(Boolean)
+    || ids.map(id => row(id, 'ph-prow')?.querySelector('.ph-star')).find(Boolean);
   const calm = still || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   if (calm || !box || !box.animate) { swap(); done(); end?.(true); return () => {}; }
 
@@ -60,16 +62,22 @@ export function playCheckIn({ root, fx, ids, land, swap, done, end, still = fals
   // Ẩn rồi hiện: hết hiệu ứng là về đúng như thường, nên vẽ lại giữa chừng không để sót phần bị ẩn
   const reveal = (el, delay, duration) => el && anims.push(el.animate([{ opacity: 0 }, { opacity: 1 }], { duration, delay: Math.max(0, delay), fill: 'backwards' }));
 
-  let from = at(box), to = from, swapped = false, told = false, ended = false, frame = 0;
+  let starGone = false, from = at(box), to = from, swapped = false, told = false, ended = false, frame = 0;
   fx.append(cat.el);
   const start = performance.now();
 
   const doSwap = (t) => {
     if (swapped) return;
     swapped = true;
+    anims[0].cancel(); // nhóm còn khách đang chờ: dòng ở lại, ô của nó phải hiện lại
     if (t === null) { swap(); return; }
     const labels = new Set([...root.querySelectorAll('.ph-group')].map(g => g.dataset.m));
-    moveList(root, fx, () => swap(true), ghost => ghost.querySelectorAll('.ph-check').forEach(c => { c.style.opacity = 0; }));
+    moveList(root, fx, () => swap(true), (ghost) => {
+      ghost.querySelectorAll('.ph-check').forEach(c => { c.style.opacity = 0; });
+      // Ô sao đã thành mèo: chỉ ô của khách đầu, các ô khác mờ đi cùng dòng của mình
+      const star = !starGone && box.classList.contains('ph-star') && ghost.querySelector('.ph-star');
+      if (star) { star.style.opacity = 0; starGone = true; }
+    });
     if (mode !== 'row') return;
     const delays = revealDelays(land.ids.length);
     land.ids.forEach((id, i) => {

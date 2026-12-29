@@ -209,6 +209,7 @@
 .staff .ph-skname i:nth-child(1) { width: 72px; height: 14px; }
 .ph-bars.still .ph-sk i { animation: none; }
 /* Đã bấm ô check-in, đang chờ máy chủ: ô nhấp nháy nhẹ (mạng chậm vẫn biết là đã nhận) */
+.ph-star.wait { animation: ph-pulse 1.4s ease-in-out infinite; }
 .ph-check.wait { border-style: solid; background: var(--ph-s100); animation: ph-pulse 1.4s ease-in-out infinite; }
 @keyframes ph-pulse { 50% { opacity: .55; } }
 @keyframes ph-appear { from { opacity: 0; } }
@@ -246,7 +247,7 @@
 
 .ph-home :focus-visible, .ph-fbar :focus-visible { outline: 2px solid #25836b; outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) {
-  .ph-sk i, .ph-check.wait, .ph-bars, .ph-branch, .ph-acct { animation: none; }
+  .ph-sk i, .ph-check.wait, .ph-star.wait, .ph-bars, .ph-branch, .ph-acct { animation: none; }
   .ph-dot, .ph-caret, .ph-wday, .ph-fbar button { transition: none; }
   .ph-av:not(.conflict) .ph-ring { animation: none; }
 }

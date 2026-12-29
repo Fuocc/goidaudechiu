@@ -366,7 +366,7 @@ export function readTitle(text, services = [], staff = [], opts = {}) {
     const move = d => ({ start, end, ...x }) => ({ ...x, start: start + d, end: end + d });
     const moveAsk = a => a && { ...move(base)(a), rest: a.rest.map(move(base)), options: a.options.map(o => ({ ...o, off: o.off.map(move(base)) })) };
     const r = readTitle(line.slice(base), services, staff, { ...opts, customer: null, hasName: true, title: HONORIFIC.has(normalize(opts.customer.trim().split(/\s+/).at(-1))), off: (opts.off || []).map(move(-base)), caret: opts.caret - base });
-    return { ...r, name: opts.customer, guest: opts.customer, extra: r.name, linked: true, marks: r.marks.map(move(base)), odd: r.odd && move(base)(r.odd), oddDate: r.oddDate && move(base)(r.oddDate), dayAsk: moveAsk(r.dayAsk), timeAsk: moveAsk(r.timeAsk), vague: r.vague && move(base)(r.vague), either: r.either && move(base)(r.either), unclear: r.unclear && move(base)(r.unclear), stray: null, dup: r.dup && move(base)(r.dup) }; // extra: chữ gõ thêm, không phải gõ tắt
+    return { ...r, name: opts.customer, guest: opts.customer, extra: r.name, linked: true, marks: r.marks.map(m => ({ ...move(base)(m), ...(m.lead === undefined ? {} : { lead: m.lead + base }) })), odd: r.odd && move(base)(r.odd), oddDate: r.oddDate && move(base)(r.oddDate), dayAsk: moveAsk(r.dayAsk), timeAsk: moveAsk(r.timeAsk), vague: r.vague && move(base)(r.vague), either: r.either && move(base)(r.either), unclear: r.unclear && move(base)(r.unclear), stray: null, dup: r.dup && move(base)(r.dup) }; // extra: chữ gõ thêm, không phải gõ tắt
   }
   const today = opts.today;
   // Dấu câu quanh chữ không đổi cách đọc và không vào tên. Dấu phẩy (hoặc gạch ngang đứng riêng) là vạch ngăn: không cụm nào nối qua nó
@@ -384,6 +384,10 @@ export function readTitle(text, services = [], staff = [], opts = {}) {
   const dash = i => /^[-–—]$/.test(line.slice(at[i].start - 1, at[i].start)) && !at[i].core && /^\d{1,2}$/.test(typed[i - 1] || '') && /^\d{1,2}\D*$/.test(typed[i + 1] || ''); // "3 - 4 khách"
   const w = at.map((p, i) => (dash(i) ? '-' : p.sep || isOff(p) ? '\u0000' : p.end === opts.caret && /^\d{1,2}[hg][0-5]$/i.test(p.core) ? p.core.slice(0, -1)
     : p.end === opts.caret && /^\d{1,2}\/\d{1,2}\/(2|20|20\d)?$/.test(p.core) ? p.core.slice(0, p.core.lastIndexOf('/')) : p.core)); // đang gõ dở năm cũng vậy
+  // "Chị Lily 2139 book nhung": "book" ngay trước tên nhân viên là lời đặt người đó, đọc như dấu phẩy: không vào tên khách hay ghi chú (chủ 28/12).
+  // Chữ đứng sau không thành nhân viên thì đọc lại cả dòng như cũ (bên dưới)
+  const booked = opts.plainBook ? [] : w.flatMap((x, i) => (lower(x) === 'book' && !at[i].sep && w[i + 1] && !at[i + 1].sep ? [i] : []));
+  for (const i of booked) { at[i].sep = true; w[i] = '\u0000'; }
   const used = w.map(() => null);
   const take = (i, hit) => { for (let k = 0; k < hit.n; k++) used[i + k] = hit; hit.at = i; };
   const free = (i, n) => used.slice(i, i + n).every(u => !u);
@@ -614,12 +618,15 @@ export function readTitle(text, services = [], staff = [], opts = {}) {
     if (used[i] || at[i].sep || noted[i]) continue;
     const person = personAt(i);
     if (afterTitle(i)) {
-      if (person && free(i, person.n) && i > 1 && !named(i - 2) && !blocked(i + person.n) && guestBefore(i - 1)) take(i - 1, { n: person.n + 1, type: 'staff', value: person.e.id });
+      if (person && free(i, person.n) && i > 1 && !named(i - 2) && !blocked(i + person.n) && (guestBefore(i - 1) || booked.includes(i - 2))) take(i - 1, { n: person.n + 1, type: 'staff', value: person.e.id });
       continue;
     }
     if (!person || !free(i, person.n) || named(i - 1) || blocked(i + person.n)) continue;
     if (i > 0 || otherName(i, person.n) || opts.hasName) take(i, { n: person.n, type: 'staff', value: person.e.id });
   }
+
+  const asPerson = u => u?.type === 'staff' || (u?.type === 'unclear' && (!!unclear.team || !!unclear.staffId));
+  if (booked.some(i => !asPerson(used[i + 1]))) return readTitle(text, services, staff, { ...opts, plainBook: true });
 
   // Một người không làm hai khách cùng lúc: lần gõ thứ hai phải hỏi
   let dup = null;
@@ -807,7 +814,7 @@ export function readTitle(text, services = [], staff = [], opts = {}) {
   // Một dòng một ngày, một giờ: chữ gõ trước. Chữ gõ sau không tự thay (chủ 26/12), chỗ khác nhau thì đã hỏi ở dayAsk / timeAsk
   const said = hits.filter(h => !(h.lone && counted) && !(h.type === 'date' && h !== theDay) && !(h.type === 'time' && h !== theHour) && !(h.type === 'part' && partsLeft.includes(h)));
   const chips = mergeChips([], said.filter(h => !['unclear', 'note', 'stray', 'dup', 'part'].includes(h.type)).flatMap(h => (h.type === 'service' ? h.value.map(value => ({ ...h, value })) : [h])).map(({ n, at: i, type, value, part, was }) => ({ type, value: type === 'time' && !value.part && ownHour ? { ...value, part: hourPart, own: true } : value, ...(part ? { part } : {}), ...(was ? { was } : {}), text: typed.slice(i, i + n).join(' ') })));
-  const marks = hits.map(h => ({ type: h.type, value: h.value, start: h.span ? h.span[0] : at[h.at].start, end: h.span ? h.span[1] : at[h.at + h.n - 1].end,
+  const marks = hits.map(h => ({ type: h.type, value: h.value, start: h.span ? h.span[0] : at[h.at].start, end: h.span ? h.span[1] : at[h.at + h.n - 1].end, ...(booked.includes(h.at - 1) ? { lead: at[h.at - 1].start } : {}),
     ...(h.vague || h.either || (h.type === 'date' && dayAsk) || (['time', 'part'].includes(h.type) && timeAsk) || ['unclear', 'stray', 'dup'].includes(h.type) ? { vague: true } : {}), ...(h.as || (h.type === 'date' && !dayAsk) || h.type === 'staff' ? { as: h.as || { type: h.type, value: h.value, ...(h.part ? { part: h.part } : {}), ...(h.was ? { was: h.was } : {}), ...(h.team ? { team: h.team } : {}) } } : {}), old: h.type === 'guests' && said.includes(h) && said.findLast(x => x.type === h.type) !== h }));
   const looks = at.findIndex((p, i) => named(i) && !noted[i] && !isOff(p) && (bad?.from === i || strange.some(x => x.at === i && x.type === 'time') || (/^\d+$/.test(p.core) && isWord(w[i + 1], 'giờ'))));
   const wrong = bad && bad.from <= looks ? bad : { from: looks, to: /^\d+$/.test(typed[looks]) ? looks + 1 : looks };
@@ -875,8 +882,8 @@ export function withWord(text, marks, type, word) {
   const own = marks.filter(m => m.type === type);
   let out = text;
   for (const m of [...own].reverse()) {
-    const put = m === own[0] ? word : '';
-    out = put ? out.slice(0, m.start) + put + out.slice(m.end) : (out.slice(0, m.start).trimEnd() + ' ' + out.slice(m.end).trimStart()).trim().replace(/(\S) ([,;.])/g, (s, a, b, i) => (i + 1 === out.slice(0, m.start).trimEnd().length ? a + b : s));
+    const put = m === own[0] ? word : '', from = m.lead ?? m.start; // bỏ nhân viên thì bỏ cả chữ "book" đứng trước
+    out = put ? out.slice(0, m.start) + put + out.slice(m.end) : (out.slice(0, from).trimEnd() + ' ' + out.slice(m.end).trimStart()).trim().replace(/(\S) ([,;.])/g, (s, a, b, i) => (i + 1 === out.slice(0, from).trimEnd().length ? a + b : s));
   }
   return own.length || !word ? out : `${out.trimEnd()} ${word}`.trimStart();
 }

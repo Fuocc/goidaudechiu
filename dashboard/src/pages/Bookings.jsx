@@ -53,11 +53,12 @@ import PhoneHome from './home/PhoneHome';
 import { DRAFT_MS, draftAlive, guestServices, keepDraft, keptDrafts, putDraft, savedAsAsked, sentMemo, signOuts, tabStore, withoutDraft } from './home/quickSheet';
 import { canRetry, createBookingSender, newBookingProblem } from './home/quickSend';
 import { createDayLoader } from './bookings/dayLoader';
+import { assignPayload, assignText, holdGroup, latestWithin, newestRow, placedIds, sameGroup, stillUnassigned, stillWaiting } from './home/homeAssign';
 import { changedBy, checkInText, dayKey, freezeRows, mergeCheckedIn } from './home/checkInLanding';
 import { homeWaiting } from './home/homeLoading';
 import QuickCreateSheet from './home/QuickCreateSheet';
 import HomeCheckIn from './home/HomeCheckIn';
-import { checkInGuests, checkInSteps, checkInWindow, opensGroup, seenDates, unassignedIntent, waitingGuests } from './home/checkInSteps';
+import { checkInGuests, checkInSteps, checkInWindow, opensGroup, seenDates, waitingGuests } from './home/checkInSteps';
 import QuickActionsSheet from './home/QuickActionsSheet';
 import { pendingCheckIns } from './home/checkInPending';
 import { checkInProblem, createProblems, createSender, needsReload } from './home/checkInSend';
@@ -1965,8 +1966,6 @@ function Bookings() {
     handleOpenDetail(open?.id === target.id ? open : target, { groupMode: true });
     return true;
   };
-  // Home (H1) "Lịch chưa sắp xếp": mở thẳng màn chọn còn thiếu (dịch vụ, nhân viên), nằm trên lịch của khách
-  const openHomeIntent = (booking) => openDetail(booking, false, unassignedIntent(booking));
   // --- Check-in từ Home (#52, docs/booking-rules.md › "Check-in from Home") ---
   // Mỗi bước là một khay / màn chọn; askCheckIn trả Promise với câu trả lời (đóng = null).
   const [checkInStep, setCheckInStep] = useState(null);
@@ -1981,7 +1980,9 @@ function Bookings() {
   const sheetClosedAt = useRef(0);
   // Ô check-in của từng lịch: 'wait' = đã gửi, chờ máy chủ; 'done' = đã lưu, chờ mèo mang đi. Cả hai đều không nhận bấm nữa
   const checkingIn = useMemo(() => Object.fromEntries(Object.keys(frozen).map(id => [id, arrivals.some(a => a.ids.includes(id)) ? 'done' : 'wait'])), [frozen, arrivals]);
-  const homeBookings = useMemo(() => freezeRows(bookings, frozen), [bookings, frozen]);
+  const [groupHeld, setGroupHeld] = useState(null); // các khách của Lịch nhóm đang mở, như lúc mở
+  const groupHoldRef = useRef(null); // { open, rows }
+  const homeBookings = useMemo(() => freezeRows(holdGroup(bookings, groupHeld), frozen), [bookings, frozen, groupHeld]);
   const unfreeze = (ids) => setFrozen(f => Object.fromEntries(Object.entries(f).filter(([id]) => !ids.includes(id))));
   useEffect(() => {
     const stop = pendingCheckIns.listen((ids, arrival) => {
@@ -1995,13 +1996,16 @@ function Bookings() {
       if (checkInAskRef.current === 'conflict') checkInAnswerRef.current?.(null); // rời Home khi đang hỏi "Vẫn lưu?" → chưa check-in
     };
   }, []);
-  const handleArrivalSwap = ({ ids, updated }) => {
+  const handleArrivalSwap = ({ ids, updated, group }) => {
+    if (group) { setGroupHeld(null); return; }
     setBookings(prev => mergeCheckedIn(prev, updated));
     unfreeze(ids);
     refreshBookingsOnly(); // làm mới nền, không hiện khung chờ
   };
-  const handleArrivalDone = ({ id, name, before, undo }) => {
+  const handleArrivalDone = ({ id, name, before, undo, assign, group }) => {
     setArrivals(list => list.filter(a => a.id !== id));
+    if (group) return; // Lịch nhóm đã báo ngay lúc lưu
+    if (assign) { undoToast(assign.text, () => undoAssign(id, before, assign)); return; }
     problems.clear([id, ...before.map(b => b.id)]);
     const text = checkInText(name);
     if (!undo?.sig) { phoneToast(text); return; } // máy chủ cũ chưa trả undo → không hiện nút Hoàn tác hỏng
@@ -2054,11 +2058,12 @@ function Bookings() {
   // --- Thao tác nhanh khi chạm giữ một dòng trên Home (#53, Figma B3 / B5) ---
   const [quickRow, setQuickRow] = useState(null); // { row, open, ended }: ended chốt lúc mở khay
   const handleQuickPick = (intent) => {
-    const row = quickRow?.row;
+    const shown = quickRow?.row, booking = shown && newestRow(bookingsRef.current, shown.booking);
+    const row = booking && { ...shown, booking };
     sheetClosedAt.current = Date.now();
     setQuickRow(q => (q ? { ...q, open: false } : q));
     if (!row) return;
-    const { group, cancel } = quickActions(row, services);
+    const { group, cancel } = quickActions(shown, services); // đúng như chữ trên nút đã bấm
     if (intent === 'detail') openDetail(row.booking, group);
     else if (intent === 'checkin') handleHomeCheckIn(row.booking, row.name);
     else if (intent === 'cancel') handleQuickCancel(row, cancel.scope);
@@ -2101,8 +2106,10 @@ function Bookings() {
 
   // Nhóm còn từ hai khách đang chờ (ô check-in, hoặc "Cả nhóm đã tới" trong khay B5) → mở Lịch nhóm và check-in luôn những người còn chờ (chủ 27/12):
   // màn đó tự làm đúng việc của nút dưới cùng, nên lỗi, "Vẫn lưu?" và "Hoàn tác" giống hệt
-  const handleHomeCheckIn = (booking, name) => run(`homecheckin:${booking.id}`, async () => {
-    if (pendingCheckIns.has(booking.id)) return;
+  const handleHomeCheckIn = (tapped, name) => run(`homecheckin:${tapped.id}`, async () => {
+    if (pendingCheckIns.has(tapped.id)) return;
+    const booking = newestRow(bookingsRef.current, tapped);
+    if (!stillWaiting(booking)) return; // đã tới rồi, dòng chỉ chưa kịp đổi chỗ
     if (opensGroup(booking, getGroupMembers(booking))) {
       if (!latestDetailRef.current) openDetail(booking, true, 'status:arrived'); // chạm đúp trong lúc màn đang vào: chỉ một lần
       return;
@@ -2153,6 +2160,96 @@ function Bookings() {
       id: booking.id, ids, landed: landed.map(b => b.id), before: landed, name, updated: result?.bookings || [], undo: result?.undo
     });
   });
+  // --- "Lịch chưa sắp xếp" ở Home (chủ 28/12, docs/booking-rules.md › "Phone Home") ---
+  // Hỏi thẳng phần còn thiếu ngay trên Home, lưu một lần, rồi mèo chở khách sang "Nhân viên". Không mở Chỉnh lịch.
+  const handleHomeAssign = (tapped, guest) => run(`homecheckin:${tapped.id}`, async () => {
+    if (pendingCheckIns.has(tapped.id)) return;
+    let booking = newestRow(bookingsRef.current, tapped);
+    if (!stillUnassigned(booking)) return; // đã xếp đủ rồi, dòng chỉ chưa kịp đổi chỗ
+    const steps = checkInSteps({ booking });
+    let start = (booking.start_time || '').substring(0, 5);
+    const pick = {};
+    let end = (booking.end_time || '').substring(0, 5);
+    if (steps.includes('service')) {
+      pick.serviceIds = await askCheckIn('service', { booking });
+      if (!pick.serviceIds) return;
+      end = pick.end = calculateEndTime(start, summarize(pick.serviceIds, serviceLookup(services, booking)).minutes);
+    }
+    if (steps.includes('staff')) {
+      const staffRows = staffAvailability({ employees, schedules: employeeSchedules, bookings: bookingsRef.current, bookingId: booking.id, start, end });
+      pick.employeeId = await askCheckIn('staff', { booking, staffRows, start, end });
+    }
+    if (!pick.serviceIds && !pick.employeeId) return;
+    // Trong lúc chọn, máy khác có thể đã đổi ngày giờ: gửi theo bản mới nhất, không đưa về giờ cũ.
+    // Máy khác đã chọn dịch vụ / nhân viên, đã thanh toán hay hủy → không lưu đè
+    booking = newestRow(bookingsRef.current, booking);
+    if (!booking || booking.status !== 'arrived' || steps.some(s => !checkInSteps({ booking }).includes(s))) { phoneToast(`Lịch của ${guest} vừa được đổi. Xem lại trên Home nhé`); return; }
+    start = (booking.start_time || '').substring(0, 5);
+    if (pick.serviceIds) end = pick.end = calculateEndTime(start, summarize(pick.serviceIds, serviceLookup(services, booking)).minutes);
+    else end = (booking.end_time || '').substring(0, 5);
+    const before = [booking], ids = [booking.id];
+    // Từ lúc gửi tới lúc mèo bay các dòng đứng yên, như check-in
+    pendingCheckIns.start(before);
+    setFrozen(f => ({ ...f, ...Object.fromEntries(before.map(b => [b.id, b])) }));
+    const stay = () => { pendingCheckIns.finish(ids, null); refreshBookingsOnly(); };
+    let saved, rows;
+    try {
+      saved = await runWithPrompts(p => within(12000, signal => updateBooking(booking.id, p, { signal })), assignPayload(booking, pick), {
+        scope: () => Promise.resolve('booking'),
+        conflict: async (conflicts) => (aliveRef.current && await askCheckIn('conflict', { booking, sheet: conflictSheet(conflicts, { name: guest, start, end }) }) ? { allow: true } : null)
+      });
+      if (!saved) { stay(); return; }
+      const { oldBooking: _old, undo: _undo, group_updated_ids: _ids, group_failed_count: _n, ...own } = saved;
+      rows = [{ ...booking, ...own }];
+    } catch (err) {
+      stay();
+      phoneToast(err?.status ? describeError(err) : `Mạng chậm, chưa rõ đã lưu lịch của ${guest} chưa. Xem lại trên Home nhé`);
+      return;
+    }
+    await sheetGone();
+    const placed = placedIds(rows);
+    const employee = pick.employeeId && employees.find(e => e.id === pick.employeeId)?.name;
+    pendingCheckIns.finish(ids, {
+      id: booking.id, ids, landed: placed, before, name: guest, updated: rows,
+      assign: { text: assignText({ placed: placed.length > 0, guest, employee }), saved }
+    });
+  });
+  // "Hoàn tác": gửi lại đúng phần vừa đổi, như Chỉnh lịch
+  const undoAssign = (id, before, { saved }) => run(`undo:${id}`, async () => {
+    try {
+      const { oldBooking: _old, ...own } = saved;
+      const change = savedChange(before[0], { ...before[0], ...own }, saved);
+      const payload = undoPayload(change.before, change.after, bookingsRef.current.find(b => b.id === id) || change.after, { scope: 'booking' });
+      if (!payload) return;
+      await updateBooking(id, payload);
+      slideHome(() => setBookings(prev => mergeCheckedIn(prev, before)));
+      phoneToast('Đã hoàn tác');
+    } catch (err) {
+      phoneToast(undoProblem(err));
+    }
+    refreshBookingsOnly();
+  });
+  // --- Đóng Lịch nhóm (chủ 28/12): khách đổi chỗ trong lúc màn mở thì mèo chở tới chỗ mới, sau khi màn đã đóng ---
+  useLayoutEffect(() => {
+    const hold = groupHoldRef.current;
+    if (isMobile && detailModal && detailGroupMode) {
+      if (hold && sameGroup(hold.rows, detailModal)) { hold.open = true; return; } // vừa đóng đã mở lại, chưa kịp bay: vẫn giữ chỗ cũ
+      const rows = getGroupMembers(detailModal);
+      groupHoldRef.current = { open: true, rows };
+      setGroupHeld(rows);
+    } else if (!detailModal && hold?.open) {
+      hold.open = false;
+      settleGroup(hold);
+    }
+  }, [detailModal, detailGroupMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { groupHoldRef.current = null; setGroupHeld(null); }, [currentDate, filterBranch]); // sang ngày / chi nhánh khác: không mang khách cũ theo
+  const settleGroup = async (hold) => {
+    // Bản mới nhất sau lần lưu cuối; mạng chậm thì dùng bản đang có
+    await latestWithin(() => dayLoader.pull(), 3000); // tải im lặng: mạng lỗi thì Home giữ nguyên danh sách
+    if (groupHoldRef.current !== hold || hold.open || !aliveRef.current) return;
+    groupHoldRef.current = null;
+    setArrivals(list => [...list, { id: `group:${hold.rows[0]?.group_booking_id}:${Date.now()}`, group: true, ids: hold.rows.map(b => b.id), bookings: bookingsRef.current }]);
+  };
   const closePhoneDetail = () => {
     const groupId = groupReturnRef.current;
     groupReturnRef.current = null;
@@ -2388,11 +2485,11 @@ function Bookings() {
           onRetry={handleRetryLoad}
           onRefresh={refreshDay}
           now={now}
-          onOpen={handleOpenDetail}
-          onOpenIntent={openHomeIntent}
+          onOpen={(b, opts) => { const row = newestRow(bookingsRef.current, b); if (row) handleOpenDetail(row, opts); }}
+          onOpenIntent={handleHomeAssign}
           onCreate={openQuickNew}
           onCheckIn={handleHomeCheckIn}
-          onHold={row => setQuickRow({ row, open: true, ...menuAtOpen(row.booking) })}
+          onHold={(row) => { const booking = newestRow(bookingsRef.current, row.booking); if (booking) setQuickRow({ row: { ...row, booking }, open: true, ...menuAtOpen(booking) }); }}
           covered={modalOpen || !!detailModal || !!checkInStep?.open || !!quickRow?.open || quickNew.open}
         />
         <QuickCreateSheet open={quickNew.open} init={quickNew} today={toDateStr(new Date())} homeDay={toDateStr(getLogicalDate())} services={services} employees={employees}

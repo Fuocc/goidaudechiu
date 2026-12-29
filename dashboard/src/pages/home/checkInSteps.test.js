@@ -59,13 +59,12 @@ test('khung check-in không phụ thuộc múi giờ của điện thoại; khô
 });
 
 // Dòng trong "Lịch chưa sắp xếp" mở thẳng màn chọn còn thiếu; thiếu cả hai thì chọn dịch vụ xong hỏi luôn nhân viên (owner 23/12)
-import { unassignedIntent } from './checkInSteps.js';
 
 test('Lịch chưa sắp xếp: thiếu dịch vụ + nhân viên → hỏi dịch vụ rồi nhân viên; thiếu một thứ → chỉ hỏi thứ đó', () => {
-  assert.equal(unassignedIntent(bk({ service_list: HOLD, employee_id: null })), 'service+staff');
-  assert.equal(unassignedIntent(bk({ service_list: HOLD })), 'service');
-  assert.equal(unassignedIntent(bk({ service_list: HOLD, employee_picked: false })), 'service+staff');
-  assert.equal(unassignedIntent(bk({ employee_id: null })), 'staff');
+  assert.deepEqual(checkInSteps({ booking: bk({ service_list: HOLD, employee_id: null }) }), ['service', 'staff']);
+  assert.deepEqual(checkInSteps({ booking: bk({ service_list: HOLD }) }), ['service']);
+  assert.deepEqual(checkInSteps({ booking: bk({ service_list: HOLD, employee_picked: false }) }), ['service', 'staff']);
+  assert.deepEqual(checkInSteps({ booking: bk({ employee_id: null }) }), ['staff']);
 });
 
 test('Cả nhóm = khách còn đang chờ, cùng ngày và cùng chi nhánh với khách được chạm', () => {

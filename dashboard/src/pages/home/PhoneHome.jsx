@@ -27,6 +27,7 @@ import { FULL, QUICK, endBoot, tapAllowed } from './homeLoading';
 import { shownAt, snapshot, toBars, toRows } from './homeReveal';
 import { landing, mergeCheckedIn } from './checkInLanding';
 import { playCheckIn } from './checkInFlight';
+import { groupMoves } from './homeAssign';
 import { moveList } from './listMotion';
 import { ringEnd } from './ring';
 import { createSwipe } from './homeSwipe';
@@ -292,9 +293,19 @@ export default function PhoneHome({
       flights.current.set(a.id, null);
       setFlying(n => n + 1);
       const landed = () => { flights.current.delete(a.id); setFlying(n => n - 1); };
+      // Vừa đóng Lịch nhóm: chỉ khách đã đổi chỗ mới bay; không ai bay thì cả danh sách trượt tới chỗ mới
+      const next = a.bookings && homeSections({ bookings: a.bookings, ...sectionOpts });
+      const move = next && groupMoves(homeSections({ bookings, ...sectionOpts }), next, a.ids);
+      if (move && !move.fly.length) {
+        const settle = (change) => { cancelAnimationFrame(wait); if (flights.current.has(a.id)) { change(); landed(); onArrivalDone(a); } };
+        const wait = requestAnimationFrame(() => settle(() => (move.moved ? slide.current(() => onArrivalSwap(a)) : onArrivalSwap(a))));
+        flights.current.set(a.id, () => settle(() => onArrivalSwap(a)));
+        continue;
+      }
+      const ids = move ? move.fly : a.landed;
       const stop = playCheckIn({
-        root: homeRef.current, fx: fxRef.current, ids: a.landed, still: blocked,
-        land: landing(homeSections({ bookings: mergeCheckedIn(bookings, a.updated), ...sectionOpts }), a.landed),
+        root: homeRef.current, fx: fxRef.current, ids, still: blocked,
+        land: landing(next || homeSections({ bookings: mergeCheckedIn(bookings, a.updated), ...sectionOpts }), ids),
         swap: now => (now ? flushSync(() => onArrivalSwap(a)) : onArrivalSwap(a)),
         done: () => onArrivalDone(a),
         end: quiet => (quiet ? landed() : slide.current(landed)) // khách cuối đã tới → thẻ "Trống lịch" hiện lúc này
@@ -373,9 +384,9 @@ export default function PhoneHome({
             <div key={groupKey(g)} className="ph-group" data-m={`ug:${groupKey(g)}`}>
               <div className="ph-cust">{g.customer}</div>
               {g.rows.map(r => (
-                <HoldRow key={r.booking.id} className="ph-prow svc" data-m={`p:${r.booking.id}`} data-booking-ids={r.booking.id} label={`${r.label} cho ${r.guest}`}
-                  onTap={() => onOpenIntent(r.booking)} onHold={onHold && (() => onHold({ booking: r.booking, name: r.guest }))}>
-                  <span className="ph-star"><Star size={16} weight="fill" color="#fff" /></span>
+                <HoldRow key={r.booking.id} className="ph-prow svc" data-m={`p:${r.booking.id}`} data-booking-ids={r.booking.id} label={`${r.label} cho ${r.guest}`} aria-busy={!!checkingIn[r.booking.id] || undefined}
+                  onTap={() => !checkingIn[r.booking.id] && onOpenIntent(r.booking, r.guest, g.customer)} onHold={onHold && (() => onHold({ booking: r.booking, name: r.guest }))}>
+                  <span className={`ph-star${checkingIn[r.booking.id] === 'wait' ? ' wait' : ''}`}><Star size={16} weight="fill" color="#fff" /></span>
                   <span className="ph-pname">{r.label}</span>
                   <span className="ph-pright">{r.guest}</span>
                 </HoldRow>

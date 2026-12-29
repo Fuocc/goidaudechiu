@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EXAMPLES, keptParts, keptWords, afterPicked, arrivedGuests, clearCode, keepIds, moveOff, nowMark, parseQuickTitle, mergeChips, pickWord, pillsOf, readTitle, tokens, withWord } from './quickTitle.js';
+import { choose } from '../bookings/phoneMatch.js';
 
 const S = [
   { id: 'gc', name: 'Giữ chỗ', shortcodes: ['gc'] },
@@ -916,4 +917,45 @@ test('giờ dính vào tên, mã, số khách; "5 hoặc 6 ydc" (code-review 26/
   const t = 'Lan 5 hoặc 6 ydc'; assert.deepEqual([rr(t).guests, rr(t).timeAsk.options.map(o => o.value), rr(t).serviceIds.length], [null, ['17:00', '18:00'], 1]);
   for (const h of ['17:00', '18:00']) { const x = answer(t, 'timeAsk', h); assert.deepEqual([x.time, x.guests, x.name, x.timeAsk, x.odd], [h, null, 'Lan', null, null], h); }
   assert.deepEqual([rr('Lan 5h 2 hoặc 3 ydc').either?.options, rr('Lan 5h 2 hoặc 3 ydc').serviceIds.length], [[2, 3], 1]);
+});
+
+// Chủ 28/12: "Chi Lily 2139 book nhung" không chọn nhân viên Nhung. Tên và số bịa
+const EB = [{ id: 'n', name: 'Nhung' }, { id: 'c', name: 'Chi' }, { id: 't', name: 'Trang' }, { id: 'm', name: 'Mai' }];
+const rb = (t, x) => readTitle(t, S, EB, { ...o, ...x });
+test('"book" ngay trước tên nhân viên: chọn người đó, không vào tên khách; "Chi" đầu dòng vẫn là chị', () => {
+  for (const t of ['Chi Lily 2139 book nhung', 'Chi Lily 2139 Book Nhung', 'Chi Lily 2139 book chị nhung']) {
+    const r = rb(t);
+    assert.deepEqual([r.staffId, r.name, r.phone.digits, r.phone.name, r.team, r.stray, r.unclear], ['n', 'Chi Lily 2139', '2139', 'Chi Lily', null, null, null], t);
+  }
+  const r = rb('Chi Lily 2139 book nhung 5h ydc');
+  assert.deepEqual([r.staffId, r.time, r.serviceIds, r.phone.name], ['n', '17:00', ['s1'], 'Chi Lily']);
+  for (const t of ['book nhung 5h ydc', 'book chị nhung 5h ydc']) assert.deepEqual([rb(t).staffId, rb(t).name, rb(t).time], ['n', '', '17:00'], t);
+  assert.deepEqual([rb('Lan 5h ydc book nhung').staffId, rb('Lan 5h ydc book nhung').name], ['n', 'Lan']);
+  assert.deepEqual(rb('Lan 2ng book nhung và trang').team, ['n', 't']);
+  assert.equal(rb('Lan 5h book chi').staffId, 'c');
+  assert.deepEqual(rb('Lan book chi nhung').unclear.options, ['both', 'staff']); // Chi và Nhung, hay chị Nhung: hỏi như cũ
+});
+test('số điện thoại đi cùng "book nhung": không khách, một khách, nhiều khách', () => {
+  const typed = rb('Chi Lily 2139 book nhung').phone, kh = (id, name, phone) => ({ id, name, phone });
+  const lily = kh('1', 'Chị Lily', '0900 002 139'), hoa = kh('2', 'Chị Hoa', '0900 213 900'), other = kh('3', 'Chị Lily', '0911 002 139');
+  assert.equal(choose(typed, { rows: [] }).kind, 'none');
+  assert.deepEqual([choose(typed, { rows: [lily] }).kind, choose(typed, { rows: [lily] }).customer], ['pick', lily]);
+  assert.deepEqual(choose(typed, { rows: [hoa, lily] }).customer, lily);
+  assert.equal(choose(typed, { rows: [lily, other] }).kind, 'ask');
+  // khách đã chọn rồi: chữ còn lại không thành ghi chú
+  const r = rb('Chị Lily book nhung', { customer: 'Chị Lily' });
+  assert.deepEqual([r.staffId, r.extra], ['n', '']);
+  assert.equal(withWord('Chị Lily book nhung', r.marks, 'staff', ''), 'Chị Lily');
+});
+test('"book" không đứng trước tên nhân viên: như cũ', () => {
+  for (const t of ['Lan book', 'Lan book nhu', 'Lan book phòng', 'book Lan nhung']) assert.deepEqual([rb(t).name, rb(t).staffId], [t, null], t);
+  assert.deepEqual([rb('Lan book mai 5h').name, rb('Lan book mai 5h').date, rb('Lan book mai 5h').staffId], ['Lan book', '2026-12-26', null]);
+  const t = 'Lan book nhung', off = [{ start: 9, end: 14 }]; // bấm tắt "nhung"
+  assert.deepEqual([rb(t, { off }).name, rb(t, { off }).staffId], [t, null]);
+});
+test('đổi hoặc bỏ nhân viên sau chữ "book"', () => {
+  const t = 'Chi Lily 2139 book nhung 5h', { marks } = rb(t);
+  assert.equal(withWord(t, marks, 'staff', 'Trang'), 'Chi Lily 2139 book Trang 5h');
+  assert.equal(rb('Chi Lily 2139 book Trang 5h').staffId, 't');
+  assert.equal(withWord(t, marks, 'staff', ''), 'Chi Lily 2139 5h');
 });
