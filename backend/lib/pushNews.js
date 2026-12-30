@@ -4,6 +4,8 @@
  * Nhờ vậy hoàn tác kịp thì không gửi gì, đổi vài lần liền chỉ gửi một thông báo.
  */
 const { SERVICE_LIST_SELECT } = require('./serviceList');
+const { isExpiredHold } = require('./holds');
+const { toMinutes } = require('./timeOfDay');
 const { kindOf, pushText, placeKey, byCreated, endsAt } = require('./pushText');
 
 const QUIET_MS = 8000; // lâu hơn thông báo "Hoàn tác" trên màn (5 giây)
@@ -49,6 +51,27 @@ function createPushNews({ supabase, send, clock = Date.now, setTimer = setTimeou
     }));
   }
 
+  // "Trang rảnh lại" phải đúng: một nhân viên, trong ca suốt giờ của lịch đã hủy, không có lịch khác (mọi chi nhánh) trùng giờ đó
+  async function isFree(guests, now) {
+    const [{ employee_id, booking_date, start_time }] = guests;
+    if (!employee_id || guests.some(g => g.employee_id !== employee_id)) return false;
+    try {
+      const [bookings, shifts, people] = await Promise.all([
+        read(supabase.from('bookings').select('id, status, start_time, end_time, internal_note, hold_expires_at, created_at').eq('employee_id', employee_id).eq('booking_date', booking_date).neq('status', 'cancelled')),
+        read(supabase.from('employee_schedules').select('start_time, end_time, is_day_off').eq('employee_id', employee_id).eq('date', booking_date)),
+        read(supabase.from('employees').select('is_active').eq('id', employee_id))
+      ]);
+      const from = toMinutes(start_time), to = Math.max(...guests.map(g => toMinutes(g.end_time)));
+      const [shift] = shifts;
+      return people[0]?.is_active === true
+        && !!shift && !shift.is_day_off && !!shift.start_time && !!shift.end_time && toMinutes(shift.start_time) <= from && to <= toMinutes(shift.end_time)
+        && !bookings.some(b => !isExpiredHold(b, now) && toMinutes(b.start_time) < to && from < toMinutes(b.end_time));
+    } catch (err) {
+      console.error('[push] Không kiểm tra được nhân viên có rảnh lại không:', err.message);
+      return false; // vẫn báo hủy, chỉ bỏ câu đó
+    }
+  }
+
   async function messagesFor(key, first, now) {
     const ids = [...first.keys()];
     const [mine, group] = await Promise.all([
@@ -73,14 +96,14 @@ function createPushNews({ supabase, send, clock = Date.now, setTimer = setTimeou
       bunches.get(same).guests.push(row);
     }
     const inGroup = mine.some(b => b.group_booking_id === key) || changes.some(c => c.before?.group_booking_id === key);
-    return [...bunches.values()].map(({ kind, guests, from }) => {
+    return Promise.all([...bunches.values()].map(async ({ kind, guests, from }) => {
       guests.sort(byCreated);
       // Cả nhóm = không còn khách chưa hủy nào nằm ngoài thay đổi này
       const whole = !group.some(b => b.status !== 'cancelled' && !guests.some(g => g.id === b.id));
       const [lead] = guests;
       return {
         payload: {
-          ...pushText({ kind, guests, from, group: [...group, ...guests.filter(g => !rows.has(g.id))], whole, now }),
+          ...pushText({ kind, guests, from, group: [...group, ...guests.filter(g => !rows.has(g.id))], whole, now, free: kind === 'cancelled' && await isFree(guests, now) }),
           url: `/?booking=${lead.id}`,
           // Cùng tag thì thông báo mới thay thông báo cũ của chính lịch đó; lịch khác nhau thì xếp chồng
           tag: `booking-${whole && inGroup ? key : lead.id}`
@@ -88,7 +111,7 @@ function createPushNews({ supabase, send, clock = Date.now, setTimer = setTimeou
         branches: [...new Set([lead.branch_id, kind === 'moved' && from.branch_id].filter(Boolean))],
         ends: endsAt(lead)
       };
-    });
+    }));
   }
 
   async function deliver({ payload, branches, ends }, subs, now) {

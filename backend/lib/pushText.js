@@ -75,8 +75,9 @@ function nameOf(guests, group, whole) {
  * @param guests các khách cùng đổi như nhau (lịch đang lưu; hủy thì là lịch trước khi hủy)
  * @param from   chỗ cũ của khách đầu ('moved')
  * @param group  mọi khách của nhóm, để biết ai là khách đặt; whole = cả nhóm cùng đổi
+ * @param free   nhân viên của lịch đã hủy đúng là rảnh cả khoảng giờ đó (pushNews.js kiểm tra)
  */
-function pushText({ kind, guests, from, group = [], whole = true, now = Date.now() }) {
+function pushText({ kind, guests, from, group = [], whole = true, free = false, now = Date.now() }) {
   const [b] = guests;
   const name = cut(nameOf(guests, group, whole), 60);
   const count = guests.length > 1 ? `${guests.length} khách` : '';
@@ -87,7 +88,9 @@ function pushText({ kind, guests, from, group = [], whole = true, now = Date.now
   if (kind === 'cancelled') {
     return {
       title: `Đã hủy: ${name} · ${when(b, now)}`,
-      body: body(count, services, branchOf(b), staff && `${staff} rảnh lại${started(b, now) ? '' : ` lúc ${time12(b.start_time)}`}`)
+      body: free
+        ? body(count, services, branchOf(b), `${staff} rảnh lại${started(b, now) ? '' : ` lúc ${time12(b.start_time)}`}`)
+        : body(count, services, staff, branchOf(b))
     };
   }
   if (kind === 'moved') {

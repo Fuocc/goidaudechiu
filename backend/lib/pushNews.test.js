@@ -15,17 +15,20 @@ const bk = (id, o = {}) => ({ id, status: 'confirmed', booking_date: '2026-12-30
   customer_id: null, temporary_name: 'Lan Anh', service_id: 'ydc', group_booking_id: null, created_at: `2026-12-30T01:00:${String(++made % 60).padStart(2, '0')}`, ...o });
 
 // Một máy chủ thu nhỏ: bảng lịch, đồng hồ, máy đăng ký nhận tin. do(...) sửa lịch rồi báo như broadcastSSE
-function world({ rows = [], subs = [{ id: 1, endpoint: 'a' }], fail } = {}) {
+function world({ rows = [], subs = [{ id: 1, endpoint: 'a' }], fail, shift = {}, active = true, broken } = {}) {
   const w = { now: START, rows: new Map(rows.map(b => [b.id, b])), sent: [], timers: new Map(), gone: [], n: 0 };
   const nest = (b) => ({ ...b, customers: name('customers', b.customer_id), employees: name('employees', b.employee_id), branches: name('branches', b.branch_id),
     booking_services: (b.list || [b.service_id]).map((service_id, position) => ({ position, service_id, services: name('services', service_id) })) });
   const name = (t, id) => (NAMES[t][id] ? { name: NAMES[t][id] } : null);
-  const supabase = { from: (table) => ({
-    select: () => ({
-      in: async (_c, ids) => ({ data: table === 'bookings' ? ids.map(id => w.rows.get(id)).filter(Boolean).map(nest) : ids.map(id => ({ id, name: NAMES[table][id] })) }),
-      eq: async (_c, group) => ({ data: [...w.rows.values()].filter(b => b.group_booking_id === group).map(nest) }),
-      then: (ok) => ok({ data: subs })
-    }),
+  const table = (t) => (t === 'bookings' ? [...w.rows.values()].map(nest) : t === 'push_subscriptions' ? subs
+    : t === 'employee_schedules' ? Object.keys(NAMES.employees).map(employee_id => ({ employee_id, date: '2026-12-30', start_time: '09:00:00', end_time: '21:00:00', is_day_off: false, ...shift }))
+      : Object.entries(NAMES[t]).map(([id, name]) => ({ id, name, is_active: active })));
+  const query = (t, rows) => ({
+    in: (c, ids) => query(t, rows.filter(r => ids.includes(r[c]))), eq: (c, v) => query(t, rows.filter(r => r[c] === v)), neq: (c, v) => query(t, rows.filter(r => r[c] !== v)),
+    then: (ok) => ok(t === broken ? { error: new Error('hỏng') } : { data: rows })
+  });
+  const supabase = { from: (t) => ({
+    select: () => query(t, table(t)),
     delete: () => ({ eq: async (_c, id) => { w.gone.push(id); return {}; } })
   }) };
   w.news = createPushNews({ supabase, clock: () => w.now, setTimer: (f, ms) => { w.timers.set(++w.n, { f, at: w.now + ms }); return w.n; }, clearTimer: id => w.timers.delete(id),
@@ -64,6 +67,33 @@ test('đã hủy: nói nhân viên rảnh lại; quá giờ hẹn thì không gh
   assert.deepEqual(await one([bk('a')], w => w.remove('a')), [text]);
   assert.deepEqual(await one([bk('a', { start_time: '12:50:00', end_time: '13:50:00', service_id: 'gc' })], w => w.set('a', { status: 'cancelled' })), [['Đã hủy: Lan Anh · 12:50 PM hôm nay', 'CN 1 · Trang rảnh lại']]);
   assert.equal((await one([bk('a', { employee_id: null })], w => w.set('a', { status: 'cancelled' })))[0][1], 'Ý dễ chịu · CN 1');
+});
+test('"rảnh lại" chỉ ghi khi đúng: không lịch nào khác trùng giờ, đang trong ca, một nhân viên', async () => {
+  const YES = 'Ý dễ chịu · CN 1 · Trang rảnh lại lúc 5:10 PM', NO = 'Ý dễ chịu · Trang · CN 1';
+  const body = async (others = [], o = {}, booking = {}) => { const w = world({ rows: [bk('a', booking), ...others], ...o }); w.set('a', { status: 'cancelled' }); await w.wait(); return w.said()[0][1]; };
+  const other = (start_time, end_time, o) => [bk('x', { start_time, end_time, ...o })];
+  assert.equal(await body(other('18:09:00', '19:00:00')), NO);
+  assert.equal(await body(other('16:30:00', '17:11:00', { status: 'arrived', branch_id: 'cn2' })), NO); // chi nhánh khác cũng tính
+  assert.equal(await body([...other('16:10:00', '17:10:00'), bk('y', { start_time: '18:10:00', end_time: '19:00:00' })]), YES); // sát giờ, không trùng
+  assert.equal(await body(other('17:10:00', '18:10:00', { employee_id: 'chi' })), YES);
+  assert.equal(await body(other('17:10:00', '18:10:00', { booking_date: '2026-12-31' })), YES);
+  assert.equal(await body(other('17:10:00', '18:10:00', { status: 'cancelled' })), YES);
+  const hold = (hold_expires_at) => other('17:10:00', '18:10:00', { status: 'pending', internal_note: '[GIỮ CHỖ TẠM THỜI] x', hold_expires_at });
+  assert.deepEqual([await body(hold('2026-12-30T13:05:00+07:00')), await body(hold('2026-12-30T12:59:00+07:00'))], [NO, YES]);
+  for (const shift of [{ end_time: '18:00:00' }, { start_time: '17:30:00' }, { is_day_off: true }, { start_time: null, end_time: null }, { date: '2026-12-29' }]) assert.equal(await body([], { shift }), NO, JSON.stringify(shift));
+  assert.equal(await body([], { active: false }), NO);
+  assert.equal(await body(other('12:30:00', '14:00:00'), {}, { start_time: '12:50:00', end_time: '13:50:00' }), NO); // đã quá giờ hẹn cũng vậy
+  const log = console.error; console.error = () => {};
+  try { assert.equal(await body([], { broken: 'employee_schedules' }), NO); } finally { console.error = log; } // không đọc được ca: vẫn báo hủy
+});
+test('"rảnh lại" với nhóm: một khách hủy thì xét nhân viên của khách đó; hai khách cùng một nhân viên thì xét cả hai', async () => {
+  const g = { group_booking_id: 'g' };
+  let w = world({ rows: [bk('a', { ...g, employee_id: 'chi' }), bk('b', { ...g, employee_id: 'ti' })] });
+  w.set('b', { status: 'cancelled' }); await w.wait();
+  assert.equal(w.said()[0][1], 'Ý dễ chịu · CN 1 · Tí rảnh lại lúc 5:10 PM');
+  w = world({ rows: [bk('a', g), bk('b', { ...g, end_time: '19:00:00' }), bk('x', { start_time: '18:30:00', end_time: '19:30:00' })] });
+  w.set('a', { status: 'cancelled' }); w.set('b', { status: 'cancelled' }); await w.wait();
+  assert.equal(w.said()[0][1], '2 khách · Ý dễ chịu · Trang · CN 1');
 });
 test('đã dời: giờ, ngày, chi nhánh', async () => {
   const move = async (o) => (await one([bk('a')], w => w.set('a', o)))[0];
@@ -123,7 +153,7 @@ test('nhóm: cả nhóm một thông báo, một khách thì ghi khách đó; ta
   assert.deepEqual([w.sent[0].tag, w.said()[0][0]], ['booking-b', 'Đã hủy: Khách của Anh Minh · 6:00 PM hôm nay']);
   w = world({ rows: rows() });
   w.set('a', { status: 'cancelled' }); w.set('b', { status: 'cancelled' }); await w.wait();
-  assert.deepEqual([w.sent[0].tag, ...w.said()], ['booking-g', ['Đã hủy: Anh Minh · 5:10 PM hôm nay', '2 khách · Ý dễ chịu · CN 1 · Chi, Tí rảnh lại lúc 5:10 PM']]);
+  assert.deepEqual([w.sent[0].tag, ...w.said()], ['booking-g', ['Đã hủy: Anh Minh · 5:10 PM hôm nay', '2 khách · Ý dễ chịu · Chi, Tí · CN 1']]);
   w = world({ rows: rows() });
   w.set('a', { status: 'cancelled' }); w.set('b', { start_time: '18:00:00' }); await w.wait();
   assert.deepEqual(w.sent.map(m => m.tag).sort().length, new Set(w.sent.map(m => m.tag)).size);
