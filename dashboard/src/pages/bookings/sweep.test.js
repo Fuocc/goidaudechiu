@@ -1,0 +1,52 @@
+// Sau Enter ở dòng tên của Chỉnh lịch (chủ chọn "Sweep" 30/12): mã mờ dần tại chỗ, màu chạy qua các dòng vừa được điền
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { leaving } from './nameMorph.js';
+import { readCodes } from './nameCodes.js';
+import { LETTER, ROW, SPREAD, START, glyphs, lastsFor, letterAt } from '../../components/motion/sweepMotion.js';
+
+const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
+const css = read('../../components/motion/sweep.css'), screen = read('./EditBookingScreen.jsx'), morph = read('./nameMorph.js');
+const services = [{ id: 's1', name: 'Ý vỗ nhẹ', duration_minutes: 30, price: 1, is_active: true, shortcodes: ['yvn'] }, { id: 's2', name: 'Ý vội vàng', duration_minutes: 30, price: 1, is_active: true, shortcodes: ['yvv'] }];
+const staff = [{ id: 'e1', name: 'Vy' }, { id: 'e2', name: 'Nhung' }];
+const line = (text, base = 'Chị Huỳnh') => readCodes({ text, base, services, staff, today: '2026-12-30', now: 600, viewDate: '2026-12-30', open: '08:00', close: '22:00' });
+const gone = (text, base) => { const r = line(text, base); return leaving(text, r.rest, r.lit).map(s => text.slice(s.start, s.end)); };
+
+test('nhịp đúng hình mẫu: 380 rồi 110 mỗi dòng, 900 dọc theo chữ, 1300 mỗi chữ cái', () => {
+  assert.deepEqual([START, ROW, SPREAD, LETTER], [380, 110, 900, 1300]);
+  assert.deepEqual([letterAt(0, 5, 380), letterAt(4, 5, 380), letterAt(0, 1, 490)], [380, 1280, 490]);
+  assert.equal(lastsFor(3), 380 + 220 + 900 + 1300);
+  assert.match(css, /animation: sweep 1300ms linear;/);
+  assert.match(css, /20% \{ color: #7665cf; \} 40% \{ color: #cb5f82; \} 60% \{ color: #c4872c; \} 80% \{ color: #1d9a78; \}/);
+  assert.match(morph, /LEAVE = 520, NEXT = 80;/);
+});
+test('chỉ đổi màu chữ thật: không lớp chồng, không bóng, không mờ nhòe', () => {
+  assert.ok(!/background|shadow|filter|blur/.test(css));
+  assert.match(css, /prefers-reduced-motion: reduce\) \{ \.sweep-run span\[style\], \.sweep-new \{ animation: none; \} \}/);
+  assert.match(css, /\.sweep-run \{[^}]*pointer-events: none/); // chạm vào dòng, không vào chữ cái sắp bị gỡ
+});
+test('cắt chữ cái: dấu gõ rời và emoji ghép đi cùng chữ của nó, ghép lại đúng như cũ', () => {
+  for (const s of ['Ý vỗ nhẹ', 'Ý vỗ nhẹ'.normalize('NFD'), 'Chị Lan 👩‍👧 · 0900 170 361', '']) assert.equal(glyphs(s).join(''), s);
+  assert.equal(glyphs('Ý vỗ'.normalize('NFD')).length, 4);
+});
+test('mã rời dòng, mỗi mã một đoạn; tên và số điện thoại ở lại', () => {
+  assert.deepEqual(gone('Chị Huỳnh 0361 yvn yvv'), ['yvn', 'yvv']);
+  assert.deepEqual(gone('yvn Chị Huỳnh'), ['yvn']);
+  assert.deepEqual(gone('Chị Huỳnh. yvn'), ['yvn'], 'dấu chấm mất đi không làm cái tên mờ rồi hiện lại');
+  assert.deepEqual(gone('Chị Huỳnh yvn xyz'), ['yvn', 'xyz'], 'chữ không hiểu cũng rời dòng');
+  assert.deepEqual(gone('Chị Huỳnh'), []);
+});
+test('fills: mỗi mã điền vào đâu, theo thứ tự trên dòng; chữ không hiểu thì không có', () => {
+  assert.deepEqual(line('Chị Huỳnh yvv nhung yvn xyz').fills, [{ type: 'service', value: ['s2'] }, { type: 'staff', value: 'e2' }, { type: 'service', value: ['s1'] }]);
+  const five = line('Chị Huỳnh 5h yvn');
+  assert.deepEqual(five.fills, [{ type: 'time', value: five.time }, { type: 'service', value: ['s1'] }]);
+  assert.deepEqual(line('Chị Huỳnh xyz').fills, []);
+});
+test('gõ lại, có câu hỏi, hoặc lưu không được thì màu tắt; "Lịch mới" và Lịch nhóm không có hiệu ứng này', () => {
+  assert.match(screen.split('const typeName = ')[1].split('\n  };')[0], /sweep\.stop\(\)/);
+  assert.match(screen.split('const ask = (type')[1].split('\n  });')[0], /sweep\.stop\(\)/);
+  assert.match(screen, /if \(ok !== true\) sweep\.stop\(\);/);
+  for (const f of ['../home/QuickCreateSheet.jsx', '../home/TitleField.jsx', './GroupGuests.jsx']) assert.ok(!/weep/.test(read(f)), f);
+  assert.ok(!/eb-fly/.test(morph + read('../../styles/phone-match.css')), 'mấy số không còn bay');
+});

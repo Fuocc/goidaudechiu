@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { DotsSixVertical } from '@phosphor-icons/react';
 import Roll from '../../components/motion/Roll';
+import Sweep from '../../components/motion/Sweep';
 import { installTapRipple } from '../../components/motion/tapRipple';
 import { useRowDrag } from '../../components/motion/useRowDrag';
 import { vnd } from './editBooking';
@@ -16,7 +17,8 @@ const hm12 = (hhmm) => {
 // Danh sách dịch vụ kéo đổi thứ tự được (#38, Figma khung kéo 58693:717). Dùng chung cho Chỉnh lịch
 // (ServiceListEditor) và từng khách trong Lịch nhóm (#39): giữ 400ms để nhấc lên, kéo đổi thứ tự, buông → onChange (useRowDrag);
 // bấm một dịch vụ → onTapRow(id). showTimes: mọi dòng hiện giờ bắt đầu.
-export default function ServiceRows({ ids, byId, startTime, onChange, onTapRow, showTimes = false }) {
+// sweepOf(id): dòng vừa được điền bằng gõ tắt, màu chạy qua tên (useSweep); fresh = dòng vừa mới có, hiện dần.
+export default function ServiceRows({ ids, byId, startTime, onChange, onTapRow, showTimes = false, sweepOf }) {
   useEffect(() => { installTapRipple(); }, []);
   const { list, down, liftId } = useRowDrag({ ids, onDrop: onChange, onTap: onTapRow });
 
@@ -28,17 +30,17 @@ export default function ServiceRows({ ids, byId, startTime, onChange, onTapRow, 
       {ids.map(id => {
         const s = byId(id) || { name: '', duration_minutes: 0, price: 0 };
         const t = timeOf(id);
-        const held = liftId === id;
+        const held = liftId === id, sweep = sweepOf?.(id);
         const detail = showTimes || isPlaceholder(s) || held
           ? `${t ? hm12(t.start) : ''}${t ? ' - ' : ''}${s.duration_minutes} phút`
           : `${s.duration_minutes} phút`;
         return (
-          <div key={id} data-id={id} className={`se-row tap ${held ? 'lifted' : ''}`}
+          <div key={id} data-id={id} className={`se-row tap ${held ? 'lifted' : ''} ${sweep?.fresh ? 'sweep-new' : ''}`}
             onPointerDown={e => down(e, id)}>
             <div className="se-l">
               <span className="se-sq" style={{ background: serviceColor(s) }} />
               <div>
-                <div className="se-nm">{s.name}</div>
+                <div className="se-nm">{sweep ? <Sweep key={sweep.run} text={s.name} delay={sweep.delay} /> : s.name}</div>
                 <div className="se-dt"><Roll text={detail} /></div>
               </div>
             </div>

@@ -11,6 +11,3 @@ test('nền sáng nằm dưới cả số điện thoại, không che số bên 
   assert.ok(!/isolation|z-index|opacity|transform/.test(rule('.pm-hit')), 'phần sáng mà thành lớp riêng thì nền lại nằm trên số bên cạnh');
   assert.match(rule('.pm-hit::before'), /z-index: -1/);
 });
-test('mấy số đang bay dừng phía trên số điện thoại, không đè lên', () => {
-  assert.match(read('../pages/bookings/nameMorph.js'), /to\.top - to\.height - LAND_GAP - snap\.from\.top/);
-});

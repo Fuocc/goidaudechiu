@@ -1,11 +1,11 @@
-// Chuyển động khi chọn được khách theo số điện thoại trong Chỉnh lịch (hình mẫu của pm 27/12):
-// mấy số bay từ ô tên xuống số điện thoại ở dòng khách, tên khép lại, chữ khác ("c" → "Chị") cuộn lên.
+// Chuyển động của dòng tên trong Chỉnh lịch sau Enter (hình mẫu của pm, chủ chọn 30/12): mã và mấy số mờ dần ngay tại chỗ, tên khép lại,
+// chữ khác ("c" → "Chị") cuộn lên. Màu chạy qua các dòng bên dưới là Sweep.jsx.
 // Chỉ là hình vẽ đè lên trong chưa tới 1 giây: chữ thật trong ô và việc lưu không phụ thuộc vào nó. Đổi số ở đây là đổi cảm giác.
 import { ROOM } from '../home/titleGlide.js';
 
-const APP = 'cubic-bezier(.3,.75,.1,1)', GO = 'cubic-bezier(.45,0,.25,1)';
-const LAND_GAP = 4; // nền của mấy số đang bay cách số điện thoại (px)
-const FLY = 620, CLOSE = { delay: 170, duration: 560 }, SWAP = { delay: 190, duration: 460 };
+const APP = 'cubic-bezier(.3,.75,.1,1)';
+const LEAVE = 520, NEXT = 80; // một mã mờ đi trong bao lâu, mã sau trễ hơn mã trước bao nhiêu
+const CLOSE = { delay: 170, duration: 560 }, SWAP = { delay: 190, duration: 460 };
 const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // Chữ ghép với chữ: cùng chữ, theo thứ tự → { stay: [[cũ, mới]], gone: [cũ], fresh: [mới] }. Hàm thuần
@@ -19,6 +19,54 @@ export function pairWords(before, after) {
     from = at + 1;
   });
   return { stay, gone, fresh: after.map((_, k) => k).filter(k => !stay.some(s => s[1] === k)) };
+}
+
+const bare = w => w.toLocaleLowerCase('vi').replace(/^[\s.,;+()\-–—/&]+|[\s.,;+()\-–—/&]+$/g, '');
+// Dòng vừa gõ (text) còn lại rest: những đoạn rời dòng, mỗi mã một đoạn. lit: chữ sáng của dòng. Mã gõ dính tên ("Anh2ng") thì chỉ phần mã rời đi. Hàm thuần
+export function leaving(text, rest, lit = []) {
+  const words = [...text.matchAll(/\S+/g)].map(m => ({ start: m.index, end: m.index + m[0].length, text: bare(m[0]) }));
+  const { gone } = pairWords(words.map(w => w.text), (rest.match(/\S+/g) || []).map(bare));
+  const out = [];
+  gone.map(i => words[i]).filter(w => w.text).forEach((w) => {
+    const own = lit.filter(l => l.start < w.end && l.end > w.start);
+    for (const s of own.length ? own : [w]) if (!out.some(o => o.start === s.start)) out.push({ start: s.start, end: s.end });
+  });
+  return out;
+}
+
+/** Ngay trước khi chữ đổi: giữ hình của mấy đoạn sắp rời ô (cả nền sáng) và cho mờ dần tại chỗ. Trả hàm dừng ngay; chạm vào ô cũng dừng */
+export function fadeOut(field, spans) {
+  const area = field?.closest('.qc-name'), host = field?.closest('.eb-details');
+  if (!area || !host || !spans.length || calm() || !field.animate) return () => {};
+  const real = { under: area.querySelector('.qc-under'), pills: area.querySelector('.qc-pills') };
+  const box = document.createElement('div'), under = real.under.cloneNode(true), pills = real.pills.cloneNode(true);
+  box.className = 'qc-grow qc-name eb-gone';
+  box.setAttribute('aria-hidden', 'true');
+  const a = area.getBoundingClientRect(), h = host.getBoundingClientRect();
+  Object.assign(box.style, { left: `${a.left - h.left}px`, top: `${a.top - h.top}px`, width: `${a.width}px` });
+  box.append(pills, under);
+  const leaves = root => [...root.children].flatMap(w => (w.classList.contains('qc-w') ? [...w.children] : [w]));
+  const seen = leaves(real.under), groups = spans.map(() => []), spots = [];
+  let at = 0;
+  leaves(under).forEach((el, i) => {
+    const start = at, end = at += el.textContent.length, k = spans.findIndex(s => start < s.end && end > s.start);
+    if (k < 0) { el.style.visibility = 'hidden'; return; }
+    groups[k].push(el);
+    if (seen[i].parentElement.classList.contains('qc-w')) el.parentElement.style.transform = getComputedStyle(seen[i].parentElement).transform; // còn đang trượt: lấy đúng chỗ đang thấy
+    spots.push(...[...seen[i].getClientRects()].map(r => ({ k, x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 })));
+  });
+  const shown = [...real.pills.children];
+  [...pills.children].forEach((el, i) => {
+    const r = shown[i].getBoundingClientRect(), mine = el.classList.contains('qc-pill') && spots.find(s => s.x > r.left && s.x < r.right && s.y > r.top && s.y < r.bottom);
+    if (mine) { el.style.transform = getComputedStyle(shown[i]).transform; groups[mine.k].push(el); } else el.remove();
+  });
+  const stop = () => { field.removeEventListener('focus', stop); box.remove(); };
+  field.addEventListener('focus', stop);
+  host.append(box);
+  let last;
+  groups.forEach((els, k) => els.forEach((el) => { last = el.animate({ opacity: [1, 0] }, { duration: LEAVE, delay: k * NEXT, easing: 'ease-in-out', fill: 'both' }); }));
+  if (last) last.onfinish = stop; else stop();
+  return stop;
 }
 
 // Vẽ chữ của ô tên đúng chỗ, mỗi chữ một mảnh
@@ -48,16 +96,13 @@ export function snapName(field, text, spot) {
   // TitleField: mấy số đang sáng rộng thêm mỗi bên nên chữ phía sau lệch đi: lấy đúng chỗ đang thấy
   const seen = [...(field.closest('.qc-name')?.querySelectorAll('.qc-w') || [])];
   if (seen.length === words.length) words.forEach((w, i) => { const r = seen[i].getBoundingClientRect(); w.x = r.left + (seen[i].firstElementChild?.classList.contains('first') ? ROOM : 0); w.y = r.top; });
-  const digits = words.filter(w => w.start >= spot.start && w.end <= spot.end);
-  const spotted = digits[0] && seen.length === words.length ? seen[words.indexOf(digits[0])].firstElementChild : digits[0]?.el;
-  const from = spotted?.getBoundingClientRect();
   box.remove();
-  return { words: words.filter(w => !digits.includes(w) && /[\p{L}\d]/u.test(w.text)), from, digits: text.slice(spot.start, spot.end) };
+  return { words: words.filter(w => !(w.start >= spot.start && w.end <= spot.end) && /[\p{L}\d]/u.test(w.text)) };
 }
 
-/** Tên mới đã vào ô: chạy. target = chỗ của mấy số trong dòng khách. Trả hàm dừng ngay (chạm vào ô là dừng) */
-export function runName(field, name, snap, target) {
-  const { box, words } = ghost(field, name), fly = document.createElement('span');
+/** Tên mới đã vào ô: chạy. Trả hàm dừng ngay (chạm vào ô là dừng) */
+export function runName(field, name, snap) {
+  const { box, words } = ghost(field, name);
   const { stay, gone, fresh } = pairWords(snap.words.map(w => w.text), words.map(w => w.text));
   const opt = o => ({ easing: APP, fill: 'both', ...o });
   const move = (el, x, y) => [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }];
@@ -73,25 +118,12 @@ export function runName(field, name, snap, target) {
     box.append(el);
     el.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-22px)', opacity: 0 }], opt({ ...SWAP, duration: 300 }));
   });
-  const to = target?.getBoundingClientRect();
-  if (snap.from && to) {
-    fly.className = 'eb-fly';
-    fly.textContent = snap.digits;
-    fly.setAttribute('aria-hidden', 'true');
-    Object.assign(fly.style, { left: `${snap.from.left}px`, top: `${snap.from.top}px` });
-    field.closest('.eb').append(fly);
-    const k = to.height / snap.from.height;
-    // Dừng và tan ngay phía trên số điện thoại, không đè lên số nào (chủ 28/12): mấy số ở dòng khách đã sáng sẵn, tới lúc đó thì nhún một cái
-    const land = `translate(${to.left - snap.from.left}px, ${to.top - to.height - LAND_GAP - snap.from.top}px) scale(${k})`;
-    fly.animate([{ transform: 'none', opacity: 1, easing: GO }, { transform: land, opacity: 1, offset: 0.7 }, { transform: land, opacity: 0, offset: 0.84 }, { transform: land, opacity: 0 }], { duration: FLY + 120, fill: 'both' });
-  }
   let timer = 0;
   const stop = () => {
     clearTimeout(timer);
     field.removeEventListener('focus', stop);
     field.closest('.eb-name')?.classList.remove('ghosted');
     box.remove();
-    fly.remove();
   };
   field.addEventListener('focus', stop);
   timer = setTimeout(stop, 800);

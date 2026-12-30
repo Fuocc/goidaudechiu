@@ -1,0 +1,9 @@
+/* Màu chạy qua từng chữ (Sweep.jsx). Chỉ đổi màu của chính chữ thật; không có mốc đầu và cuối nên luôn bắt đầu và kết thúc ở màu sẵn có của chữ */
+.sweep { position: relative; }
+.sweep-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; user-select: none; -webkit-user-select: none; }
+.sweep-run { isolation: isolate; pointer-events: none; } /* ngón tay chạm vào dòng, không vào từng chữ cái: chữ cái mất đi giữa chừng thì lần chạm vẫn còn */
+.sweep-run span[style] { animation: sweep 1300ms linear; }
+@keyframes sweep { 20% { color: #7665cf; } 40% { color: #cb5f82; } 60% { color: #c4872c; } 80% { color: #1d9a78; } }
+.sweep-new { animation: sweep-new .52s ease-out .12s backwards; }
+@keyframes sweep-new { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sweep-run span[style], .sweep-new { animation: none; } }

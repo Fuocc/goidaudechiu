@@ -9,7 +9,7 @@ import '../../styles/service-editor.css';
 // Phần "Dịch vụ" trong Chỉnh lịch trên điện thoại (#38, Figma Edit Booking + khung kéo 58693:717).
 // Bấm cả hàng tiêu đề để thu gọn; bấm chữ "Dịch vụ" hoặc một dịch vụ để mở Chọn dịch vụ;
 // giữ 400ms để nhấc dịch vụ lên và kéo đổi thứ tự (ServiceRows). showTimes: mọi dòng hiện giờ bắt đầu (lịch đã hoàn thành, Figma E5).
-export default function ServiceListEditor({ ids, byId, startTime, onChange, onOpenPicker, showTimes = false }) {
+export default function ServiceListEditor({ ids, byId, startTime, onChange, onOpenPicker, showTimes = false, sweepOf }) {
   const [open, setOpen] = useState(true);
   const bodyId = useId();
   const onlyPlaceholder = ids.length === 1 && isPlaceholder(byId(ids[0]));
@@ -28,7 +28,7 @@ export default function ServiceListEditor({ ids, byId, startTime, onChange, onOp
       </div>
       <Collapse id={bodyId} open={open} innerClass="se-body">
         <ServiceRows ids={ids} byId={byId} startTime={startTime} onChange={onChange}
-          onTapRow={onOpenPicker} showTimes={showTimes} />
+          onTapRow={onOpenPicker} showTimes={showTimes} sweepOf={sweepOf} />
         <button type="button" className="se-add tap" onClick={() => onOpenPicker(null)}>
           <AddPlus /> <Roll text={onlyPlaceholder ? 'Chọn dịch vụ' : 'Thêm dịch vụ'} />
         </button>

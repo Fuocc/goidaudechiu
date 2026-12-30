@@ -13,6 +13,8 @@ import { useKeyboardView } from '../../hooks/useKeyboardView';
 import { TOP_LEVEL } from '../../utils/phoneTopColor';
 import Collapse from '../../components/motion/Collapse';
 import Roll from '../../components/motion/Roll';
+import Sweep from '../../components/motion/Sweep';
+import { calm } from '../../components/motion/sweepMotion';
 import ServiceListEditor from './ServiceListEditor';
 import ServicePickerSheet from './ServicePickerSheet';
 import StaffPickerScreen from './StaffPickerScreen';
@@ -20,14 +22,15 @@ import TimePickerScreen from './TimePickerScreen';
 import CustomerPickerScreen from './CustomerPickerScreen';
 import CreateCustomerScreen from './CreateCustomerScreen';
 import { carryName } from './customerForm';
-import { choose, isWalkIn, manyText, newGuest, newPhone, offersNew, phoneInName } from './phoneMatch';
+import { choose, isWalkIn, manyText, newGuest, newPhone, offersNew, phoneInName, phoneParts } from './phoneMatch';
 import { guestRow } from '../home/quickSheet';
 import PhoneChoices from './PhoneChoices';
 import { answerAsk, applyCodes, extraText, readCodes, savedWords } from './nameCodes';
 import { moveOff } from '../home/quickTitle';
 import TitleField from '../home/TitleField';
 import { useKeepIds } from '../../hooks/useKeepIds';
-import { runName, snapName } from './nameMorph';
+import { useSweep } from '../../hooks/useSweep';
+import { fadeOut, leaving, runName, snapName } from './nameMorph';
 import PhoneMark from '../../components/PhoneMark';
 import { dropHeldUndo, phoneToast } from '../../components/phoneToast';
 import { usePhoneMatch } from '../../hooks/usePhoneMatch';
@@ -85,6 +88,8 @@ export default function EditBookingScreen({
   const [caret, setCaret] = useState(undefined);
   const [lineBusy, setLineBusy] = useState(false); // dòng có mã đang lưu, kể cả lúc còn tìm khách theo số
   const [sending, setSending] = useState(null); // mã vừa rời dòng, đang lưu: các dòng dưới giữ nguyên
+  const sweep = useSweep(); // màu chạy qua các dòng vừa được điền (Sweep.jsx)
+  const hushed = useRef(false); // có câu hỏi hiện lên lúc đang lưu: màu dừng, trả lời xong mà lưu được thì mới chạy
   const readLine = (text, opts) => {
     const day = editing.booking_date, h = hoursOf(day) || {};
     return readCodes({ text, saved: name, linked: !!customerOf(booking), base: nameBase ?? name, services, staff: employees, off: nameOff, ...rightNow(), viewDate: day, open: h.open, close: h.close, ...opts });
@@ -182,6 +187,8 @@ export default function EditBookingScreen({
   // Màn đã rời đi (quay lại, xoay ngang) thì không còn chỗ để hỏi: trả lời "không", để việc đang lưu kết thúc chứ không treo
   const ask = (type, data = {}, initialPick = null) => new Promise(resolve => {
     if (!mounted.current) { resolve(null); return; }
+    hushed.current = true;
+    sweep.stop();
     answerRef.current?.(null);
     answerRef.current = resolve;
     setPick(initialPick);
@@ -356,19 +363,19 @@ export default function EditBookingScreen({
   const offering = hit && offers(hit, typedPhone) ? offerOf(hit, typedPhone) : null;
   const asked = hit?.kind === 'ask' ? offering : null;
   const offer = nameDraft === null ? choices : offering;
-  // Chuyển động khi gắn khách theo số (nameMorph.js)
-  const [landed, setLanded] = useState(null); // mấy số vừa bay xuống dòng khách, tắt dần
+  // Chuyển động khi gắn khách theo số (nameMorph.js, useSweep)
+  const [landed, setMarked] = useState(null); // giảm chuyển động: mấy số vừa khớp chỉ sáng nền một lúc trong dòng khách
+  const setLanded = ({ digits, id }) => { if (!sweep.light([{ key: 'customer', value: id, digits }])) setMarked({ digits }); }; // khách vừa được gắn
   const morph = useRef(null);
-  const lineRef = useRef(null);
   useLayoutEffect(() => {
     const snap = morph.current;
     if (!snap || nameDraft !== null) return undefined;
     morph.current = null;
-    return runName(nameRef.current, shownName, snap, lineRef.current?.querySelector('.pm-hit'));
+    return runName(nameRef.current, shownName, snap);
   }, [nameDraft, shownName]);
   useEffect(() => {
     if (!landed) return undefined;
-    const t = setTimeout(() => setLanded(null), 3300);
+    const t = setTimeout(() => setMarked(null), 3300);
     return () => clearTimeout(t);
   }, [landed]);
   // Lịch đã gắn khách mà số vừa gõ không dùng được: nói rõ là chưa đổi gì. Chữ đã gõ ở lại trong ô để sửa
@@ -408,8 +415,11 @@ export default function EditBookingScreen({
     if (!(await onAutoSave({ customer }, contactNow.current, undefined, line))) { await keepText(); return; } // lưu lỗi → chữ còn trong ô
     const spot = draft === null ? null : phoneInName(draft);
     if (mounted.current && draftNow.current === draft) {
-      setLanded({ digits });
-      if (spot && document.activeElement !== nameRef.current) morph.current = snapName(nameRef.current, draft, spot);
+      setLanded({ digits, id: customer.id });
+      if (spot && document.activeElement !== nameRef.current) {
+        morph.current = snapName(nameRef.current, draft, spot);
+        fadeOut(nameRef.current, [spot]);
+      }
     }
     done(draft);
   };
@@ -512,7 +522,7 @@ export default function EditBookingScreen({
     const keep = (text, off) => { mine.draft = text; draftNow.current = text; setNameDraft(text); if (off) setNameOff(off); };
     sentName.current = mine;
     setCaret(undefined);
-    let text = draft, off = nameOff;
+    let text = draft, off = nameOff, had = edit; // had: các dòng dưới đang hiện gì, để biết dòng nào là mới
     const read = async () => {
       let r = readLine(text, { off });
       while (r.ask) {
@@ -520,6 +530,7 @@ export default function EditBookingScreen({
         if (key === null || draftNow.current !== text) return null; // đóng khay: chữ ở lại trong ô, chưa lưu gì
         ({ text, off } = answerAsk({ text, off, ask: r.ask, key, services }));
         keep(text, off);
+        had = editNow.current;
         r = readLine(text, { off });
       }
       return r;
@@ -529,6 +540,13 @@ export default function EditBookingScreen({
       const rest = r.rest || shownName;
       const back = { text, off, base: nameBase };
       setLineBusy(true);
+      // Mã mờ dần tại chỗ, rồi màu chạy qua đúng những dòng vừa được điền
+      const rows = r.fills.flatMap(({ type, value }) => (type === 'service' ? value.map(id => ({ key: `service:${id}`, value: id, fresh: !had.service_ids?.includes(id) }))
+        : [{ key: type, value: type === 'time' ? dateLabel(editing.booking_date, value) : value, fresh: type === 'staff' && had.employee_id !== value }]));
+      mine.light = () => sweep.light(rows.map(row => (hushed.current ? { ...row, fresh: false } : row)));
+      if (mounted.current && draftNow.current === text && document.activeElement !== nameRef.current) fadeOut(nameRef.current, leaving(text, rest, r.lit));
+      hushed.current = false;
+      mine.light();
       setNameBase(rest); // chữ còn lại là tên: lưu lỗi mà còn trong ô thì cũng không đọc lại
       setFinding(r.phone && { rest, name: r.phone.name });
       keep(rest === shownName ? null : rest, []);
@@ -538,6 +556,8 @@ export default function EditBookingScreen({
       if (!x || !(x.codes.ids.length || x.codes.time || x.codes.staffId)) return !!x;
       const ok = await place(x.codes, mine.line);
       const { unsent } = mine.line;
+      if (ok !== true) sweep.stop(); // không lưu được: các dòng đó không sáng
+      else if (hushed.current) mine.light();
       if (ok === null || unsent) { mine.lost = true; giveBack(x, keep, unsent); }
       return ok === true;
     });
@@ -599,6 +619,8 @@ export default function EditBookingScreen({
 
   const typeName = (text, at) => {
     const first = nameDraft === null;
+    sweep.stop();
+    setMarked(null);
     if (first) startTry(nameTry, 'contact');
     nameTry.current.held = false;
     const base = first ? null : nameBase;
@@ -673,17 +695,43 @@ export default function EditBookingScreen({
   const showStaffButton = !employee && !['arrived', 'completed'].includes(status);
   const sheetOpen = !!sheet && !sheet.closing;
   // Dòng khách: số khách khớp, khách vừa khớp (chưa lưu), hoặc khách của lịch
-  const matchLine = (c, digits, landing) => ({ text: guestRow({ customer: c }).join(' · '), node: <>{c.name} · <PhoneMark phone={c.phone} digits={digits} landing={landing} /></> });
+  const matchLine = (c, digits) => ({ text: guestRow({ customer: c }).join(' · '), node: <>{c.name} · <PhoneMark phone={c.phone} digits={digits} /></> });
+  const custGlow = linked && sweep.of('customer', linked.id);
+  const sweepLine = (glow) => {
+    const text = guestRow({ customer: linked }).join(' · '), [before, hit] = phoneParts(linked.phone, glow.digits), at = text.length - String(linked.phone || '').trim().length + before.length;
+    return { text, node: <Sweep key={glow.run} text={text} delay={glow.delay} hit={hit ? [at, at + hit.length] : undefined} /> };
+  };
   const customerLine = asked ? { text: manyText(asked, asked.digits) }
     : isGroup ? { text: group ? `${shownName} (${members.length} người)` : guestLine(booking, members) }
       : picked ? matchLine(picked, typedPhone.digits)
-        : landed && linked ? matchLine(linked, landed.digits, true)
+        : custGlow ? sweepLine(custGlow)
+        : landed && linked ? matchLine(linked, landed.digits)
+        : linked && nameDraft !== null && linking.current?.customer.id === linked.id ? matchLine(linked, linking.current.digits) // vừa gắn xong, chữ còn trong ô: dòng đứng yên
           : { text: group ? `${shownName} (${members.length} người)` : guestLine(booking, members) };
 
   // Chữ sáng trong ô tên: mấy số khớp khách, và các mã đã hiểu
   const lit = nameDraft === null ? [] : [...(codesNow?.lit || []), ...(codesNow?.extra || []).map(x => ({ ...x, vague: true })), ...(hit && hit.kind !== 'none' ? [typedPhone] : [])].sort((a, b) => a.start - b.start);
   const nameText = nameDraft ?? shownName;
   const nameKeep = useKeepIds(nameText);
+  // Mã rời ô mà tên từ hai dòng về một: chiều cao đổi êm, các dòng dưới không nhảy. Đang gõ thì đổi ngay như "Lịch mới"
+  const nameBox = useRef(null), nameHigh = useRef({});
+  useLayoutEffect(() => {
+    const el = nameBox.current, last = nameHigh.current;
+    if (!el) return;
+    const was = last.run?.playState === 'running' ? el.offsetHeight : last.h;
+    last.run?.cancel();
+    last.h = el.offsetHeight;
+    last.run = was && was !== last.h && document.activeElement !== nameRef.current && !calm()
+      ? el.animate?.({ height: [`${was}px`, `${last.h}px`] }, { duration: 420, easing: 'cubic-bezier(.3,.75,.1,1)' }) : null;
+  }, [nameText]);
+  // Gõ tắt làm giờ xong đổi: chữ đổi êm tại chỗ
+  const endRef = useRef(null), endSeen = useRef(edit.end_time);
+  useLayoutEffect(() => {
+    if (endSeen.current !== edit.end_time && (nameDraft !== null || sending) && !calm()) endRef.current?.animate?.({ opacity: [0.35, 1] }, { duration: 450, easing: 'ease-out' });
+    endSeen.current = edit.end_time;
+  }, [edit.end_time]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dateText = dateLabel(edit.booking_date, edit.start_time);
+  const timeGlow = sweep.of('time', dateText), staffGlow = employee && sweep.of('staff', employee.id);
   const onNameKey = { enter: () => nameRef.current?.blur(), escape: () => { setNameDraft(null); nameRef.current?.blur(); } };
 
   return (
@@ -725,7 +773,7 @@ export default function EditBookingScreen({
               </label>
             ) : (
               // Cùng ô với "Lịch mới". Chạm vào phần đệm quanh chữ cũng là chạm vào ô, và không làm đóng bàn phím
-              <div className="eb-name line tap" data-field
+              <div className="eb-name line tap" data-field ref={nameBox}
                 onMouseDown={e => { if (e.target === e.currentTarget) e.preventDefault(); }}
                 onClick={e => { if (e.target === e.currentTarget) nameRef.current.focus(); }}>
                 <TitleField inputRef={nameRef} label="Tên khách" enterKeyHint="done" text={nameText} keep={nameKeep}
@@ -737,13 +785,13 @@ export default function EditBookingScreen({
             <div className="eb-field tap" role="button" tabIndex={0} onClick={tapCustomerLine}
               onKeyDown={e => { if (e.key === 'Enter') tapCustomerLine(); }}>
               {group ? <Users size={20} /> : <PersonSimpleRun size={20} />}
-              <span ref={lineRef} className={!group && booking.customers?.phone ? 'copyable' : undefined}><Roll {...customerLine} /></span>
+              <span className={!group && booking.customers?.phone ? 'copyable' : undefined}><Roll {...customerLine} /></span>
             </div>
             <PhoneChoices offer={offer} onPick={chooseCustomer} onAgain={searchAgain} />
             <div className="eb-field tap" role="button" tabIndex={0} onClick={openDateSheet}
               onKeyDown={e => { if (e.key === 'Enter') openDateSheet(); }}>
               <CalendarDots size={20} />
-              <span><Roll text={dateLabel(edit.booking_date, edit.start_time)} /></span>
+              <span><Roll text={dateText} node={timeGlow && <Sweep key={timeGlow.run} text={dateText} delay={timeGlow.delay} />} /></span>
             </div>
             <label className="eb-field eb-note tap" data-field>
               <NoteBlank size={20} />
@@ -772,6 +820,7 @@ export default function EditBookingScreen({
               onChange={next => { onServiceIds(next); markSave(); }}
               onOpenPicker={focusId => setPicker({ open: true, focusId })}
               showTimes={status === 'completed'}
+              sweepOf={id => sweep.of(`service:${id}`, id)}
             />
           </div>
 
@@ -785,13 +834,13 @@ export default function EditBookingScreen({
               <span className={`se-chev ${staffOpen ? '' : 'shut'}`}><ActionsChevron /></span>
             </div>
             <Collapse id={staffBodyId} open={staffOpen} innerClass="eb-staff-body">
-              <div className="eb-staff tap" role="button" tabIndex={0} onClick={openStaffSheet}
+              <div className={`eb-staff tap ${staffGlow?.fresh ? 'sweep-new' : ''}`} role="button" tabIndex={0} onClick={openStaffSheet}
                 onKeyDown={e => { if (e.key === 'Enter') openStaffSheet(); }}>
                 {employee ? (
                   <>
                     <span className="eb-av ring"><span>{getInitial(employee.name, '?', { upper: true })}</span></span>
-                    <span className="eb-staff-nm">{employee.name}</span>
-                    <span className="eb-staff-t">{hm12(edit.start_time)} — <b>{hm12(edit.end_time)}</b></span>
+                    <span className="eb-staff-nm">{staffGlow ? <Sweep key={staffGlow.run} text={employee.name} delay={staffGlow.delay} /> : employee.name}</span>
+                    <span className="eb-staff-t">{hm12(edit.start_time)} — <b ref={endRef}>{hm12(edit.end_time)}</b></span>
                   </>
                 ) : (
                   <>
