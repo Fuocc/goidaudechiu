@@ -72,6 +72,7 @@ import '../styles/bookings.css';
 const sendNewBooking = createBookingSender({
   look: (ask, signal) => getBookingsRange(ask.booking_date, ask.booking_date, ask.branch_id, { signal }), memo: sentMemo(tabStore)
 });
+const asTour = v => (Array.isArray(v) ? v : undefined); // chưa lưu "Xếp Tour" → giữ thứ tự danh sách
 const sendCheckIn = createSender({
   look: (b, signal) => getBookingsRange(b.booking_date, b.booking_date, b.branch_id || b.branches?.id, { signal })
 });
@@ -484,13 +485,18 @@ function Bookings() {
     },
     light: async ({ day, branch }) => {
       const since = ownSaves.mark();
-      return { rows: await getBookingsRange(day, day, branch), since };
+      // Kèm cài đặt: mỗi lần thanh toán, máy chủ đưa nhân viên xuống cuối "Xếp Tour", mà Home xếp người rảnh theo đó
+      const [rows, settings] = await Promise.all([getBookingsRange(day, day, branch), getSettings().catch(() => null)]);
+      return { rows, since, settings };
     },
     show: ({ day, branch }, data, { list, staff }) => {
       setLoadError(null);
       setLoadedKey(dayKey(day, branch));
       if (list) showBookings(live(data.rows, data.since));
-      if (!staff) return;
+      if (!staff) {
+        if (list && data.settings) setSysSettings(data.settings);
+        return;
+      }
       setSysSettings(data.settings || {});
       // Sort employees by tour order if exists
       const savedOrder = data.settings ? data.settings[`tour_order_${branch}`] : null;
@@ -2569,6 +2575,7 @@ function Bookings() {
           moveRef={homeMoveRef}
           employees={employees}
           schedules={employeeSchedules}
+          tourOrder={asTour(sysSettings[`tour_order_${filterBranch}`])}
           services={services}
           glance={quickNew.open && quickNew.stage === 'peek'}
           onGlanceTap={() => setQuickNew(s => ({ ...s, stage: 'full' }))}

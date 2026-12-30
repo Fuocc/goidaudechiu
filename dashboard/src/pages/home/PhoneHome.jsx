@@ -16,7 +16,7 @@ import { toDateStr } from '../../utils/time';
 import { staffTone } from '../bookings/editBooking';
 import { getLogicalDate } from '../bookings/helpers';
 import { isPlaceholder } from '../bookings/serviceList';
-import { freeLabel, homeSections, showEmptyCard } from './homeSections';
+import { freeLabel, homeSections, lateParts, showEmptyCard } from './homeSections';
 import { isOtherDay } from './weekSlots';
 import WeekStrip from './WeekStrip';
 import { Bars, DayHead, Section, tapProps } from './HomeFrame';
@@ -199,10 +199,10 @@ function StaffBody({ sections, today, onOpen, onCreate, onHold }) {
         <div className="ph-group" data-m="free">
           <div className="ph-cust">{today ? 'Đang rảnh' : 'Có ca hôm đó'}</div>
           {free.map(f => (
-            <div key={f.employee.id} className={`ph-prow tap${f.guest ? ' prep' : ''}`} data-m={`f:${f.employee.id}`} {...tapProps(() => onCreate(f.employee), `Tạo lịch cho ${f.employee.name}`)}>
+            <div key={f.employee.id} className={`ph-prow tap${f.guest ? ' prep' : f.late ? ' prep late' : ''}`} data-m={`f:${f.employee.id}`} {...tapProps(() => onCreate(f.employee), `Tạo lịch cho ${f.employee.name}`)}>
               <Avatar employee={f.employee} />
               <span className="ph-pname">{f.employee.name}</span>
-              <span className="ph-pright">{freeLabel(f, today)}</span>
+              <span className="ph-pright">{f.late && !f.guest ? lateParts(f.late).map((part, i) => <span key={i}>{part}</span>) : freeLabel(f, today)}</span>
             </div>
           ))}
         </div>
@@ -225,7 +225,7 @@ function StateCard({ art, title, text, icon, onTap, tone }) {
 
 export default function PhoneHome({
   branches, filterBranch, setFilterBranch, currentDate, setCurrentDate,
-  bookings, employees, schedules, services = [], loading, loadError, onRetry, onRefresh, now,
+  bookings, employees, schedules, tourOrder, services = [], loading, loadError, onRetry, onRefresh, now,
   onOpen, onOpenIntent, onCreate, onCheckIn, onHold, covered = false,
   glance = false, onGlanceTap, draft = false, // khay Lịch mới ở nấc 40%: Home chỉ để xem, cuộn được, chạm vào thì khay mở lại; draft: có nháp đang chờ
   checkingIn, arrivals = [], onArrivalSwap, onArrivalDone, moveRef
@@ -290,11 +290,11 @@ export default function PhoneHome({
   }, [chatOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const longest = Math.max(0, ...services.filter(s => s.is_active !== false && !isPlaceholder(s)).map(s => Number(s.duration_minutes) || 0));
-  const sectionOpts = { employees, schedules, longest, now: other ? null : toDateStr(now) === today ? hmNow(now) : '00:00' };
+  const sectionOpts = { employees, schedules, tourOrder, longest, now: other ? null : toDateStr(now) === today ? hmNow(now) : '00:00' };
   const sections = useMemo(
     // Sau giờ chốt ngày (getLogicalDate), "hôm nay" của spa đã là ngày mai trong khi đồng hồ còn ở tối nay → coi như đầu ngày
     () => homeSections({ bookings, ...sectionOpts }),
-    [bookings, employees, schedules, longest, now, other, today] // eslint-disable-line react-hooks/exhaustive-deps
+    [bookings, employees, schedules, tourOrder, longest, now, other, today] // eslint-disable-line react-hooks/exhaustive-deps
   );
   const [flying, setFlying] = useState(0); // số lần check-in mèo còn đang bay
   const empty = showEmptyCard(sections, !other, flying > 0);

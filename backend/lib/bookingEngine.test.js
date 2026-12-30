@@ -54,6 +54,40 @@ test('tự xếp: bỏ qua người bận và người ngoài ca', () => {
   assert.equal(plan.assignments[0].employee_id, 'e3');
 });
 
+// Chủ 30/12: chia đều lịch — docs/booking-rules.md › "Auto-assign order"
+const pick = (o, it = item({ start: '17:10', end: '18:10' })) => planPlacements({ day: makeDay(o), policy: staff, items: [].concat(it) }).assignments.map(a => a.employee_id);
+const at = (employee_id, start, o = {}) => booking({ employee_id, start_time: start, end_time: `${String(+start.slice(0, 2) + 1).padStart(2, '0')}${start.slice(2)}`, ...o });
+
+test('tự xếp: ít lịch trong ngày nhất đứng trước, bằng nhau mới theo tour', () => {
+  const tourOrder = ['e1', 'e2', 'e3'];
+  assert.deepEqual(pick({ tourOrder, bookings: [at('e1', '13:00'), at('e2', '12:30')] }), ['e3']); // ca của chủ: e1 không nhận thêm lịch 5:10
+  assert.deepEqual(pick({ tourOrder, bookings: [at('e1', '13:00'), at('e2', '12:30'), at('e3', '09:00')] }), ['e1']); // bằng nhau
+  assert.deepEqual(pick({ tourOrder, bookings: [at('e1', '13:00'), at('e2', '17:00')], employees: ['e1', 'e2'] }), ['e1']); // e2 bận lúc đó
+});
+
+test('tự xếp: lịch đã tới, đã xong và giữ chỗ còn hạn đều tính; lịch hủy và giữ chỗ hết hạn thì không', () => {
+  const hold = (ms) => ({ status: 'pending', internal_note: '[GIỮ CHỖ TẠM THỜI] ...', hold_expires_at: new Date(NOW + ms).toISOString() });
+  for (const o of [{ status: 'pending' }, { status: 'arrived' }, { status: 'completed' }, hold(60000)]) {
+    assert.deepEqual(pick({ employees: ['e1', 'e2'], bookings: [at('e1', '10:00', o)] }), ['e2'], JSON.stringify(o));
+  }
+  for (const o of [{ status: 'cancelled' }, hold(-1)]) {
+    assert.deepEqual(pick({ employees: ['e1', 'e2'], bookings: [at('e1', '10:00', o)] }), ['e1'], JSON.stringify(o));
+  }
+});
+
+test('tự xếp cả nhóm: khách vừa xếp cũng tính, kể cả khách làm ở giờ khác trong cùng lệnh', () => {
+  const guests = [0, 1, 2].map(ref => item({ ref, start: `${10 + ref * 2}:00`, end: `${11 + ref * 2}:00` }));
+  assert.deepEqual(pick({}, guests), ['e1', 'e2', 'e3']);
+  assert.deepEqual(pick({ bookings: [at('e1', '18:00'), at('e1', '20:00')] }, guests), ['e2', 'e3', 'e2']);
+});
+
+test('lịch đang dời không tính cho người đang giữ nó; người được chỉ định thì không bị thay dù nhiều lịch nhất', () => {
+  const day = makeDay({ employees: ['e1', 'e2'], bookings: [at('e1', '10:00', { id: 'moving' }), at('e2', '12:00')] });
+  const [a] = planPlacements({ day, policy: staff, items: [item({ start: '17:10', end: '18:10' })], excludeIds: ['moving'] }).assignments;
+  assert.equal(a.employee_id, 'e1');
+  assert.deepEqual(pick({ bookings: [at('e1', '10:00'), at('e1', '12:00')] }, item({ employeeId: 'e1' })), ['e1']);
+});
+
 test('không ai rảnh → no_employee, employee_id null', () => {
   const day = makeDay({ employees: ['e1'], bookings: [booking({ employee_id: 'e1' })] });
   const plan = planPlacements({ day, policy: staff, items: [item()] });

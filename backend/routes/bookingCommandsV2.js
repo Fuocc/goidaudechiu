@@ -171,7 +171,7 @@ const spaTools = [
         employee_ids: {
           type: "array",
           items: { type: "string" },
-          description: "CHỈ truyền khi người dùng nêu rõ tên nhân viên. UUID nhân viên theo thứ tự khách, dùng null cho khách không chọn thợ — hệ thống tự xếp người rảnh theo thứ tự tour. Ví dụ: 2 khách, chỉ khách 2 chọn Hân → [null, 'uuid-hân']."
+          description: "CHỈ truyền khi người dùng nêu rõ tên nhân viên. UUID nhân viên theo thứ tự khách, dùng null cho khách không chọn thợ — hệ thống tự xếp người rảnh có ít lịch nhất trong ngày (bằng nhau thì theo tour). Ví dụ: 2 khách, chỉ khách 2 chọn Hân → [null, 'uuid-hân']."
         },
         duration_minutes: { type: "integer", description: "Thời lượng tùy chỉnh tính bằng phút." },
         is_walk_in: { type: "boolean", description: "True nếu khách đến trực tiếp không đặt trước." },
@@ -774,7 +774,7 @@ async function executeTool(toolName, params, context) {
         }
       }
 
-      // NV được chỉ định theo thứ tự khách (null = tự xếp người rảnh theo tour)
+      // NV được chỉ định theo thứ tự khách (null = tự xếp)
       const requestedIds = Array.isArray(params.employee_ids)
         ? params.employee_ids
         : (params.employee_ids ? [params.employee_ids] : []);
@@ -1068,7 +1068,7 @@ async function executeTool(toolName, params, context) {
 
     const busyIds = new Set(overlapping?.map(b => b.employee_id) || []);
 
-    // Step 3: Filter out busy staff, xếp theo thứ tự tour (người đầu danh sách = người được ưu tiên)
+    // Step 3: Filter out busy staff, xếp theo thứ tự tour
     const available = sortByTourOrder(
       onDutyStaff.filter(s => !busyIds.has(s.employee_id)),
       tourOrder,
@@ -1428,7 +1428,7 @@ ${employeesStr}
   - Lệnh xóa/bỏ lịch trực tour trong ngày (VD: "bỏ tour hôm nay", "xóa lịch trực tour, cho tất cả đi làm bình thường") → gọi set_staff_duty với orderedStaffNames: [] (mảng rỗng). KHÔNG được trả lời là đã xóa nếu không gọi tool này.
   - Tìm lịch → search_bookings
   - Nhiều khách cùng lúc (VD "2 kl", "3 khách", "2yvv") → gọi create_booking ĐÚNG 1 LẦN với num_guests = số khách (hệ thống tự tạo nhóm). KHÔNG gọi create_booking nhiều lần cho từng khách, KHÔNG tự đặt tên kiểu "Khách Lạ (2)".
-  - Tạo lịch → gọi create_booking NGAY (service_id và id nhân viên lấy từ DỮ LIỆU SPA). create_booking tự kiểm tra lịch trống và tự xếp nhân viên theo thứ tự tour → KHÔNG gọi get_spa_context hay get_available_staff trước.
+  - Tạo lịch → gọi create_booking NGAY (service_id và id nhân viên lấy từ DỮ LIỆU SPA). create_booking tự kiểm tra lịch trống và tự xếp nhân viên rảnh có ít lịch nhất trong ngày (bằng nhau thì theo tour) → KHÔNG gọi get_spa_context hay get_available_staff trước.
   - Sửa lịch hoặc lệnh có tên khách + dịch vụ không có giờ → search_bookings → update_booking (dịch vụ/nhân viên lấy từ DỮ LIỆU SPA; update_booking tự chặn trùng lịch). Chỉ tạo mới nếu không tìm thấy lịch.
   - update_booking trên lịch nhóm: dời giờ / ngày / chi nhánh mặc định cả nhóm (VD "dời nhóm chị Mia sang 16h" → 1 lần gọi, KHÔNG hỏi lại); người dùng chỉ rõ 1 khách ("chỉ khách này", "1 người trong nhóm") → scope: "booking". Dời sang ngày khác → booking_date.
   - ĐỔI / THÊM DỊCH VỤ: "thêm X" (VD "thêm yvv cho chị Vy") → add_service_ids (chỉ dịch vụ mới, nối sau dịch vụ hiện có). "đổi sang X + Y" → service_ids (thay hẳn danh sách). Lịch nhóm → cứ gọi update_booking, hệ thống LUÔN trả needs_guest_choice (kèm "Cả nhóm") — kể cả khi người dùng nêu tên 1 khách — rồi hỏi ngắn "Thêm cho khách nào?".
@@ -1461,7 +1461,7 @@ ${employeesStr}
 
   GIÁ TRỊ MẶC ĐỊNH — KHÔNG hỏi lại:
   - Tên khách: "Khách Lạ" nếu có từ "kl/khách lẻ/khách lạ/ko lịch/k lịch"; "Khách Tây" nếu có "tây/nước ngoài/nc ngoài"
-  - Nhân viên: nếu người dùng KHÔNG nêu tên nhân viên → KHÔNG truyền employee_ids, hệ thống tự xếp người rảnh theo thứ tự tour. Nếu không đủ người rảnh, create_booking trả blocked → báo lại
+  - Nhân viên: nếu người dùng KHÔNG nêu tên nhân viên → KHÔNG truyền employee_ids, hệ thống tự xếp người rảnh có ít lịch nhất trong ngày (bằng nhau thì theo tour). Nếu không đủ người rảnh, create_booking trả blocked → báo lại
   - KHÔNG tự thay đổi service_id nếu người dùng không đề cập đến dịch vụ
   - Nếu khách nói rõ tên/mã dịch vụ nhưng không khớp dịch vụ nào trong DỮ LIỆU SPA → PHẢI hỏi lại xác nhận đúng dịch vụ, KHÔNG tự gán "Giữ Chỗ" hoặc dịch vụ khác thay thế
   

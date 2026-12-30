@@ -372,7 +372,7 @@ function planRestore(rows) {
 /**
  * Bước lên kế hoạch dồn lịch của 1 NV (thuần) — docs/booking-rules.md › "Booking rules" (AI reassign).
  * Chỉ lịch chưa bắt đầu (pending / confirmed, kể cả giữ chỗ); khách đã đến / đã xong giữ NV (lịch sử, đang làm).
- * Mỗi lịch: NV nhận nếu rảnh + trong ca, không thì người rảnh đầu tiên theo tour (trừ NV nghỉ); giữ giờ bắt đầu.
+ * Mỗi lịch: NV nhận nếu rảnh + trong ca, không thì người rảnh theo thứ tự tự xếp (trừ NV nghỉ); giữ giờ bắt đầu.
  * @returns item booking engine cho từng lịch (mỗi lịch xếp riêng: không ai nhận lịch này vẫn dồn được lịch khác)
  */
 function planReassign({ bookings, fromEmployeeId, toEmployeeId = null }) {

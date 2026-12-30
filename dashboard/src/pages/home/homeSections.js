@@ -1,6 +1,7 @@
 // Các mục của Home trên điện thoại (H1, #51): Chưa tới, Lịch chưa sắp xếp, Nhân viên (đang làm / rảnh), Đã hoàn thành.
 // Logic thuần, không React. `now` = 'HH:MM' của hôm nay; ngày khác thì null (không có trạng thái "lúc này").
 import { isHoldBooking } from '../../utils/booking.js';
+import { sortByAssignOrder } from '../../utils/assignOrder.js';
 import { hm12 } from '../bookings/editBooking.js';
 import { needsWork, onlyHold } from './checkInSteps.js';
 import { byCreated, groupGuests, groupOrder } from '../bookings/groupView.js';
@@ -47,7 +48,8 @@ const bookingRows = (list, contactName) => byCustomer(list).map(members => ({
 }));
 
 // longest = số phút của dịch vụ dài nhất: rảnh ít hơn chừng đó thì nói rõ còn rảnh mấy phút (left), vì chưa chắc đủ cho mọi dịch vụ (chủ chốt 26/12)
-export function homeSections({ bookings = [], employees = [], schedules = [], now = null, longest = 0 }) {
+// tourOrder = thứ tự "Xếp Tour" của chi nhánh
+export function homeSections({ bookings = [], employees = [], schedules = [], now = null, longest = 0, tourOrder = [] }) {
   const live = bookings.filter(b => b.status !== 'cancelled' && !isHoldBooking(b));
   const arrived = live.filter(b => b.status === 'arrived');
 
@@ -89,18 +91,19 @@ export function homeSections({ bookings = [], employees = [], schedules = [], no
   const waitingFor = new Map(arrived.filter(onlyHold).sort(byStart).reverse().map(b => [b.employee_id, guestName.get(b.id)]));
   const shiftOf = new Map(schedules.map(s => [s.employee_id, s]));
   const works = s => !!s && !s.is_day_off && !!s.start_time && !!s.end_time;
-  const free = employees.filter(e => {
+  // Xếp như lúc tự xếp nhân viên: ít lịch trong ngày trước, rồi theo tour (chủ 30/12)
+  const free = sortByAssignOrder(employees.filter(e => {
     const s = shiftOf.get(e.id);
     if (!works(s)) return false;
     if (!now) return true;
     return hm(s.start_time) <= now && now < hm(s.end_time) && !busy.has(e.id);
-  }).map(e => {
+  }), { bookings, tourOrder }).map(e => {
     if (!now) return { employee: e, until: null };
-    const next = live
-      .filter(b => b.employee_id === e.id && ['pending', 'confirmed'].includes(b.status) && hm(b.start_time) >= now)
-      .sort(byStart)[0];
+    const waiting = live.filter(b => b.employee_id === e.id && ['pending', 'confirmed'].includes(b.status)).sort(byStart);
+    const next = waiting.find(b => hm(b.start_time) >= now);
+    const late = waiting.find(b => hm(b.start_time) < now); // quá giờ hẹn mà khách chưa tới: vẫn là việc của người này (chủ 30/12)
     const left = next ? mins(next.start_time) - mins(now) : 0;
-    return { employee: e, until: next ? hm12(hm(next.start_time)) : null, ...(left > 0 && left < longest ? { left } : {}), ...(waitingFor.has(e.id) ? { guest: waitingFor.get(e.id) } : {}) };
+    return { employee: e, until: next ? hm12(hm(next.start_time)) : null, ...(left > 0 && left < longest ? { left } : {}), ...(late ? { late: { guest: guestName.get(late.id), time: hm12(hm(late.start_time)) } } : {}), ...(waitingFor.has(e.id) ? { guest: waitingFor.get(e.id) } : {}) };
   });
 
   // Hôm nay, những người còn lại (không đang làm, không rảnh) vẫn hiện, màu xám (chủ 30/12):
@@ -134,9 +137,12 @@ export function showEmptyCard(sections, today, flying = false) {
 }
 
 const preparing = (guest) => `Chuẩn bị làm cho ${guest}`; // đổi chữ ở đây
+// Khách trễ: hai phần, để tên dài thì cắt tên mà giờ vẫn đọc được
+export const lateParts = ({ guest, time }) => [`Đang chờ ${guest}`, `, ${time}`];
 // Chữ bên phải của một người ở "Đang rảnh". Ngày khác: không ghi.
 export function freeLabel(f, today) {
   if (f.guest) return preparing(f.guest);
+  if (f.late) return lateParts(f.late).join('');
   if (f.left) return `Rảnh ${f.left} phút tới ${f.until}`;
   if (f.until) return `Rảnh tới ${f.until}`;
   return today ? 'Không còn lịch' : '';

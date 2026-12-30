@@ -94,7 +94,7 @@ test('Đang rảnh vs Rảnh tới: theo lịch kế tiếp chưa tới của nh
   const free = Object.fromEntries(s.free.map(f => [f.employee.id, f.until]));
   assert.equal(free.e1, '3:00 PM');
   assert.equal(free.e3, null);
-  assert.deepEqual(s.free.map(f => f.employee.id), ['e1', 'e2', 'e3', 'e4']); // theo thứ tự tour
+  assert.deepEqual(s.free.map(f => f.employee.id), ['e2', 'e4', 'e3', 'e1']); // ít lịch trong ngày trước (chủ 30/12), rồi mới theo tour
 });
 
 test('ngoài ca, nghỉ, hoặc không có ca thì không hiện rảnh', () => {
@@ -216,5 +216,5 @@ test('khách đặt online bằng SĐT có hồ sơ: dòng mang tên khách gõ'
 test('rảnh ít hơn dịch vụ dài nhất: nói còn mấy phút; đủ dài thì như cũ (chủ chốt 26/12)', () => {
   const rows = [bk({ employee_id: 'e1', start_time: '10:45:00', end_time: '11:30:00' }), bk({ employee_id: 'e2', start_time: '11:30:00', end_time: '12:00:00' }), bk({ employee_id: 'e3', start_time: '10:00:00', end_time: '11:00:00' })];
   const free = homeSections({ bookings: rows, employees, schedules, now: '10:00', longest: 90 }).free.map(f => [f.employee.id, f.until, f.left]);
-  assert.deepEqual(free, [['e1', '10:45 AM', 45], ['e2', '11:30 AM', undefined], ['e3', '10:00 AM', undefined], ['e4', null, undefined]]);
+  assert.deepEqual(free, [['e4', null, undefined], ['e1', '10:45 AM', 45], ['e2', '11:30 AM', undefined], ['e3', '10:00 AM', undefined]]);
 });

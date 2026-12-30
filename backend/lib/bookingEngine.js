@@ -11,7 +11,7 @@
  * hàm SQL booking_guard_write (khóa theo ngày → kiểm tra lại → ghi trong 1 transaction). Request thua
  * trong tranh chấp được lên kế hoạch lại 1 lần với dữ liệu mới.
  */
-const { sortByTourOrder, loadTourOrder } = require('./tourOrder');
+const { sortByAssignOrder, loadTourOrder } = require('./tourOrder');
 const { isExpiredHold } = require('./holds');
 const { branchDayHours } = require('./branchHours');
 
@@ -64,7 +64,7 @@ function policyFor(source, settings = {}) {
  *     (fallbackAuto: bận / ngoài ca thì tự lấy người khác thay vì báo)
  *   - employeePicked: employeeId do nhân viên / admin chọn → assignment.employee_picked = true nếu giữ đúng người đó;
  *     tự xếp người khác hoặc không có NV → false (docs/booking-rules.md › "Who picked the therapist")
- *   - không chỉ định + autoEmployee → người rảnh đầu tiên theo tour; không ai rảnh → no_employee
+ *   - không chỉ định + autoEmployee → người rảnh có ít lịch nhất trong ngày, bằng nhau thì theo tour; không ai rảnh → no_employee
  *   - bedId: giường đang dùng → giữ nếu còn trống, không thì tự lấy giường trống khác; hết giường → no_bed
  * @param excludeIds lịch đang được dời / chốt (không tính trùng với chính nó)
  * @returns {{ assignments: {ref, employee_id, employee_picked, bed_id}[], conflicts: object[], refusal?: { code, message } }}
@@ -104,9 +104,10 @@ function planPlacements({ day, policy, items, excludeIds = [] }) {
     const e = toMin(it.end);
     const ref = it.ref;
     const excluded = new Set(it.excludeEmployeeIds || []);
-    const pickFree = () => sortByTourOrder(
+    // all() gồm cả các khách vừa xếp trong lệnh này → khách của nhóm được chia đều
+    const pickFree = () => sortByAssignOrder(
       day.employees.filter(emp => !excluded.has(emp.id) && onShift(emp.id, s, e) && employeeClashes(emp.id, s, e).length === 0),
-      day.tourOrder || []
+      { bookings: all(), tourOrder: day.tourOrder || [], now }
     )[0]?.id || null;
 
     // --- Nhân viên ---
