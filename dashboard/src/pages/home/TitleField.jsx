@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EXAMPLES } from './quickTitle';
 import { createGlide, wordRange } from './titleGlide';
+import './titleField.css';
 
-const REST = 5000, TURN = 390; // mỗi câu đứng yên 5 giây (chủ 26/12); một lần đổi mất 390ms (quickCreate.css)
+const REST = 5000, TURN = 390; // mỗi câu đứng yên 5 giây (chủ 26/12); một lần đổi mất 390ms (titleField.css)
 
 // Câu mẫu trong ô trống, lần lượt đổi. Hai câu chỉ chạm nhau lúc câu cũ gần tắt
 function Examples({ on, movedAt, moving }) {
@@ -33,12 +34,13 @@ function Examples({ on, movedAt, moving }) {
 }
 
 /**
- * Tiêu đề "Lịch mới": một ô chữ thường, chữ hiểu được sáng nền ngay tại chỗ.
+ * Tiêu đề "Lịch mới" và dòng tên của "Chỉnh lịch": một ô chữ thường, chữ hiểu được sáng nền ngay tại chỗ.
  * Lớp dưới vẽ chữ và nền, ô nhập trong suốt nằm đè lên: con trỏ, hoàn tác, bộ gõ đều là của máy.
  * Viên sáng lấy thêm 6 mỗi bên nên lớp vẽ rộng hơn ô nhập: titleGlide.js dời ô nhập để con trỏ luôn đúng chỗ, và tự tính chỗ chạm.
- * Lớp .qc-plain (ẩn) xuống dòng y như ô nhập, để biết con trỏ thật đang ở đâu. Ba lớp phải cùng phông và cách chữ (quickCreate.css).
+ * Lớp .qc-plain (ẩn) xuống dòng y như ô nhập, để biết con trỏ thật đang ở đâu. Ba lớp phải cùng phông và cách chữ (titleField.css).
+ * examples: có câu mẫu trong ô trống không, bỏ trống = không bao giờ. onEscape, onBlur: chỉ "Chỉnh lịch" cần.
  */
-export default function TitleField({ inputRef, text, keep, pills, off, past, onChange, onToggle, onEnter, examples, movedAt, moving }) {
+export default function TitleField({ inputRef, text, keep, pills, off, past, onChange, onToggle, onEnter, onEscape, onBlur, examples, movedAt, moving, label = 'Tên khách và gõ tắt', enterKeyHint = 'next' }) {
   const under = useRef(null);
   const plain = useRef(null);
   const back = useRef(null);
@@ -182,10 +184,13 @@ export default function TitleField({ inputRef, text, keep, pills, off, past, onC
           : <span key={id} className="qc-w" data-id={id}>{parts.map(part)}</span>))}
       </div>
       <div ref={plain} className="qc-plain" aria-hidden="true">{text}</div>
-      {!text && <Examples on={examples} movedAt={movedAt} moving={moving} />}
-      <textarea ref={inputRef} rows={1} value={text} aria-label="Tên khách và gõ tắt" autoComplete="off" spellCheck={false} enterKeyHint="next"
-        onChange={change} onPaste={paste}
-        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } }} />
+      {!text && examples !== undefined && <Examples on={examples} movedAt={movedAt} moving={moving} />}
+      <textarea ref={inputRef} rows={1} value={text} aria-label={label} autoComplete="off" spellCheck={false} enterKeyHint={enterKeyHint}
+        onChange={change} onPaste={paste} onBlur={onBlur}
+        onKeyDown={e => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); }
+          if (e.key === 'Escape' && onEscape) { e.preventDefault(); onEscape(); }
+        }} />
     </div>
   );
 }

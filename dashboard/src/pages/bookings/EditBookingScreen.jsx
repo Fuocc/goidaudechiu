@@ -25,6 +25,8 @@ import { guestRow } from '../home/quickSheet';
 import PhoneChoices from './PhoneChoices';
 import { answerAsk, applyCodes, extraText, readCodes, savedWords } from './nameCodes';
 import { moveOff } from '../home/quickTitle';
+import TitleField from '../home/TitleField';
+import { useKeepIds } from '../../hooks/useKeepIds';
 import { runName, snapName } from './nameMorph';
 import PhoneMark from '../../components/PhoneMark';
 import { dropHeldUndo, phoneToast } from '../../components/phoneToast';
@@ -595,34 +597,31 @@ export default function EditBookingScreen({
   const pickCustomer = (c) => { setCustPicker(false); dropDigits(); onAutoSave({ customer: c }, contactBooking); };
   const pickWalkIn = () => { setCustPicker(false); dropDigits(); onAutoSave({ walkIn: true }, contactBooking); };
 
-  const typeName = (e) => {
-    const text = e.target.value.replace(/\n/g, ' '), first = nameDraft === null;
+  const typeName = (text, at) => {
+    const first = nameDraft === null;
     if (first) startTry(nameTry, 'contact');
     nameTry.current.held = false;
-    tapped.current = null;
     const base = first ? null : nameBase;
     setNameBase(savedWords(text, base ?? name).length ? base : ''); // tên cũ đã bị xóa hết: chữ gõ từ đây là chữ mới
     setNameOff(first ? [] : moveOff(nameOff, nameDraft, text));
-    setCaret(e.target.selectionStart);
+    setCaret(at);
     setNameDraft(text);
   };
-  // Bấm lần đầu chỉ đặt con trỏ; bấm lại đúng chữ sáng đó thì nó thành chữ thường, bấm nữa thì sáng lại (như "Lịch mới")
-  const tapped = useRef(null);
-  const tapName = (e) => {
-    const n = e.currentTarget.selectionStart, over = m => n >= m.start && n <= m.end;
-    const off = nameOff.find(over), lit = [...(codesNow?.lit || []), ...(codesNow?.extra || [])].find(over), word = off || lit;
-    if (word && tapped.current === word.start) setNameOff(off ? nameOff.filter(o => o !== off) : [...nameOff, { start: lit.start, end: lit.end, as: { type: 'name' } }]);
-    tapped.current = word ? word.start : null;
+  // Bấm lại đúng chữ sáng đó (TitleField lo lần bấm đầu) thì nó thành chữ thường, bấm nữa thì sáng lại. Số điện thoại thì không tắt được
+  const toggleName = (n) => {
+    const over = m => n >= m.start && n < m.end;
+    const off = nameOff.find(over), lit = [...(codesNow?.lit || []), ...(codesNow?.extra || [])].find(over);
+    if (off || lit) setNameOff(off ? nameOff.filter(o => o !== off) : [...nameOff, { start: lit.start, end: lit.end, as: { type: 'name' } }]);
   };
 
-  // Tên khách dài thì xuống dòng: ô cao theo chữ
+  // Lịch nhóm: tên dài thì xuống dòng, ô cao theo chữ. Chỉnh lịch thì TitleField tự cao
   const nameRef = useRef(null);
   useEffect(() => {
     const el = nameRef.current;
-    if (!el) return;
+    if (!group || !el) return;
     el.style.height = '0px';
     el.style.height = `${el.scrollHeight}px`;
-  }, [nameDraft, shownName]);
+  }, [group, nameDraft, shownName]);
 
   // Ghi chú: bấm dòng thì sửa ngay tại chỗ
   useEffect(() => {
@@ -683,6 +682,9 @@ export default function EditBookingScreen({
 
   // Chữ sáng trong ô tên: mấy số khớp khách, và các mã đã hiểu
   const lit = nameDraft === null ? [] : [...(codesNow?.lit || []), ...(codesNow?.extra || []).map(x => ({ ...x, vague: true })), ...(hit && hit.kind !== 'none' ? [typedPhone] : [])].sort((a, b) => a.start - b.start);
+  const nameText = nameDraft ?? shownName;
+  const nameKeep = useKeepIds(nameText);
+  const onNameKey = { enter: () => nameRef.current?.blur(), escape: () => { setNameDraft(null); nameRef.current?.blur(); } };
 
   return (
     <div className="eb" ref={frameRef} role="dialog" aria-modal="true" aria-label={group ? 'Lịch nhóm' : 'Chỉnh lịch'}>
@@ -705,21 +707,33 @@ export default function EditBookingScreen({
       <div className="eb-scroll" ref={scrollRef} onScroll={onScroll}>
         <div className="eb-sheet" data-keyboard-pad>
           <div className="eb-details">
-            <label className="eb-name tap" data-field>
-              {lit.length > 0 && (
-                <span className="eb-name-under" aria-hidden="true">
-                  {lit.map((m, i) => <Fragment key={m.start}>{nameDraft.slice(lit[i - 1]?.end || 0, m.start)}<mark className={m.vague ? 'vague' : undefined}>{nameDraft.slice(m.start, m.end)}</mark></Fragment>)}
-                  {nameDraft.slice(lit.at(-1).end)}
-                </span>
-              )}
-              <textarea ref={nameRef} rows={1} className="eb-name-in" value={nameDraft ?? shownName} aria-label="Tên khách"
-                autoComplete="off" spellCheck={false} enterKeyHint="done"
-                onChange={typeName} onClick={tapName} onBlur={commitName}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
-                  if (e.key === 'Escape') { e.preventDefault(); setNameDraft(null); e.currentTarget.blur(); }
-                }} />
-            </label>
+            {group ? (
+              <label className="eb-name tap" data-field>
+                {lit.length > 0 && (
+                  <span className="eb-name-under" aria-hidden="true">
+                    {lit.map((m, i) => <Fragment key={m.start}>{nameDraft.slice(lit[i - 1]?.end || 0, m.start)}<mark>{nameDraft.slice(m.start, m.end)}</mark></Fragment>)}
+                    {nameDraft.slice(lit.at(-1).end)}
+                  </span>
+                )}
+                <textarea ref={nameRef} rows={1} className="eb-name-in" value={nameText} aria-label="Tên khách"
+                  autoComplete="off" spellCheck={false} enterKeyHint="done"
+                  onChange={e => typeName(e.target.value.replace(/\n/g, ' '), e.target.selectionStart)} onBlur={commitName}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') { e.preventDefault(); onNameKey.enter(); }
+                    if (e.key === 'Escape') { e.preventDefault(); onNameKey.escape(); }
+                  }} />
+              </label>
+            ) : (
+              // Cùng ô với "Lịch mới". Chạm vào phần đệm quanh chữ cũng là chạm vào ô, và không làm đóng bàn phím
+              <div className="eb-name line tap" data-field
+                onMouseDown={e => { if (e.target === e.currentTarget) e.preventDefault(); }}
+                onClick={e => { if (e.target === e.currentTarget) nameRef.current.focus(); }}>
+                <TitleField inputRef={nameRef} label="Tên khách" enterKeyHint="done" text={nameText} keep={nameKeep}
+                  pills={lit.map(m => ({ start: m.start, end: m.end, marks: [m] }))} off={nameDraft === null ? [] : nameOff}
+                  onChange={typeName} onToggle={nameDraft === null ? undefined : toggleName}
+                  onEnter={onNameKey.enter} onEscape={onNameKey.escape} onBlur={commitName} />
+              </div>
+            )}
             <div className="eb-field tap" role="button" tabIndex={0} onClick={tapCustomerLine}
               onKeyDown={e => { if (e.key === 'Enter') tapCustomerLine(); }}>
               {group ? <Users size={20} /> : <PersonSimpleRun size={20} />}

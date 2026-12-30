@@ -13,14 +13,15 @@
 .eb-choice-nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .eb-choice-say { margin: 0; padding: 4px 16px 4px 12px; color: #57534e; font-size: 14px; }
 .eb-choice-ph { flex: none; color: #57534e; font-size: 14px; font-weight: 400; }
-/* Ô tên: mấy số khớp sáng lên ngay dưới chữ đang gõ. Phông và cách dòng phải giống .eb-name-in */
+/* Ô tên chung của Lịch nhóm: mấy số khớp sáng lên ngay dưới chữ đang gõ. Phông và cách dòng phải giống .eb-name-in. Chỉnh lịch thì dùng TitleField */
 .eb-name { position: relative; }
 .eb-name-under, .eb-name-ghost { position: absolute; font-size: 24px; font-weight: 500; line-height: 29px; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; }
 .eb-name-under { left: 12px; right: 12px; top: 9.5px; color: transparent; }
 .eb-name-under mark { border-radius: 10px; background: #e7efe6; box-shadow: 0 0 0 2px #e7efe6; color: transparent; animation: pm-lit .3s cubic-bezier(.3, .75, .1, 1); }
-.eb-name-under mark.vague { background: var(--warning-bg, #fef3e2); box-shadow: 0 0 0 2px var(--warning-bg, #fef3e2); }
 .eb .eb-name .eb-name-in { position: relative; }
-.eb .eb-name .eb-name-in.ghosted { color: transparent; -webkit-text-fill-color: transparent; }
+.eb .eb-name.ghosted .eb-name-in { color: transparent; -webkit-text-fill-color: transparent; }
+.eb-name.ghosted :is(.qc-under, .qc-pills) { opacity: 0; }
+.eb-name.line > .eb-name-ghost { line-height: 39px; font-kerning: none; font-variant-ligatures: none; overflow-wrap: anywhere; }
 .eb-name-ghost > span { display: inline-block; }
 .eb-name-ghost > .eb-name-old { position: absolute; }
 /* Mấy số bay xuống dòng khách */

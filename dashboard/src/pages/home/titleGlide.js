@@ -1,4 +1,4 @@
-// Phần vẽ của ô tiêu đề "Lịch mới" (TitleField.jsx): viên sáng nảy nhẹ, các chữ khác trượt nhường chỗ, con trỏ đi theo.
+// Phần vẽ của ô gõ tên và gõ tắt (TitleField.jsx): viên sáng nảy nhẹ, các chữ khác trượt nhường chỗ, con trỏ đi theo.
 // Ô nhập thật (textarea) không biết viên rộng thêm 6 mỗi bên, nên cả ô được dời đúng một đoạn sao cho con trỏ của nó
 // trùng với chỗ con trỏ phải đứng trong lớp vẽ. Con trỏ, bộ gõ, hoàn tác vẫn là của máy.
 // Chọn chữ bằng chuột và nền chọn thì tính theo chữ vẽ (TitleField.jsx, select), nên ô nhập có dời cũng không sao.

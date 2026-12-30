@@ -1,0 +1,42 @@
+/* Ô gõ tên và gõ tắt (TitleField.jsx), dùng chung cho "Lịch mới" (.qc) và dòng tên của "Chỉnh lịch" (.eb) */
+/* Tiêu đề: lớp .qc-under vẽ chữ và nền sáng, ô nhập trong suốt đè lên. Phông, cỡ và cách chữ phải giống hệt ở các lớp, nếu không con trỏ lệch.
+   Dòng cao 39 để hai viên ở hai dòng không chạm nhau; lề âm giữ chỗ một dòng vẫn là 33 như Figma */
+.qc-grow { position: relative; flex: none; display: block; }
+.qc-grow > * { display: block; margin: 0; padding: 0; border: 0; font: inherit; line-height: inherit; letter-spacing: inherit; word-spacing: inherit; font-kerning: inherit; font-variant-ligatures: inherit; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+.qc-grow > span { visibility: hidden; }
+:is(.qc, .eb) .qc-grow > textarea { position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; min-height: 0; resize: none; overflow: hidden; outline: 0; background: none; color: #1c1a17; font-size: inherit !important; border-radius: 0; box-shadow: none; }
+.qc-grow > textarea::placeholder { color: #78716c; opacity: 1; }
+.qc-name { min-height: 39px; margin: -3px 0; font-size: 24px; font-weight: 500; line-height: 39px; font-kerning: none; font-variant-ligatures: none; }
+:is(.qc, .eb) .qc-name > textarea { color: transparent; -webkit-text-fill-color: transparent; caret-color: #1c1a17; }
+:is(.qc, .eb) .qc-name > textarea::selection { background: transparent; color: transparent; -webkit-text-fill-color: transparent; } /* phần đang chọn tự vẽ (.qc-sel) */
+.qc-under { position: relative; min-height: 39px; }
+.qc-under > .qc-w { display: inline-block; max-width: 100%; vertical-align: top; }
+.qc-under .qc-w > span { transition: color .16s; }
+.qc-under .lit { color: #055c5b; }
+.qc-under .lit.old { color: #78716c; text-decoration: line-through; }
+.qc-under .lit.past { color: #a8480a; }
+.qc-under .first { margin-left: 6px; } /* viên lấy thêm 6 mỗi bên, chỉ khi sáng */
+.qc-under .last { margin-right: 6px; }
+:is(.qc, .eb) .qc-name > .qc-plain { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+:is(.qc, .eb) .qc-name > .qc-pills { position: absolute; inset: 0; pointer-events: none; }
+/* Dòng 39: nền từ 5 dưới mép trên tới 2 trên mép dưới, để khoảng trống trên và dưới chữ nhìn bằng nhau (kể cả y, g) */
+.qc-pill { position: absolute; box-sizing: border-box; height: 39px; }
+.qc-pill::before { content: ''; position: absolute; inset: 5px 0 2px; border-radius: 10px; background: #e7efe6; }
+.qc-pill.old::before { background: #f5f5f4; }
+.qc-pill.past::before { background: var(--warning-bg, #fef3e2); }
+.qc-sel { position: absolute; height: 32px; background: rgba(37, 131, 107, .25); }
+
+/* Câu mẫu: câu cũ đi lên và tắt, 90ms sau câu mới từ dưới lên. Chung một chỗ, không đổi chiều cao */
+.qc-eg { position: absolute !important; inset: 0; pointer-events: none; color: #78716c; word-spacing: 0; }
+.qc-eg > span { position: absolute; left: 0; top: 0; white-space: nowrap; }
+.qc-eg > .out { animation: qc-eg-out .18s ease-in both; }
+.qc-eg > .in { animation: qc-eg-in .3s ease-out .09s both; }
+@keyframes qc-eg-out { to { opacity: 0; transform: translateY(-8px); } }
+@keyframes qc-eg-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes qc-eg-fade-out { to { opacity: 0; } }
+@keyframes qc-eg-fade-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .qc-under .qc-w > span { transition: none; }
+  .qc-eg > .out { animation: qc-eg-fade-out .2s linear both; }
+  .qc-eg > .in { animation: qc-eg-fade-in .2s linear both; }
+}

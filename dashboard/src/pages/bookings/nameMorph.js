@@ -1,6 +1,8 @@
 // Chuyển động khi chọn được khách theo số điện thoại trong Chỉnh lịch (hình mẫu của pm 27/12):
 // mấy số bay từ ô tên xuống số điện thoại ở dòng khách, tên khép lại, chữ khác ("c" → "Chị") cuộn lên.
 // Chỉ là hình vẽ đè lên trong chưa tới 1 giây: chữ thật trong ô và việc lưu không phụ thuộc vào nó. Đổi số ở đây là đổi cảm giác.
+import { ROOM } from '../home/titleGlide.js';
+
 const APP = 'cubic-bezier(.3,.75,.1,1)', GO = 'cubic-bezier(.45,0,.25,1)';
 const LAND_GAP = 4; // nền của mấy số đang bay cách số điện thoại (px)
 const FLY = 620, CLOSE = { delay: 170, duration: 560 }, SWAP = { delay: 190, duration: 460 };
@@ -24,7 +26,8 @@ function ghost(field, text) {
   const box = document.createElement('span');
   box.className = 'eb-name-ghost';
   box.setAttribute('aria-hidden', 'true');
-  Object.assign(box.style, { left: `${field.offsetLeft}px`, top: `${field.offsetTop}px`, width: `${field.offsetWidth}px` });
+  const area = field.closest('.qc-name') || field; // Chỉnh lịch: ô nhập nằm trong khung của TitleField
+  Object.assign(box.style, { left: `${area.offsetLeft}px`, top: `${area.offsetTop}px`, width: `${area.offsetWidth}px` });
   const words = [];
   for (const part of text.match(/\s+|\S+/g) || []) {
     if (!part.trim()) { box.append(part); continue; }
@@ -33,7 +36,7 @@ function ghost(field, text) {
     words.push({ el, start: text.indexOf(part, words.at(-1)?.end || 0), get end() { return this.start + part.length; }, text: part });
     box.append(el);
   }
-  field.parentElement.append(box);
+  field.closest('.eb-name').append(box);
   words.forEach((w) => { const r = w.el.getBoundingClientRect(); w.x = r.left; w.y = r.top; });
   return { box, words };
 }
@@ -42,8 +45,12 @@ function ghost(field, text) {
 export function snapName(field, text, spot) {
   if (!field || calm() || !field.animate) return null;
   const { box, words } = ghost(field, text);
+  // TitleField: mấy số đang sáng rộng thêm mỗi bên nên chữ phía sau lệch đi: lấy đúng chỗ đang thấy
+  const seen = [...(field.closest('.qc-name')?.querySelectorAll('.qc-w') || [])];
+  if (seen.length === words.length) words.forEach((w, i) => { const r = seen[i].getBoundingClientRect(); w.x = r.left + (seen[i].firstElementChild?.classList.contains('first') ? ROOM : 0); w.y = r.top; });
   const digits = words.filter(w => w.start >= spot.start && w.end <= spot.end);
-  const from = digits[0]?.el.getBoundingClientRect();
+  const spotted = digits[0] && seen.length === words.length ? seen[words.indexOf(digits[0])].firstElementChild : digits[0]?.el;
+  const from = spotted?.getBoundingClientRect();
   box.remove();
   return { words: words.filter(w => !digits.includes(w) && /[\p{L}\d]/u.test(w.text)), from, digits: text.slice(spot.start, spot.end) };
 }
@@ -54,7 +61,7 @@ export function runName(field, name, snap, target) {
   const { stay, gone, fresh } = pairWords(snap.words.map(w => w.text), words.map(w => w.text));
   const opt = o => ({ easing: APP, fill: 'both', ...o });
   const move = (el, x, y) => [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }];
-  field.classList.add('ghosted');
+  field.closest('.eb-name').classList.add('ghosted');
   stay.forEach(([i, k]) => words[k].el.animate(move(words[k].el, snap.words[i].x - words[k].x, snap.words[i].y - words[k].y), opt(CLOSE)));
   fresh.forEach(k => words[k].el.animate([{ transform: 'translateY(22px)', opacity: 0 }, { transform: 'none', opacity: 1 }], opt(SWAP)));
   const base = box.getBoundingClientRect();
@@ -82,7 +89,7 @@ export function runName(field, name, snap, target) {
   const stop = () => {
     clearTimeout(timer);
     field.removeEventListener('focus', stop);
-    field.classList.remove('ghosted');
+    field.closest('.eb-name')?.classList.remove('ghosted');
     box.remove();
     fly.remove();
   };
