@@ -58,6 +58,7 @@ function nameAhead(text, saved) {
  * saved = tên đang lưu. base = phần của dòng không đọc như gõ tắt, thường là tên đang lưu ('' khi đã xóa hết tên cũ rồi gõ lại); off = chữ đã bấm để tắt hoặc đã trả lời; caret = chỗ con trỏ khi đang gõ, bỏ trống khi đã gõ xong.
  * → { ids, time, staffId: phần đã rõ, lit [{ start, end, vague }]: chữ sáng trong ô, rest: tên khách sẽ lưu (còn cả số điện thoại),
  *     extra [{ start, end, word }]: chữ không hiểu đứng cùng mã hoặc số: không lưu vào tên; changed: tên cũng bị sửa trong dòng đó; hold = tên giữ như đang lưu,
+ *     typed: chữ còn thấy trong ô lúc đang lưu. Khác rest khi tên cũng bị sửa: tên vừa gõ đứng yên, không trở về tên cũ,
  *     phone { digits, name, start, end }: số để tìm khách,
  *     fills [{ type, value }]: từng mã đã rõ điền vào đâu, theo thứ tự trên dòng,
  *     growing: đoạn cuối có thể là mã đang gõ dở, ask: chỗ phải hỏi (chỉ khi đã gõ xong), hoặc null }
@@ -110,6 +111,7 @@ export function readCodes({ text, base = '', saved = base, linked = false, servi
     staffId: has('staff') ? r.staffId : null,
     lit,
     rest, extra, changed, growing,
+    typed: changed && keepsName ? cut(text, cuts) || rest : rest,
     hold: keepsName && (extra.length > 0 || changed || (!!ahead && !typing && !typed && !chosen.length)), // chỉ thêm dấu câu ("Chị Huỳnh. ") cũng không đổi tên
     phone: typed && keepsName && !changed ? { ...typed, name: saved } : typed,
     fills: sure.filter(m => ['service', 'time', 'staff'].includes(m.type)).sort((a, b) => a.start - b.start).map(m => ({ type: m.type, value: m.type === 'service' ? [m.value].flat() : m.type === 'time' ? r.time : r.staffId })),

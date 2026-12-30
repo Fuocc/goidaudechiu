@@ -87,3 +87,31 @@ test('rời dòng hai lần trước khi màn vẽ lại: chỉ lưu một lần
   assert.deepEqual(run('Khách yvn', 'Khách yvn', null), ['new', 1, false]);
   assert.match(screen, /if \(mine\.again && draftNow\.current !== mine\.draft\) return commitNow\.current\(\)/);
 });
+test('đang lưu dòng có sửa cả tên: ô giữ tên vừa gõ, không trở về tên cũ; chỉ các mã rời đi', () => {
+  const at = (text, base = '', saved = 'Khách A', more = {}) => readCodes({ text, base, saved, services, staff, today: '2026-12-30', now: 600, viewDate: '2026-12-30', open: '08:00', close: '22:00', ...more });
+  for (const linked of [false, true]) for (const [text, seen, saves] of [['Lan 0361 yvn yvv 19h vy', 'Lan 0361', 'Khách A 0361'], ['Tuấn 0361 yvn 19h', 'Tuấn 0361', 'Khách A 0361'], ['Lan yvn 19h', 'Lan', 'Khách A'], ['chị Lan 0361', 'chị Lan 0361', 'Khách A 0361']]) {
+    const r = at(text, '', 'Khách A', { linked });
+    assert.deepEqual([r.typed, r.rest], [seen, saves], text);
+    assert.ok(!leaving(text, r.typed, r.lit).some(s => /Lan|Tuấn|0361/.test(text.slice(s.start, s.end))), 'tên và số không mờ đi');
+  }
+  const same = at('Khách A 0361 yvn xyz', 'Khách A');
+  assert.deepEqual([same.typed, same.rest], ['Khách A 0361', 'Khách A 0361'], 'tên không bị sửa: như trước');
+  assert.equal(at('Hoa 0361 yvn', '', 'Khách').typed, 'Hoa 0361');
+  assert.equal(at('yvn').typed, 'Khách A', 'xóa hết tên, chỉ gõ mã: không để ô trống');
+  const step = screen.split('const reading = read().then(')[1].split('return { rest, codes: r, back };')[0];
+  assert.match(step, /leaving\(text, r\.typed, r\.lit\)/);
+  assert.match(step, /sayAs\(r\.typed === rest \? null : \{ draft: left, text: r\.typed \}\);\n\s+keep\(left, \[\]\);/, 'cùng một lần vẽ với lúc chữ đổi');
+  assert.match(screen, /const nameText = saying \?\? nameDraft \?\? shownName;/);
+});
+test('lưu xong dòng có sửa cả tên: gắn được khách thì ô hết chữ gõ, không gắn được thì chữ vừa gõ ở lại', async () => {
+  const body = screen.split('const unsay = async (reading) => {')[1].split('\n  };')[0];
+  const run = async ({ drawn, real = drawn, said, mounted = true }) => { const st = { draft: real, said, base: 'x' };
+    await new Function('reading', 'saidNow', 'mounted', 'draftNow', 'setNameBase', 'setNameOff', 'moveOff', 'setNameDraft', 'document', 'nameRef', 'morph', 'snapName', 'sayAs', `return (async () => {${body}\n})()`)(
+      Promise.resolve({ back: { base: '', off: [], text: 'Lan 0361 yvn' } }), { current: said }, { current: mounted }, { current: drawn }, (v) => { st.base = v; }, () => {}, () => [], (f) => { st.draft = f(st.draft); }, { activeElement: null }, { current: {} }, {}, () => null, (v) => { st.said = v; });
+    return st; };
+  const said = { draft: 'Khách A 0361', text: 'Lan 0361' };
+  assert.deepEqual(await run({ drawn: 'Khách A 0361', real: null, said }), { draft: null, said: null, base: '' }, 'vừa gắn xong mà màn chưa kịp vẽ lại');
+  assert.deepEqual(await run({ drawn: 'Khách A 0361', said }), { draft: 'Lan 0361', said: null, base: '' }, 'lưu lỗi: Enter lần nữa đọc lại đúng chữ đó');
+  assert.deepEqual(await run({ drawn: null, said: { draft: null, text: 'Lan' } }), { draft: null, said: null, base: 'x' }, 'không có số: tên không đổi');
+  assert.deepEqual(await run({ drawn: 'Lan 0361 em', said }), { draft: 'Lan 0361 em', said, base: 'x' }, 'đã gõ tiếp: không đụng tới');
+});

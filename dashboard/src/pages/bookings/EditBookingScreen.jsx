@@ -31,6 +31,7 @@ import TitleField from '../home/TitleField';
 import { useKeepIds } from '../../hooks/useKeepIds';
 import { useSweep } from '../../hooks/useSweep';
 import { fadeOut, leaving, runName, snapName } from './nameMorph';
+import { useNameCaret } from './nameCaret';
 import PhoneMark from '../../components/PhoneMark';
 import { dropHeldUndo, phoneToast } from '../../components/phoneToast';
 import { usePhoneMatch } from '../../hooks/usePhoneMatch';
@@ -83,6 +84,8 @@ export default function EditBookingScreen({
   // Gõ tắt ngay trên dòng tên ("Chị Huỳnh 0361 yvn yvv", nameCodes.js). Lịch nhóm thì chưa: một dòng tên cho nhiều khách
   const name = booking.temporary_name || booking.customers?.name || 'Khách';
   const [nameDraft, setNameDraft] = useState(null); // tên đang gõ (null = không sửa)
+  const [said, setSaid] = useState(null); // { draft, text } đang lưu dòng có sửa cả tên: ô vẫn hiện chữ vừa gõ (text), còn draft là chữ sẽ lưu, mang tên cũ
+  const saying = said && said.draft === nameDraft ? said.text : null;
   const [nameBase, setNameBase] = useState(null); // chữ không đọc như gõ tắt: null = tên đang lưu; '' = đã xóa hết rồi gõ lại
   const [nameOff, setNameOff] = useState([]); // chữ sáng đã bấm để tắt, và câu đã trả lời
   const [caret, setCaret] = useState(undefined);
@@ -325,6 +328,9 @@ export default function EditBookingScreen({
   const drawn = useRef(null);
   if (drawn.current !== nameDraft) { drawn.current = nameDraft; draftNow.current = nameDraft; } // chỉ nhận chữ mới vẽ: lần vẽ chen ngang còn cầm chữ cũ không được đè chữ vừa đổi
   const sentName = useRef(null); // { draft, job } tên đang gửi: rời ô hai lần liền thì chỉ gửi một
+  const saidNow = useRef(null);
+  const sayAs = (x) => { saidNow.current = x; setSaid(x); };
+  const seenAs = draft => (saidNow.current?.draft === draft ? saidNow.current.text : draft); // chữ đang thấy trong ô
   const done = draft => setNameDraft(now => (now === draft ? null : now)); // đã gõ tiếp → giữ chữ trong ô
   const saveName = async (draft, digits = false, line = undefined) => {
     const ok = await onAutoSave({ name: draft, digits }, contactNow.current, {
@@ -370,10 +376,10 @@ export default function EditBookingScreen({
   const morph = useRef(null);
   useLayoutEffect(() => {
     const snap = morph.current;
-    if (!snap || nameDraft !== null) return undefined;
+    if (!snap || nameDraft !== null || saying !== null) return undefined;
     morph.current = null;
     return runName(nameRef.current, shownName, snap);
-  }, [nameDraft, shownName]);
+  }, [nameDraft, shownName, said]);
   useEffect(() => {
     if (!landed) return undefined;
     const t = setTimeout(() => setMarked(null), 3300);
@@ -418,8 +424,9 @@ export default function EditBookingScreen({
     if (mounted.current && draftNow.current === draft) {
       setLanded({ digits, id: customer.id });
       if (spot && document.activeElement !== nameRef.current) {
-        morph.current = snapName(nameRef.current, draft, spot);
-        fadeOut(nameRef.current, [spot]);
+        const text = seenAs(draft), at = phoneInName(text) || spot;
+        morph.current = snapName(nameRef.current, text, at);
+        fadeOut(nameRef.current, [at]);
       }
     }
     done(draft);
@@ -515,12 +522,26 @@ export default function EditBookingScreen({
   // told: lỗi mạng đã báo rồi, chữ về được ô thì không báo thêm
   const giveBack = ({ rest, back }, keep, told) => {
     const free = mounted.current && draftNow.current === (rest === shownName ? null : rest);
+    sayAs(null);
     if (free) { setNameBase(back.base); keep(back.text, back.off); }
     if (!(free && told)) phoneToast(free ? 'Chưa lưu được, chữ vẫn còn ở dòng tên. Vui lòng thử lại' : `Chưa lưu được "${back.text.trim()}". Vui lòng thử lại`);
   };
   // Từ lúc Enter tới lúc lưu xong cả dòng: chữ ở các dòng dưới có đổi thì đổi êm tại chỗ, không cuộn
   const [entered, setEntered] = useState(false);
   const settle = () => setTimeout(() => { if (!sentName.current) setEntered(false); }, 100); // sau lần vẽ cuối của lần lưu này
+  // Dòng có sửa cả tên đã lưu xong. Chưa gắn được khách thì chữ vừa gõ ở lại thật trong ô, Enter lần nữa là tìm lại.
+  // Không có số thì tên không đổi (docs/booking-rules.md): tên cũ trở lại cùng lúc với câu báo
+  const unsay = async (reading) => {
+    const now = saidNow.current;
+    if (!now || !mounted.current || draftNow.current !== now.draft) return;
+    const { back } = await reading;
+    if (now.draft !== null) {
+      setNameBase(back.base);
+      setNameOff(moveOff(back.off, back.text, now.text));
+      setNameDraft(cur => (cur === now.draft ? now.text : cur)); // vừa gắn xong thì ô đã hết chữ gõ, chỉ là chưa kịp vẽ
+    } else if (document.activeElement !== nameRef.current) morph.current = snapName(nameRef.current, now.text, { start: 0, end: 0 });
+    sayAs(null);
+  };
   const commitCodes = (draft) => {
     const mine = { draft, line: {} };
     const keep = (text, off) => { mine.draft = text; draftNow.current = text; setNameDraft(text); if (off) setNameOff(off); };
@@ -548,13 +569,15 @@ export default function EditBookingScreen({
       const rows = r.fills.flatMap(({ type, value }) => (type === 'service' ? value.map(id => ({ key: `service:${id}`, value: id, fresh: !had.service_ids?.includes(id) }))
         : [{ key: type, value: type === 'time' ? dateLabel(editing.booking_date, value) : value, fresh: type === 'staff' && had.employee_id !== value }]));
       mine.light = () => sweep.light(rows.map(row => (hushed.current ? { ...row, fresh: false } : row)));
-      if (mounted.current && draftNow.current === text && document.activeElement !== nameRef.current) fadeOut(nameRef.current, leaving(text, rest, r.lit));
+      if (mounted.current && draftNow.current === text && document.activeElement !== nameRef.current) fadeOut(nameRef.current, leaving(text, r.typed, r.lit));
       hushed.current = false;
       if (r.ids.length || r.time || r.staffId) setSending(r); // cùng một lần vẽ với lúc mã rời dòng: các dòng dưới không trở về giá trị cũ rồi đổi lại
       mine.light();
       setNameBase(rest); // chữ còn lại là tên: lưu lỗi mà còn trong ô thì cũng không đọc lại
       setFinding(r.phone && { rest, name: r.phone.name });
-      keep(rest === shownName ? null : rest, []);
+      const left = rest === shownName ? null : rest;
+      sayAs(r.typed === rest ? null : { draft: left, text: r.typed });
+      keep(left, []);
       return { rest, codes: r, back };
     });
     mine.placed = reading.then(async (x) => {
@@ -567,15 +590,17 @@ export default function EditBookingScreen({
       return ok === true;
     });
     mine.job = mine.placed.then(async () => {
-      const x = await reading;
-      if (!x || mine.lost) return;
-      const { hold, phone, changed } = x.codes;
-      if (hold) mine.line.note = extraText(x.codes);
-      if (x.rest === shownName) return;
-      closeOffer();
-      const typed = phone || digitsOf(x.rest);
-      await (typed ? commitPhone(x.rest, typed, mine.line) : saveName(x.rest, false, mine.line));
-      if (changed && phone && mine.line.contact?.fields.customer_id) delete mine.line.note; // tên vừa gõ đã giúp tìm ra khách
+      try {
+        const x = await reading;
+        if (!x || mine.lost) return;
+        const { hold, phone, changed } = x.codes;
+        if (hold) mine.line.note = extraText(x.codes);
+        if (x.rest === shownName) return;
+        closeOffer();
+        const typed = phone || digitsOf(x.rest);
+        await (typed ? commitPhone(x.rest, typed, mine.line) : saveName(x.rest, false, mine.line));
+        if (changed && phone && mine.line.contact?.fields.customer_id) delete mine.line.note; // tên vừa gõ đã giúp tìm ra khách
+      } finally { await unsay(reading); }
     }).finally(() => { settle(); setFinding(null); setLineBusy(false); if (sentName.current === mine) sentName.current = null; onLineSaved?.(mine.line); if (mine.again && draftNow.current !== mine.draft) return commitNow.current(); return undefined; });
     return mine.job;
   };
@@ -630,7 +655,8 @@ export default function EditBookingScreen({
     setEntered(false);
     if (first) startTry(nameTry, 'contact');
     nameTry.current.held = false;
-    const base = first ? null : nameBase;
+    const base = saying ?? (first ? null : nameBase);
+    sayAs(null);
     setNameBase(savedWords(text, base ?? name).length ? base : ''); // tên cũ đã bị xóa hết: chữ gõ từ đây là chữ mới
     setNameOff(first ? [] : moveOff(nameOff, nameDraft, text));
     setCaret(at);
@@ -717,8 +743,9 @@ export default function EditBookingScreen({
           : { text: group ? `${shownName} (${members.length} người)` : guestLine(booking, members) };
 
   // Chữ sáng trong ô tên: mấy số khớp khách, và các mã đã hiểu
-  const lit = nameDraft === null ? [] : [...(codesNow?.lit || []), ...(codesNow?.extra || []).map(x => ({ ...x, vague: true })), ...(hit && hit.kind !== 'none' ? [typedPhone] : [])].sort((a, b) => a.start - b.start);
-  const nameText = nameDraft ?? shownName;
+  const lit = nameDraft === null ? [] : [...(codesNow?.lit || []), ...(codesNow?.extra || []).map(x => ({ ...x, vague: true })), ...(hit && hit.kind !== 'none' ? [saying === null ? typedPhone : newPhone(saying, shownName)] : [])].filter(Boolean).sort((a, b) => a.start - b.start);
+  const nameText = saying ?? nameDraft ?? shownName;
+  useNameCaret(nameRef, nameText); // khách vừa gắn xong lúc đang chọn hay đang sửa giữa tên
   const nameKeep = useKeepIds(nameText);
   // Mã rời ô mà tên từ hai dòng về một: chiều cao đổi êm, các dòng dưới không nhảy. Đang gõ thì đổi ngay như "Lịch mới"
   const nameBox = useRef(null), nameHigh = useRef({});
@@ -739,7 +766,7 @@ export default function EditBookingScreen({
   }, [edit.end_time]); // eslint-disable-line react-hooks/exhaustive-deps
   const dateText = dateLabel(edit.booking_date, edit.start_time);
   const timeGlow = sweep.of('time', dateText), staffGlow = employee && sweep.of('staff', employee.id);
-  const onNameKey = { enter: () => nameRef.current?.blur(), escape: () => { setNameDraft(null); nameRef.current?.blur(); } };
+  const onNameKey = { enter: () => nameRef.current?.blur(), escape: () => { sayAs(null); setNameDraft(null); nameRef.current?.blur(); } };
 
   return (
     <div className="eb" ref={frameRef} role="dialog" aria-modal="true" aria-label={group ? 'Lịch nhóm' : 'Chỉnh lịch'}>
