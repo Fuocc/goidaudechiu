@@ -4,7 +4,7 @@ import { toast } from '../components/appToast';
 import {
   getBooking, getBookingsRange, createBooking, updateBooking, updateBookingStatus, cancelBooking, checkInBooking,
   getBranches, getServices, getEmployees, getCustomers, getEmployeeSchedules,
-  getSettings, saveStaffOrder, getBeds, leaveGroup, undoBookingActions
+  getSettings, saveStaffOrder, getBeds, leaveGroup, undoBookingActions, findCustomers, createCustomer
 } from '../api';
 
 import { subscribeRealtime, REALTIME_RECONNECTED } from '../realtime';
@@ -38,6 +38,8 @@ import { createOwnSaves } from './bookings/ownSaves';
 import { forgetTry, groupDiff, mergeSaved, movedOn, seenFrom, seenOf, resendState, seenList, seenValues, undoSeen } from './bookings/resend';
 import { signedInUser } from '../authUser';
 import { within } from '../utils/timeLimit';
+import { createSaver } from './bookings/customerSave';
+import { hasTime, linkNewCustomer } from './bookings/detailCustomer';
 import { contactName, runWithPrompts, screenStatus, statusChange, staffAvailability, conflictSheet } from './bookings/editBooking';
 import { contactSave, savedPayload } from './bookings/contactSave';
 import { createSeenBase } from './bookings/seenBase';
@@ -1264,7 +1266,7 @@ function Bookings() {
     // Validation
     const required = {
       'Ngày': bookForm.booking_date,
-      'Giờ bắt đầu': bookForm.start_time,
+      'Giờ bắt đầu': hasTime(bookForm.start_time), // ô trống là '--:--', không gửi lên
       'Chi nhánh': bookForm.branch_id
     };
 
@@ -1289,6 +1291,11 @@ function Bookings() {
           toast.warn('Vui lòng chọn dịch vụ hoặc tạo dịch vụ "Giữ chỗ" để tiếp tục.');
           return;
         }
+      }
+
+      if (finalEndTime && !hasTime(finalEndTime)) {
+        toast.warn('Vui lòng điền các thông tin bắt buộc: Giờ kết thúc');
+        return;
       }
 
       const { service_ids: pickedIds, ...formFields } = bookForm;
@@ -1322,18 +1329,38 @@ function Bookings() {
   };
 
   // 'saveDetailFlow' khóa cả luồng (kể cả lúc hỏi dời nhóm); 'saveDetail' chỉ phần gửi lên server → nút hiện "Đang cập nhật..."
+  // Mỗi lịch một saver: nhớ lần lưu khách còn chưa rõ và số trùng đã trả lời, bấm lưu lại không tạo khách hai lần
+  const saverRef = useRef({});
+  const customerSaver = (bookingId) => {
+    if (saverRef.current.id !== bookingId) {
+      saverRef.current = { id: bookingId, save: createSaver({
+        find: (q, signal) => findCustomers(q, { signal }),
+        create: (data, signal) => createCustomer(data, { signal }),
+        ask: async c => {
+          const answer = await confirmDialog({ message: `Số ${c.phone} đã có trong hồ sơ của ${c.name}. Dùng khách này?`, confirmText: 'Dùng khách này', altText: 'Vẫn tạo mới' });
+          return answer === 'alt' ? 'new' : answer ? 'use' : null;
+        }
+      }) };
+    }
+    return saverRef.current.save;
+  };
+
   const handleSaveDetail = () => run('saveDetailFlow', async () => {
     if (!detailModal || !detailEdit) return;
 
     // Nhân viên có thể để trống = lịch chưa xếp NV (cột "Chưa xếp NV")
-    if (!detailEdit.service_id || !detailEdit.branch_id || !detailEdit.start_time) {
+    if (!detailEdit.service_id || !detailEdit.branch_id || !hasTime(detailEdit.start_time) || !hasTime(detailEdit.end_time)) {
       toast.warn('Vui lòng chọn đầy đủ: dịch vụ, chi nhánh, giờ');
       return;
     }
 
     await run('saveDetail', async () => {
       try {
-        const updated = await updateBookingConfirmingConflict(detailModal.id, { ...buildDetailUpdate(), base: seenBase.list(detailModal, getGroupMembers(detailModal)) });
+        // Khách mới có số: tạo hồ sơ trước, rồi lưu lịch gắn khách đó
+        const form = await linkNewCustomer(detailEdit, customerSaver(detailModal.id), text => toast.warn(text));
+        if (!form) return;
+        if (form !== detailEdit) { setDetailEdit(form); setDetailCustomerView('selected'); }
+        const updated = await updateBookingConfirmingConflict(detailModal.id, { ...buildDetailUpdate(form), base: seenBase.list(detailModal, getGroupMembers(detailModal)) });
         if (!updated) return; // chọn không lưu khi trùng lịch → giữ modal để chỉnh tiếp
 
         // update list in UI immediately
@@ -1370,24 +1397,24 @@ function Bookings() {
   });
 
   // Dữ liệu gửi khi lưu Chi tiết trên desktop: một nút Lưu cho mọi ô
-  const buildDetailUpdate = () => {
+  const buildDetailUpdate = (form = detailEdit) => {
     // 1. Update Booking
-    const bookingUpdate = { ...buildPlacementUpdate(), employee_id: detailEdit.employee_id || null, notes: detailEdit.notes, customer_id: detailEdit.customer_id || null };
+    const bookingUpdate = { ...buildPlacementUpdate(form), employee_id: form.employee_id || null, notes: form.notes, customer_id: form.customer_id || null };
 
     // Tên trong lịch chỉ là của lịch này, hồ sơ khách không đổi tên theo (chủ 30/12). Trùng tên hồ sơ → không cần tên riêng
     // cust = hồ sơ của đúng khách đang ở trong form: khách của lịch, hoặc khách vừa chọn. So với khách cũ là chép nhầm hồ sơ người này sang người kia
-    const cust = [detailEdit.customer_picked, detailModal.customers].find(c => c && c.id === bookingUpdate.customer_id);
-    bookingUpdate.temporary_name = (cust && detailEdit.customer_name === cust.name ? null : detailEdit.customer_name) || null;
+    const cust = [form.customer_picked, detailModal.customers].find(c => c && c.id === bookingUpdate.customer_id);
+    bookingUpdate.temporary_name = (cust && form.customer_name === cust.name ? null : form.customer_name) || null;
 
     // 2. SĐT / email / thói quen của khách đó vừa được sửa trong form → gửi kèm customer_update trong CÙNG request
     // (backend cập nhật khách + lịch, lỗi thì hoàn lại thông tin khách — không còn cập nhật nửa vời)
-    const only = cust ? ['phone', 'email', 'habits'].filter(k => cust[k] !== undefined && (detailEdit[`customer_${k}`] || '') !== (cust[k] || '')) : [];
+    const only = cust ? ['phone', 'email', 'habits'].filter(k => cust[k] !== undefined && (form[`customer_${k}`] || '') !== (cust[k] || '')) : [];
     if (only.length) {
       bookingUpdate.customer_update = {
         name: cust.name, // chỉ cho máy chủ cũ, thiếu là xóa tên
-        phone: detailEdit.customer_phone,
-        email: detailEdit.customer_email,
-        habits: detailEdit.customer_habits,
+        phone: form.customer_phone,
+        email: form.customer_email,
+        habits: form.customer_habits,
         only
       };
     }
