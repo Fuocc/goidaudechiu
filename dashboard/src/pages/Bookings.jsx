@@ -4,7 +4,7 @@ import { toast } from '../components/appToast';
 import {
   getBooking, getBookingsRange, createBooking, updateBooking, updateBookingStatus, cancelBooking, checkInBooking,
   getBranches, getServices, getEmployees, getCustomers, getEmployeeSchedules,
-  getSettings, saveStaffOrder, getBeds, leaveGroup, undoBookingActions, findCustomers, createCustomer
+  getSettings, saveStaffOrder, getBeds, leaveGroup, undoBookingActions, findCustomers, createCustomer, getCustomer
 } from '../api';
 
 import { subscribeRealtime, REALTIME_RECONNECTED } from '../realtime';
@@ -39,7 +39,7 @@ import { forgetTry, groupDiff, mergeSaved, movedOn, seenFrom, seenOf, resendStat
 import { signedInUser } from '../authUser';
 import { within } from '../utils/timeLimit';
 import { createSaver } from './bookings/customerSave';
-import { customerFields, hasTime, linkNewCustomer } from './bookings/detailCustomer';
+import { customerFields, fillCustomer, hasTime, linkNewCustomer, missingFields } from './bookings/detailCustomer';
 import { contactName, runWithPrompts, screenStatus, statusChange, staffAvailability, conflictSheet } from './bookings/editBooking';
 import { contactSave, savedPayload } from './bookings/contactSave';
 import { createSeenBase } from './bookings/seenBase';
@@ -1179,6 +1179,13 @@ function Bookings() {
     }, 300);
   };
 
+  // Kết quả tìm khách thiếu SĐT / email / thói quen: tải đủ hồ sơ rồi mới cho sửa các ô đó
+  const loadPicked = async (picked) => {
+    if (!missingFields(picked).length) return;
+    const full = await within(12000, () => getCustomer(picked.id)).catch(() => null);
+    setDetailEdit(prev => fillCustomer(prev, picked.id, full));
+  };
+
   const handleSelectSuggestion = (type, item, isDetail = false) => {
     const setter = isDetail ? setDetailEdit : setBookForm;
     if (type === 'customer') {
@@ -1207,10 +1214,14 @@ function Bookings() {
           customer_email: picked.email || '',
           customer_habits: picked.habits || '',
           customer_picked: picked,
+          customer_unread: null,
           customer_search: item.name
         }));
         if (!isDetail) setCustomerView('selected');
-        else setDetailCustomerView('selected');
+        else {
+          setDetailCustomerView('selected');
+          loadPicked(picked);
+        }
       }
     } else if (type === 'service') {
       if (isDetail) {
@@ -1361,7 +1372,7 @@ function Bookings() {
         const form = await linkNewCustomer(detailEdit, customerSaver(detailModal.id), text => toast.warn(text));
         if (!form) return;
         // Trong lúc chờ có thể đã đóng, mở lịch khác: chỉ điền ô khách, và chỉ khi lịch này còn mở
-        if (form !== detailEdit && stillOpen()) { setDetailEdit(prev => ({ ...prev, ...customerFields(form) })); setDetailCustomerView('selected'); }
+        if (form !== detailEdit && stillOpen()) { setDetailEdit(prev => ({ ...prev, ...customerFields(form) })); setDetailCustomerView('selected'); loadPicked(form.customer_picked); }
         const updated = await updateBookingConfirmingConflict(detailModal.id, { ...buildDetailUpdate(form), base: seenBase.list(detailModal, getGroupMembers(detailModal)) });
         if (!updated) return; // chọn không lưu khi trùng lịch → giữ modal để chỉnh tiếp
 
@@ -1410,8 +1421,8 @@ function Bookings() {
 
     // 2. SĐT / email / thói quen của khách đó vừa được sửa trong form → gửi kèm customer_update trong CÙNG request
     // (backend cập nhật khách + lịch, lỗi thì hoàn lại thông tin khách — không còn cập nhật nửa vời)
-    // Ô mà kết quả tìm không có thì form để trống: không gõ gì là không gửi, có gõ thì gửi
-    const only = cust ? ['phone', 'email', 'habits'].filter(k => (form[`customer_${k}`] || '') !== (cust[k] || '')) : [];
+    // Ô chưa tải được bản đang lưu thì đang khóa (detailCustomer.js) và không bao giờ gửi: không ghi đè thứ nhân viên chưa thấy
+    const only = cust ? ['phone', 'email', 'habits'].filter(k => cust[k] !== undefined && (form[`customer_${k}`] || '') !== (cust[k] || '')) : [];
     if (only.length) {
       bookingUpdate.customer_update = {
         name: cust.name, // chỉ cho máy chủ cũ, thiếu là xóa tên
@@ -2439,7 +2450,8 @@ function Bookings() {
     if (type === 'start_time') {
       const duration = detailDuration(detailEdit);
       // Về lại đúng giờ đã lưu (xóa trống rồi rời ô) mà dịch vụ không đổi: giữ giờ kết thúc đã lưu, có thể đã kéo dài
-      const same = newVal === (detailModal.start_time || '').substring(0, 5) && sameList(detailEdit.service_ids || [], initialServiceIds(detailModal));
+      const same = newVal === (detailModal.start_time || '').substring(0, 5)
+        && detailEdit.service_id === (detailModal.service_id || detailModal.services?.id) && sameList(detailEdit.service_ids || [], initialServiceIds(detailModal));
       updated.end_time = same ? (detailModal.end_time || '').substring(0, 5) : calculateEndTime(newVal, duration);
     }
     setDetailEdit(updated);

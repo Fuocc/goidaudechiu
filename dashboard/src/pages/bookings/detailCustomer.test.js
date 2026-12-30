@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { customerFields, hasTime, linkNewCustomer, newCustomer } from './detailCustomer.js';
+import { customerFields, fillCustomer, hasTime, linkNewCustomer, lockedFields, lockedText, newCustomer } from './detailCustomer.js';
 import { createSaver } from './customerSave.js';
 
 const edit = { customer_id: '', customer_name: 'chị Mới', customer_phone: '0968 683 368', customer_email: '', customer_habits: '', notes: 'x' };
@@ -43,7 +43,7 @@ test('không có số, hoặc đã gắn khách: không tạo; số sai hay thi�
 });
 
 test('giờ chưa chọn hay gõ dở không phải là giờ; "Lịch mới" và Chi tiết hỏi giờ thay vì gửi "--:--"', () => {
-  assert.deepEqual(['--:--', '--:30', '14:--', '', null, '14:30', '14:30:00'].map(hasTime), [false, false, false, false, false, true, true]);
+  assert.deepEqual(['--:--', '--:30', '--:00', '14:--', '', null, '14:30', '14:30:00'].map(hasTime), [false, false, false, false, false, false, true, true]);
   const src = fs.readFileSync(new URL('../Bookings.jsx', import.meta.url), 'utf8');
   assert.match(src, /'Giờ bắt đầu': hasTime\(bookForm\.start_time\)/);
   assert.match(src, /!hasTime\(detailEdit\.start_time\) \|\| !hasTime\(detailEdit\.end_time\)/);
@@ -58,7 +58,7 @@ async function saveDetail(during, saved = { id: 'A' }) {
   const deps = {
     detailModal: A, detailEdit: form, latestDetailRef: at.ref, hasTime, linkNewCustomer, customerFields, run: (_k, go) => go(), toast: { warn() {}, error(t) { throw new Error(t); } },
     customerSaver: () => async d => { during(at); return { customer: { id: 'c9', ...d } }; }, needsReload: () => false, reloadNewest() {},
-    setDetailEdit: f => { at.edit = typeof f === 'function' ? f(at.edit) : f; }, setDetailCustomerView() {}, setDetailModal: v => { at.ref.current = v; },
+    setDetailEdit: f => { at.edit = typeof f === 'function' ? f(at.edit) : f; }, setDetailCustomerView() {}, loadPicked() {}, setDetailModal: v => { at.ref.current = v; },
     updateBookingConfirmingConflict: async (id, p) => { at.sent.push([id, p]); return saved; }, buildDetailUpdate: f => ({ customer_id: f.customer_id, notes: f.notes }),
     seenBase: { list: () => [], landed() {} }, getGroupMembers: () => [], loadBookings() {}, notifySaved() {}
   };
@@ -79,4 +79,22 @@ test('lịch còn mở: chỉ ô khách được điền, chữ vừa gõ giữ 
   assert.deepEqual([at.edit.customer_id, at.edit.notes, at.edit.start_time], ['c9', 'gõ thêm', '15:00']);
   assert.deepEqual(at.ref.current, { id: 'A' });
   assert.equal((await saveDetail(() => {})).ref.current, null);
+});
+
+test('khách vừa chọn thiếu ô trong kết quả tìm: khóa tới khi tải đủ hồ sơ; tải lỗi thì vẫn khóa; sang khách khác thì bỏ', () => {
+  const picked = { id: 'c2', name: 'Chị Lan', phone: '0988' };
+  const at = { customer_id: 'c2', customer_name: 'Chị Lan', customer_phone: '0977', customer_email: '', customer_habits: '', customer_picked: picked, notes: 'x' };
+  assert.deepEqual(lockedFields(at), ['email', 'habits']);
+  assert.match(lockedText(at), /Đang tải/);
+  const failed = fillCustomer(at, 'c2', null);
+  assert.deepEqual(lockedFields(failed), ['email', 'habits']);
+  assert.match(lockedText(failed), /Chưa tải được/);
+  const full = fillCustomer(at, 'c2', { ...picked, email: null, habits: 'dị ứng dầu tràm' });
+  assert.deepEqual([lockedFields(full), lockedText(full), full.customer_habits, full.customer_email], [[], '', 'dị ứng dầu tràm', '']);
+  assert.deepEqual([full.customer_phone, full.notes], ['0977', 'x'], 'ô không thiếu thì giữ chữ đang gõ');
+  const other = { ...at, customer_id: 'c5', customer_picked: { id: 'c5', phone: '', email: '', habits: '' } };
+  assert.equal(fillCustomer(other, 'c2', picked), other);
+  assert.equal(fillCustomer(null, 'c2', picked), null);
+  assert.deepEqual(lockedFields({ customer_id: 'c1' }), []);
+  assert.deepEqual(lockedFields({ customer_id: '', customer_picked: picked }), []);
 });

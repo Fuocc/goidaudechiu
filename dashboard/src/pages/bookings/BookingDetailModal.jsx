@@ -10,6 +10,7 @@ import { useState } from 'react';
 import ServiceListEditor from './ServiceListEditor';
 import ServicePickerSheet from './ServicePickerSheet';
 import { applyPicks, resetToPlaceholder } from './serviceList';
+import { lockedFields, lockedText } from './detailCustomer';
 import { serviceColor } from '../../utils/serviceColor';
 
 // Modal chi tiết / sửa lịch hẹn (tab Lịch + tab Khách, menu Nhân bản / Hủy lịch)
@@ -54,6 +55,7 @@ export default function BookingDetailModal({
 }) {
   // Màn Chọn dịch vụ (chỉ khi sửa danh sách dịch vụ trên điện thoại): null = đóng, còn lại = id dịch vụ cần cuộn tới
   const [picker, setPicker] = useState({ open: false, focusId: null });
+  const locked = detailEdit ? lockedFields(detailEdit) : [];
   return (
     <>
       {detailModal && (
@@ -423,6 +425,7 @@ export default function BookingDetailModal({
                     {detailModal.customers?.id && (
                       <p className="customer-shared-note">Tên chỉ đổi cho lịch này. SĐT, email và ghi chú sẽ cập nhật hồ sơ khách hàng (áp dụng cho mọi lịch của khách này).</p>
                     )}
+                    {locked.length > 0 && <p className="customer-shared-note" role="status">{lockedText(detailEdit)}</p>}
                   </div>
 
                   <div className="booking-row no-hover">
@@ -446,6 +449,7 @@ export default function BookingDetailModal({
                     <div className="booking-row-content">
                       <input
                         className="form-input form-input-clean"
+                        disabled={locked.includes('phone')}
                         value={detailEdit.customer_phone}
                         onChange={e => setDetailEdit(f => ({ ...f, customer_phone: e.target.value }))}
                         placeholder="Số điện thoại"
@@ -460,6 +464,7 @@ export default function BookingDetailModal({
                     <div className="booking-row-content">
                       <input
                         className="form-input form-input-clean form-input-readonly"
+                        disabled={locked.includes('email')}
                         value={detailEdit.customer_email}
                         onChange={e => setDetailEdit(f => ({ ...f, customer_email: e.target.value }))}
                         placeholder="Email"
@@ -474,6 +479,7 @@ export default function BookingDetailModal({
                     <div className="booking-row-content">
                       <textarea
                         className="form-textarea form-textarea-clean"
+                        disabled={locked.includes('habits')}
                         value={detailEdit.customer_habits}
                         onChange={e => setDetailEdit(f => ({ ...f, customer_habits: e.target.value }))}
                         placeholder="Ghi chú..."

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { undoPayload } from './autoSave.js';
+import { fillCustomer } from './detailCustomer.js';
 import { contactSave } from './contactSave.js';
 import { createOwnSaves } from './ownSaves.js';
 import * as resend from './resend.js';
@@ -92,7 +93,7 @@ const onForm = (name, start, ...args) => onBooking(null, name, start, ...args);
 const onBooking = (detailModal, name, start, ...args) => {
   let now = start;
   const set = f => { now = typeof f === 'function' ? f(now) : f; }, skip = () => {};
-  const deps = { setDetailEdit: set, setBookForm: set, detailEdit: start, bookForm: start, detailModal, setCustomerView: skip, setDetailCustomerView: skip, setSearchSuggestions: skip,
+  const deps = { loadPicked: skip, setDetailEdit: set, setBookForm: set, detailEdit: start, bookForm: start, detailModal, setCustomerView: skip, setDetailCustomerView: skip, setSearchSuggestions: skip,
     searchTimeoutRef: {}, searchSeqRef: {}, normalize: String, setTimeout: skip, clearTimeout: skip };
   new Function(...Object.keys(deps), `return ${bodyOf(name)}`)(...Object.values(deps))(...args);
   return now;
@@ -134,7 +135,11 @@ test('desktop: a search result without a field never empties that field in the p
   assert.deepEqual(desktopSave(booking, { ...again, customer_habits: 'mới' }).customer_update.only, ['habits']);
   const other = onBooking({ customers: lan }, 'handleSelectSuggestion', form(lan), 'customer', thin, true);
   assert.deepEqual([other.customer_habits, desktopSave({ customers: lan }, other).customer_update], ['', undefined]);
-  assert.deepEqual(desktopSave({ customers: lan }, { ...other, customer_phone: '0977', customer_habits: 'gõ' }).customer_update.only, ['phone', 'habits']);
+  assert.deepEqual(desktopSave({ customers: lan }, { ...other, customer_phone: '0977', customer_habits: 'gõ' }).customer_update.only, ['phone']);
+  // tải đủ hồ sơ rồi: ô mở khóa với bản đang lưu, sửa thì gửi
+  const full = fillCustomer(other, 'c1', hoa);
+  assert.deepEqual([full.customer_habits, desktopSave({ customers: lan }, full).customer_update], [hoa.habits, undefined]);
+  assert.deepEqual(desktopSave({ customers: lan }, { ...full, customer_habits: 'mới' }).customer_update.only, ['habits']);
 });
 
 test('desktop: searching again or adding a new customer drops the last pick\'s email and habits', () => {
@@ -148,4 +153,18 @@ test('desktop: searching again or adding a new customer drops the last pick\'s e
 
 test('"Nhân bản" copies the name staff see, the booking\'s own name too (30/12)', () => {
   assert.match(bodyOf('handleDuplicate'), /customer_name: detailEdit\.customer_name,/);
+});
+
+test('desktop: emptying the start and leaving it keeps the end only when the service is still the saved one', () => {
+  const saved = { service_id: 's60', start_time: '15:00:00', end_time: '16:00:00' };
+  const change = (edit, value) => {
+    let now = null;
+    const deps = { detailModal: saved, detailEdit: { service_ids: ['s60'], ...edit }, detailDuration: e => (e.service_id === 's90' ? 90 : 60), sameList: (x, y) => String(x) === String(y), initialServiceIds: () => ['s60'],
+      calculateEndTime: (t, d) => `${t}+${d}`, setDetailEdit: v => { now = v; }, scheduleDetailAvailabilityCheck() {} };
+    new Function(...Object.keys(deps), `return ${bodyOf('handleTimeChange')}`)(...Object.values(deps))('start_time', value);
+    return now.end_time;
+  };
+  assert.equal(change({ service_id: 's90', end_time: '--:--' }, '15:00'), '15:00+90'); // máy tính chọn dịch vụ khác: chỉ đổi service_id
+  assert.equal(change({ service_id: 's60', end_time: '--:--' }, '15:00'), '16:00');
+  assert.equal(change({ service_id: 's60', end_time: '16:00' }, '17:00'), '17:00+60');
 });
