@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { saveDayOrder, loadDayOrder } = require('./staffOrder');
 const { placeBookings } = require('./bookingEngine');
+const { reassignEmployee } = require('./bookingChange');
 const { fakeDb } = require('./testing/fakeDb');
 const { requiredRoleFor } = require('../middleware/security');
 
@@ -42,8 +43,25 @@ const place = async (d, start, n = 1) => {
 test('người kéo lên đầu nhận lịch tiếp theo dù nhiều lịch hơn, rồi về chỗ thường', async () => {
   const d = db({ bookings: [bk('1', 'e4'), bk('2', 'e4', { start_time: '12:00', end_time: '13:00' })], tour: ['e1', 'e2', 'e4'] });
   assert.equal((await save(d, ['e4'])).ok, true);
-  assert.deepEqual(d.saved().days[DAY], { queue: ['e4'], had: ['1', '2'] });
+  assert.deepEqual(d.saved().days[DAY], { queue: ['e4'], had: ['1|e4', '2|e4'] });
   assert.deepEqual([await place(d, '17:00'), await place(d, '17:00'), await place(d, '19:00')], [['e4'], ['e1'], ['e2']]);
+});
+test('lịch chuyển giữa hai người đang giữ chỗ: người nhận đã dùng chỗ, người giao vẫn còn', async () => {
+  const mine = ['10:00', '12:00', '14:00', '19:00'].map((start_time, i) => bk(`a${i}`, 'e1', { start_time, end_time: `${+start_time.slice(0, 2) + 1}:00` }));
+  const one = db({ bookings: [mine[0]], tour: ['e1', 'e2', 'e4'] });
+  await save(one, ['e4', 'e1']);
+  one.row('a0').employee_id = 'e4'; // chuyển tay
+  assert.deepEqual([await place(one, '17:00'), await place(one, '19:00')], [['e1'], ['e2']]);
+
+  const sick = db({ bookings: mine, tour: ['e1', 'e2', 'e4'] });
+  await save(sick, ['e4', 'e1']);
+  const { moved } = await reassignEmployee(sick, { source: 'ai', fromEmployeeId: 'e1', date: DAY });
+  assert.deepEqual(moved.map(m => m.new_employee_id), ['e4', 'e2', 'e2', 'e4']); // lịch đầu theo thứ tự kéo tay, sau đó chia theo số lịch
+});
+test('mã chi nhánh hoặc nhân viên bịa: từ chối, không phải lỗi máy chủ; lỗi khác vẫn báo lỗi', async () => {
+  const failing = (code) => ({ from: () => { const q = { select: () => q, eq: () => q, neq: () => q, in: async () => ({ error: { code } }), maybeSingle: async () => ({ error: { code } }), then: ok => ok({ error: { code } }) }; return q; } });
+  assert.equal((await save(failing('22P02'), ['x'])).status, 400);
+  await assert.rejects(() => save(failing('08006'), ['x']));
 });
 test('bận lúc đó thì người sau nhận, còn chỗ thì vẫn giữ cho lần tới', async () => {
   const d = db({ bookings: [bk('1', 'e4', { start_time: '17:00', end_time: '18:00' })], tour: ['e1', 'e2', 'e4'] });

@@ -1,5 +1,5 @@
 // Kéo đổi thứ tự người rảnh trên Home, chỉ cho hôm nay (chủ 30/12). Logic thuần, không React.
-import { counted } from '../../utils/assignOrder.js';
+import { counted, hadKey } from '../../utils/assignOrder.js';
 
 const PREFIX = 'staff_order_';
 export const orderKey = branch => `${PREFIX}${branch}`;
@@ -16,7 +16,7 @@ export function queueAfterDrop({ ids, to, held = [] }) {
 }
 
 // Thứ tự hiện ngay trên máy này trong lúc chờ lưu
-export const draftOrder = (queue, bookings) => ({ queue, had: bookings.filter(b => counted(b) && queue.includes(b.employee_id)).map(b => b.id) });
+export const draftOrder = (queue, bookings) => ({ queue, had: bookings.filter(b => counted(b) && queue.includes(b.employee_id)).map(hadKey) });
 
 /**
  * Gửi lần lượt: đang lưu mà kéo tiếp thì chỉ gửi thứ tự mới nhất.

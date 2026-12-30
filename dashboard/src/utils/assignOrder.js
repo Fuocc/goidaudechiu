@@ -13,11 +13,12 @@ function isExpiredHold(b, now) {
 
 export const counted = (b, now = Date.now()) => !!b.employee_id && b.status !== 'cancelled' && !isExpiredHold(b, now);
 
-// Những người còn giữ chỗ kéo tay, theo thứ tự. dayOrder = { queue: [mã nhân viên], had: [mã các lịch họ đã có lúc kéo] }; có lịch mới là hết chỗ
+// Những người còn giữ chỗ kéo tay, theo thứ tự. dayOrder = { queue: [mã nhân viên], had: ["mã lịch|mã nhân viên" họ đã có lúc kéo] }; có lịch mới, kể cả lịch cũ chuyển từ người khác sang, là hết chỗ
+export const hadKey = b => `${b.id}|${b.employee_id}`;
 export function heldPlaces(dayOrder, bookings, now = Date.now()) {
   if (!dayOrder?.queue?.length) return [];
   const had = new Set(dayOrder.had);
-  const given = new Set(bookings.filter(b => counted(b, now) && !had.has(b.id)).map(b => b.employee_id));
+  const given = new Set(bookings.filter(b => counted(b, now) && !had.has(hadKey(b))).map(b => b.employee_id));
   return dayOrder.queue.filter(id => !given.has(id));
 }
 

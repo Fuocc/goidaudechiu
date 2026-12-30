@@ -31,14 +31,17 @@ function sortByTourOrder(list, tourOrder, getId = (item) => item.id) {
 
 const counted = (b, now) => !!b.employee_id && b.status !== 'cancelled' && !isExpiredHold(b, now);
 
+// Lịch nào của ai: lịch cũ chuyển sang người khác là lịch mới của người đó
+const hadKey = (b) => `${b.id}|${b.employee_id}`;
+
 /**
  * Những người còn giữ chỗ kéo tay trên Home (chủ 30/12), theo thứ tự. Đã có lịch mới từ lúc kéo thì thôi: chỗ đó chỉ dùng một lần.
- * @param dayOrder { queue: [employee_id], had: [id các lịch họ đã có lúc kéo] } — lib/staffOrder.js
+ * @param dayOrder { queue: [employee_id], had: ["mã lịch|mã nhân viên" các lịch họ đã có lúc kéo] } — lib/staffOrder.js
  */
 function heldPlaces(dayOrder, bookings, now = Date.now()) {
   if (!dayOrder?.queue?.length) return [];
   const had = new Set(dayOrder.had);
-  const given = new Set(bookings.filter(b => counted(b, now) && !had.has(b.id)).map(b => b.employee_id));
+  const given = new Set(bookings.filter(b => counted(b, now) && !had.has(hadKey(b))).map(b => b.employee_id));
   return dayOrder.queue.filter(id => !given.has(id));
 }
 
@@ -57,4 +60,4 @@ function sortByAssignOrder(list, { bookings = [], tourOrder = [], dayOrder = nul
   return sortByTourOrder(list, tourOrder).sort((a, b) => place(a) - place(b) || (count.get(a.id) || 0) - (count.get(b.id) || 0));
 }
 
-module.exports = { loadTourOrder, sortByTourOrder, sortByAssignOrder, heldPlaces, counted };
+module.exports = { loadTourOrder, sortByTourOrder, sortByAssignOrder, heldPlaces, counted, hadKey };

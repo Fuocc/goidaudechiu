@@ -33,10 +33,12 @@ test('giữ chỗ online: còn hạn thì tính, hết hạn thì không, ghi h�
 });
 test('thứ tự kéo tay đứng trước số lịch và tour; đã có lịch mới thì thôi', () => {
   const bookings = [bk('C', { id: '1' }), bk('C', { id: '2' }), bk('B', { id: '3' })], tourOrder = ['E', 'A'];
-  const dayOrder = { queue: ['C', 'B', 'gone'], had: ['1', '2', '3'] };
+  const dayOrder = { queue: ['C', 'B', 'gone'], had: ['1|C', '2|C', '3|B'] };
   assert.equal(both({ bookings, tourOrder, dayOrder }), 'CBEAD');
   assert.equal(both({ bookings: [...bookings, bk('C', { id: '4' })], tourOrder, dayOrder }), 'BEADC');
   assert.equal(both({ bookings: [...bookings, bk('C', { id: '4', status: 'cancelled' })], tourOrder, dayOrder }), 'CBEAD');
+  // lịch 1 chuyển từ C sang B: B đã dùng chỗ, C vẫn còn
+  assert.equal(both({ bookings: [bk('B', { id: '1' }), ...bookings.slice(1)], tourOrder, dayOrder }), 'CEADB');
 });
 test('500 ngày bất kỳ: hai bên luôn ra cùng thứ tự', () => {
   let seed = 7;
@@ -47,6 +49,6 @@ test('500 ngày bất kỳ: hai bên luôn ra cùng thứ tự', () => {
       ...(rnd(3) ? {} : { internal_note: HOLD, hold_expires_at: new Date(NOW + (rnd(3) - 1) * 1000).toISOString() })
     }));
     const some = () => staff.map(e => e.id).filter(() => rnd(3)).sort(() => rnd(3) - 1);
-    both({ bookings, tourOrder: some(), dayOrder: rnd(2) ? { queue: some(), had: bookings.filter(() => rnd(2)).map(b => b.id) } : null });
+    both({ bookings, tourOrder: some(), dayOrder: rnd(2) ? { queue: some(), had: bookings.filter(() => rnd(2)).map(b => `${b.id}|${rnd(4) ? b.employee_id : 'A'}`) } : null });
   }
 });

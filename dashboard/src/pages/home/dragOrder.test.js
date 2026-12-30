@@ -22,10 +22,14 @@ test('kéo người nhiều lịch lên đầu: đứng đầu tới khi có l�
   const day = [bk('x', 'D'), bk('y', 'D', '19:00')];
   assert.equal(free(day), 'ABCD');
   const order = drop(day, 3, 0);
-  assert.deepEqual(order, { queue: ['D'], had: ['x', 'y'] });
+  assert.deepEqual(order, { queue: ['D'], had: ['x|D', 'y|D'] });
   assert.equal(free([...day, bk('new', 'D', '14:00')], order), 'ABCD');
   assert.equal(free([...day, bk('new', 'D', '14:00', { status: 'cancelled' })], order), 'DABC'); // hủy lịch đó thì lại được chỗ
   assert.equal(free([day[0]], order), 'DABC'); // lịch cũ bị hủy không làm mất chỗ
+});
+test('chuyển lịch giữa hai người đang giữ chỗ: người nhận hết chỗ', () => {
+  const day = [bk('x', 'A')], order = drop(day, 3, 1); // B A C D
+  assert.deepEqual([order.queue, free([bk('x', 'B')], order)], [['B', 'A'], 'ACDB']);
 });
 test('thả ở chỗ thứ ba: giữ cả hai người đứng trên; ai có lịch rồi thì người sau lên', () => {
   const order = drop([], 3, 2);
@@ -41,7 +45,7 @@ test('kéo lần nữa giữ các chỗ đã kéo trước, kể cả của ngư
   const first = drop([], 3, 1); // A D B C
   assert.deepEqual(drop([], 2, 0, first).queue, ['B', 'A', 'D']);
   const working = [bk('w', 'D', '11:30', { status: 'arrived' })];
-  const kept = { queue: ['A', 'D'], had: ['w'] };
+  const kept = { queue: ['A', 'D'], had: ['w|D'] };
   assert.deepEqual(home(working, kept).held, ['A', 'D']);
   assert.deepEqual(queueAfterDrop({ ids: ['C', 'A', 'B'], to: 0, held: ['A', 'D'] }), ['C', 'D', 'A']);
 });
