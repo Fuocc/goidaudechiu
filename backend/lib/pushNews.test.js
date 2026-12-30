@@ -17,7 +17,7 @@ const bk = (id, o = {}) => ({ id, status: 'confirmed', booking_date: '2026-12-30
   customer_id: null, temporary_name: 'Lan Anh', service_id: 'ydc', group_booking_id: null, created_at: `2026-12-30T01:00:${String(++made % 60).padStart(2, '0')}`, ...o });
 
 // Một máy chủ thu nhỏ: bảng lịch, đồng hồ, máy đăng ký nhận tin. do(...) sửa lịch rồi báo như broadcastSSE
-function world({ rows = [], subs = [{ id: 1, endpoint: 'a' }], fail, shift = {}, active = true, broken } = {}) {
+function world({ rows = [], subs = [{ id: 1, endpoint: 'a' }], fail, shift = {}, active = true, broken, blockedAccounts } = {}) {
   const w = { now: START, rows: new Map(rows.map(b => [b.id, b])), sent: [], timers: new Map(), gone: [], n: 0 };
   const nest = (b) => ({ ...b, customers: name('customers', b.customer_id), employees: name('employees', b.employee_id), branches: name('branches', b.branch_id),
     booking_services: (b.list || [b.service_id]).map((service_id, position) => ({ position, service_id, services: name('services', service_id) })) });
@@ -33,7 +33,7 @@ function world({ rows = [], subs = [{ id: 1, endpoint: 'a' }], fail, shift = {},
     select: () => query(t, table(t)),
     delete: () => ({ eq: async (_c, id) => { w.gone.push(id); return {}; } })
   }) };
-  w.news = createPushNews({ supabase, clock: () => w.now, setTimer: (f, ms) => { w.timers.set(++w.n, { f, at: w.now + ms }); return w.n; }, clearTimer: id => w.timers.delete(id),
+  w.news = createPushNews({ supabase, blockedAccounts, clock: () => w.now, setTimer: (f, ms) => { w.timers.set(++w.n, { f, at: w.now + ms }); return w.n; }, clearTimer: id => w.timers.delete(id),
     send: async (sub, payload, options) => { if (fail) throw Object.assign(new Error('x'), { statusCode: fail }); w.sent.push({ to: sub.endpoint, ...JSON.parse(payload), options }); } });
   w.wait = async (ms = QUIET_MS) => {
     const end = w.now + ms;
@@ -269,4 +269,11 @@ test('mã máy đi theo request tới lúc lưu xong, hai máy gọi cùng lúc 
     assert.deepEqual(await Promise.all([call(MAI, 30), call(VY, 5), call(undefined, 15), call('dashboard', 1), call('x'.repeat(3000), 1)]), [[200, MAI], [200, VY], [200, null], [200, null], [200, null]]);
     assert.equal(currentDevice(), null);
   } finally { server.close(); }
+});
+test('tài khoản không còn quyền thì bỏ qua; kiểm tra bị lỗi, hoặc chưa có cột user_id: vẫn gửi', async () => {
+  const to = async (subs, blockedAccounts) => { const w = world({ rows: [bk('a')], subs, blockedAccounts }); w.set('a', { status: 'cancelled' }); await w.wait(); return w.sent.length; };
+  const other = { id: 3, endpoint: 'https://push/khác', user_id: 'u2' };
+  assert.equal(await to([...PHONES, other], async () => new Set(['u1'])), 1);
+  assert.equal(await to(PHONES, async () => { throw new Error('x'); }), 2);
+  assert.equal(await to(PHONES.map(({ user_id, ...s }) => s), async ids => new Set(ids.filter(Boolean))), 2);
 });

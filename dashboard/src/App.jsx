@@ -22,8 +22,9 @@ import UserSettings from './pages/UserSettings';
 import ErrorBoundary from './components/ErrorBoundary';
 import { ConfirmProvider } from './components/ConfirmDialog';
 import { AppUIProvider } from './context/AppUIContext';
-import { setAuthTokenGetter } from './api';
+import { request, setAuthTokenGetter } from './api';
 import { setSignedInUser } from './authUser';
+import { stopPushHere } from './utils/pushSignOut';
 import { usePhoneTopColor } from './hooks/usePhoneTopColor';
 import { TOP_LEVEL } from './utils/phoneTopColor';
 
@@ -60,8 +61,9 @@ function App() {
   usePhoneTopColor(inApp, mainRef, TOP_LEVEL.page);
 
   const handleLogout = async () => {
-    setAuthTokenGetter(null);
     setSignedInUser(null);
+    await stopPushHere(request); // cần còn token để gọi máy chủ
+    setAuthTokenGetter(null);
     await signOut();
   };
 

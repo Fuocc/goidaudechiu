@@ -4,9 +4,10 @@ import { toast } from 'react-toastify';
 import '../styles/user-settings.css';
 import { PencilSimple, SignOut, SpinnerGap } from '@phosphor-icons/react';
 import userPlaceholder from '../assets/userPlaceholder.jpg';
-import { getBranches, updateNotificationPreferences } from '../api';
+import { getBranches, request, updateNotificationPreferences } from '../api';
 import { getMutedBranchIds, getCurrentPushEndpoint } from '../utils/notificationPrefs';
 import { useBusy } from '../hooks/useBusy';
+import { stopPushHere } from '../utils/pushSignOut';
 
 const UserSettings = () => {
   const { user } = useUser();
@@ -130,6 +131,7 @@ const UserSettings = () => {
   });
 
   const handleLogout = () => run('logout', async () => {
+    await stopPushHere(request);
     await signOut();
     localStorage.removeItem('sb_access_token');
   });

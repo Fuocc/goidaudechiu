@@ -20,6 +20,8 @@ const { validBase, parseStatuses } = require('../lib/seenBooking');
 const { SERVICE_LIST_SELECT, withServiceList, serviceNames } = require('../lib/serviceList');
 const { planGuestChoices, namedFirst, arrivedProblem } = require('../lib/guestChoices');
 const { endTime } = require('../lib/timeOfDay');
+const { clerkClient } = require('@clerk/express');
+const { createAccountCheck } = require('../lib/pushAccounts');
 const { createPushNews } = require('../lib/pushNews');
 
 // ---- Kiểm tra dữ liệu đầu vào (dùng cho request từ landing page / chưa đăng nhập) ----
@@ -1165,5 +1167,7 @@ async function fireWebhooks(event, bookings) {
 }
 
 router.notifyNewBooking = notifyNewBooking;
-router.pushNews = createPushNews({ supabase, send: (...args) => webpush.sendNotification(...args) });
+router.pushNews = createPushNews({ supabase, send: (...args) => webpush.sendNotification(...args),
+  // Chưa cấu hình Clerk (máy chạy thử) → không kiểm tra được, vẫn gửi
+  blockedAccounts: createAccountCheck({ getUser: async (id) => { if (!process.env.CLERK_SECRET_KEY) throw new Error('no key'); return clerkClient.users.getUser(id); } }) });
 module.exports = router;

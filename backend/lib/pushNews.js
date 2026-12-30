@@ -20,8 +20,9 @@ const isOwnChange = (sub, authors) => authors.size === 1 && authors.has(deviceOf
 
 /**
  * @param send (subscription, payload, options) → promise, như webpush.sendNotification
+ * @param blockedAccounts (userIds) → Set các tài khoản không được nhận nữa (pushAccounts.js)
  */
-function createPushNews({ supabase, send, clock = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
+function createPushNews({ supabase, send, blockedAccounts = async () => new Set(), clock = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
   const waiting = new Map(); // mã nhóm hoặc mã lịch → { first: Map(mã lịch → lịch trước khi đổi | null), by: Map(mã lịch → Set(máy đã đổi)), since, timer }
 
   const read = async (query) => { const { data, error } = await query; if (error) throw error; return data || []; };
@@ -149,7 +150,9 @@ function createPushNews({ supabase, send, clock = Date.now, setTimer = setTimeou
       const messages = await messagesFor(key, item.first, now);
       if (!messages.length) return;
       const subs = [...new Map((await read(supabase.from('push_subscriptions').select('*'))).map(s => [s.endpoint, s])).values()];
-      for (const m of messages) await deliver({ ...m, authors: new Set(m.ids.flatMap(id => [...item.by.get(id)])) }, subs, now);
+      const blocked = await blockedAccounts(subs.map(s => s.user_id)).catch(() => new Set()); // không kiểm tra được thì vẫn gửi
+      const live = subs.filter(s => !blocked.has(s.user_id)); // thiếu cột user_id hoặc chưa gắn tài khoản: vẫn gửi như trước
+      for (const m of messages) await deliver({ ...m, authors: new Set(m.ids.flatMap(id => [...item.by.get(id)])) }, live, now);
     } catch (err) {
       console.error('[push] Không gửi được thông báo:', err.message);
     }
