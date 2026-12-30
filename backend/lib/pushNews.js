@@ -104,7 +104,8 @@ function createPushNews({ supabase, send, clock = Date.now, setTimer = setTimeou
       const [lead] = guests;
       return {
         payload: {
-          ...pushText({ kind, guests, from, group: [...group, ...guests.filter(g => !rows.has(g.id))], whole, now, free: kind === 'cancelled' && await isFree(guests, now) }),
+          ...pushText({ kind, guests, from, group: [...group, ...guests.filter(g => !rows.has(g.id))], whole, now, free: kind === 'cancelled' && await isFree(guests, now),
+            newStaff: kind === 'moved' && guests.some(g => (old.get(g.id).employee_id || null) !== (g.employee_id || null)) }),
           url: `/?booking=${lead.id}`,
           // Cùng tag thì thông báo mới thay thông báo cũ của chính lịch đó; lịch khác nhau thì xếp chồng
           tag: `booking-${whole && inGroup ? key : lead.id}`

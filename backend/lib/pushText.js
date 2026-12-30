@@ -7,7 +7,17 @@ const { isHoldBooking } = require('./holds');
 const { toMinutes } = require('./timeOfDay');
 
 const WAITING = ['pending', 'confirmed'];
-const cut = (s, max) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
+const letters = new Intl.Segmenter('vi', { granularity: 'grapheme' });
+// Cắt theo ký tự nhìn thấy, không cắt giữa một emoji hay một chữ có dấu
+function cut(s, max) {
+  if (s.length <= max) return s;
+  let kept = '';
+  for (const { segment } of letters.segment(s)) {
+    if (kept.length + segment.length > max - 1) break;
+    kept += segment;
+  }
+  return `${kept.trimEnd()}…`;
+}
 const unique = (list) => [...new Set(list.filter(Boolean))];
 const hm = (t) => String(t || '').slice(0, 5);
 
@@ -74,10 +84,11 @@ function nameOf(guests, group, whole) {
  * @param kind   'new' | 'cancelled' | 'moved'
  * @param guests các khách cùng đổi như nhau (lịch đang lưu; hủy thì là lịch trước khi hủy)
  * @param from   chỗ cũ của khách đầu ('moved')
+ * @param newStaff có khách đổi nhân viên trong lần dời này → nhân viên đứng trước "Trước là", không bị đọc thành người cũ
  * @param group  mọi khách của nhóm, để biết ai là khách đặt; whole = cả nhóm cùng đổi
  * @param free   nhân viên của lịch đã hủy đúng là rảnh cả khoảng giờ đó (pushNews.js kiểm tra)
  */
-function pushText({ kind, guests, from, group = [], whole = true, free = false, now = Date.now() }) {
+function pushText({ kind, guests, from, group = [], whole = true, free = false, newStaff = false, now = Date.now() }) {
   const [b] = guests;
   const name = cut(nameOf(guests, group, whole), 60);
   const count = guests.length > 1 ? `${guests.length} khách` : '';
@@ -100,7 +111,9 @@ function pushText({ kind, guests, from, group = [], whole = true, free = false, 
     const old = [newTime && (newDay ? when(from, now) : time12(from.start_time)), newBranch && branchOf(from)].filter(Boolean).join(', ');
     return {
       title: `${name} đổi sang ${newBranch ? `${branchOf(b)}, ` : ''}${when(b, now)}`,
-      body: body(`Trước là ${old}`, count, staff || 'Chưa có nhân viên', !newBranch && branchOf(b))
+      body: newStaff
+        ? body(count, staff || 'Chưa có nhân viên', !newBranch && branchOf(b), `Trước là ${old}`)
+        : body(`Trước là ${old}`, count, staff || 'Chưa có nhân viên', !newBranch && branchOf(b))
     };
   }
   return { title: `${name} · ${when(b, now)}`, body: body(count, services || 'Chưa chọn dịch vụ', staff || 'Chưa có nhân viên', branchOf(b)) };

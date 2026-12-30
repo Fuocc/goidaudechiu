@@ -99,8 +99,27 @@ test('đã dời: giờ, ngày, chi nhánh', async () => {
   const move = async (o) => (await one([bk('a')], w => w.set('a', o)))[0];
   assert.deepEqual(await move({ start_time: '18:00:00', end_time: '19:00:00' }), ['Lan Anh đổi sang 6:00 PM hôm nay', 'Trước là 5:10 PM · Trang · CN 1']);
   assert.deepEqual(await move({ booking_date: '2026-12-31' }), ['Lan Anh đổi sang 5:10 PM ngày mai', 'Trước là 5:10 PM hôm nay · Trang · CN 1']);
-  assert.deepEqual(await move({ branch_id: 'cn2', employee_id: 'chi' }), ['Lan Anh đổi sang CN 2, 5:10 PM hôm nay', 'Trước là CN 1 · Chi']);
-  assert.deepEqual(await move({ branch_id: 'cn2', employee_id: 'chi', start_time: '18:00:00' }), ['Lan Anh đổi sang CN 2, 6:00 PM hôm nay', 'Trước là 5:10 PM, CN 1 · Chi']);
+  assert.deepEqual(await move({ branch_id: 'cn2', employee_id: 'chi' }), ['Lan Anh đổi sang CN 2, 5:10 PM hôm nay', 'Chi · Trước là CN 1']);
+  assert.deepEqual(await move({ branch_id: 'cn2', employee_id: 'chi', start_time: '18:00:00' }), ['Lan Anh đổi sang CN 2, 6:00 PM hôm nay', 'Chi · Trước là 5:10 PM, CN 1']);
+});
+test('dời kèm đổi nhân viên: nhân viên mới đứng trước "Trước là", không bị đọc thành người cũ', async () => {
+  const body = async (from, to) => (await one([bk('a', from)], w => w.set('a', to)))[0][1];
+  assert.equal(await body({}, { branch_id: 'cn2', employee_id: 'ti' }), 'Tí · Trước là CN 1');
+  assert.equal(await body({}, { branch_id: 'cn2' }), 'Trước là CN 1 · Trang'); // cùng người: như bản đã duyệt
+  assert.equal(await body({}, { start_time: '18:00:00', employee_id: 'ti' }), 'Tí · CN 1 · Trước là 5:10 PM');
+  assert.equal(await body({}, { start_time: '18:00:00', employee_id: null }), 'Chưa có nhân viên · CN 1 · Trước là 5:10 PM');
+  assert.equal(await body({ employee_id: null }, { start_time: '18:00:00' }), 'Trước là 5:10 PM · Chưa có nhân viên · CN 1');
+  const g = { group_booking_id: 'g' };
+  assert.deepEqual((await one([bk('a', { ...g, employee_id: 'chi' }), bk('b', g)], w => { w.set('a', { branch_id: 'cn2' }); w.set('b', { branch_id: 'cn2', employee_id: 'ti' }); })).map(m => m[1]), ['2 khách · Chi, Tí · Trước là CN 1']);
+});
+test('tên quá dài: cắt theo ký tự, không để lại nửa emoji hay chữ mất dấu', async () => {
+  const title = async (temporary_name) => (await one([], w => w.add(bk('a', { temporary_name }))))[0][0].split(' · ')[0];
+  assert.equal(await title('a'.repeat(60)), 'a'.repeat(60));
+  assert.equal(await title('a'.repeat(61)), `${'a'.repeat(59)}…`);
+  assert.equal(await title(`${'a'.repeat(58)}🌸bbb`), `${'a'.repeat(58)}…`); // cắt cũ để lại nửa bông hoa
+  assert.equal(await title(`${'a'.repeat(57)}🌸bbb`), `${'a'.repeat(57)}🌸…`);
+  assert.equal(await title(`${'a'.repeat(55)}👩‍👧‍👦bbb`), `${'a'.repeat(55)}…`); // emoji ghép nhiều người
+  assert.equal(await title(`${'a'.repeat(58)}${'ế'.normalize('NFD')}bbb`), `${'a'.repeat(58)}…`);
 });
 test('không báo: đổi người, dịch vụ, ghi chú; check-in và hoàn tác check-in; thanh toán, hủy lịch đã thanh toán; giữ chỗ', async () => {
   const quiet = async (from, to) => assert.deepEqual(await one([bk('a', from)], w => w.set('a', to)), [], JSON.stringify(to));
