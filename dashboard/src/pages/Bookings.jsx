@@ -4,7 +4,7 @@ import { toast } from '../components/appToast';
 import {
   getBooking, getBookingsRange, createBooking, updateBooking, updateBookingStatus, cancelBooking, checkInBooking,
   getBranches, getServices, getEmployees, getCustomers, getEmployeeSchedules,
-  getSettings, getBeds, leaveGroup, undoBookingActions
+  getSettings, saveStaffOrder, getBeds, leaveGroup, undoBookingActions
 } from '../api';
 
 import { subscribeRealtime, REALTIME_RECONNECTED } from '../realtime';
@@ -64,6 +64,7 @@ import QuickActionsSheet from './home/QuickActionsSheet';
 import { pendingCheckIns } from './home/checkInPending';
 import { checkInProblem, createProblems, createSender, needsReload } from './home/checkInSend';
 import { quickActions } from './home/quickActions';
+import { createOrderSaver, dayOrderOf, orderKey } from './home/staffOrder';
 import { usePhoneTopColor } from '../hooks/usePhoneTopColor';
 import { TOP_LEVEL } from '../utils/phoneTopColor';
 import '../styles/bookings.css';
@@ -253,6 +254,7 @@ function Bookings() {
       'booking.deleted': scheduleRefresh,
       'booking.hold': scheduleRefresh,
       'booking.hold_released': scheduleRefresh,
+      'staff.order': scheduleRefresh, // máy khác vừa kéo đổi thứ tự người rảnh
       // Kết nối realtime bị đứt rồi nối lại → các sự kiện trong lúc đứt đã lỡ → tải lại lịch
       [REALTIME_RECONNECTED]: scheduleRefresh
     });
@@ -2072,6 +2074,24 @@ function Bookings() {
   const [groupHeld, setGroupHeld] = useState(null); // các khách của Lịch nhóm đang mở, như lúc mở
   const groupHoldRef = useRef(null); // { open, rows }
   const homeBookings = useMemo(() => freezeRows(holdGroup(bookings, groupHeld), frozen), [bookings, frozen, groupHeld]);
+  // Kéo đổi thứ tự người rảnh: hiện ngay (staffDraft), rồi lưu. Không lưu được thì về thứ tự đang lưu trên máy chủ
+  const [staffDraft, setStaffDraft] = useState(null);
+  const staffSaved = useRef(null);
+  staffSaved.current = ({ err, value }, { branch }) => {
+    if (!aliveRef.current) return;
+    if (value) setSysSettings(s => ({ ...s, [orderKey(branch)]: value }));
+    setStaffDraft(null);
+    refreshBookingsOnly();
+    if (err) phoneToast(err.data?.code === 'ORDER_CHANGED' ? 'Thứ tự nhân viên vừa được đổi ở máy khác. Xem lại rồi kéo lại nhé' : 'Chưa đổi được thứ tự nhân viên, thử lại nhé', { toastId: 'staff-order' });
+  };
+  const [sendStaffOrder] = useState(() => createOrderSaver({
+    post: ({ branch, date, order, base }) => within(8000, signal => saveStaffOrder({ branch_id: branch, date, order, base }, { signal })),
+    done: (...args) => staffSaved.current(...args)
+  }));
+  const moveStaff = ({ date, base, queue, had }) => {
+    setStaffDraft({ branch: filterBranch, date, queue, had });
+    sendStaffOrder({ branch: filterBranch, date, order: queue, base });
+  };
   const unfreeze = (ids) => setFrozen(f => Object.fromEntries(Object.entries(f).filter(([id]) => !ids.includes(id))));
   useEffect(() => {
     const stop = pendingCheckIns.listen((ids, arrival) => {
@@ -2575,6 +2595,9 @@ function Bookings() {
           moveRef={homeMoveRef}
           employees={employees}
           schedules={employeeSchedules}
+          dayOrder={staffDraft?.branch === filterBranch && staffDraft.date === toDateStr(currentDate) ? staffDraft : dayOrderOf(sysSettings[orderKey(filterBranch)], toDateStr(currentDate))}
+          orderRev={sysSettings[orderKey(filterBranch)]?.rev ?? null}
+          onStaffOrder={moveStaff}
           tourOrder={asTour(sysSettings[`tour_order_${filterBranch}`])}
           services={services}
           glance={quickNew.open && quickNew.stage === 'peek'}

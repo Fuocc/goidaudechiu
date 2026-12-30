@@ -1,4 +1,4 @@
-// Thứ tự tự xếp nhân viên (chủ 30/12): ít lịch trong ngày nhất đứng trước, bằng nhau thì theo "Xếp Tour", ngoài tour đứng sau.
+// Thứ tự tự xếp nhân viên (chủ 30/12): thứ tự kéo tay của ngày đó, rồi ít lịch trong ngày nhất đứng trước, bằng nhau thì theo "Xếp Tour", ngoài tour đứng sau.
 // Cùng luật với máy chủ: backend/lib/tourOrder.js › sortByAssignOrder. Sửa một bên thì sửa cả hai (assignOrder.test.js so hai bên).
 import { isHoldBooking } from './booking.js';
 
@@ -11,11 +11,22 @@ function isExpiredHold(b, now) {
   return !Number.isFinite(end) || end <= now;
 }
 
-export function sortByAssignOrder(list, { bookings = [], tourOrder = [], now = Date.now() } = {}) {
+export const counted = (b, now = Date.now()) => !!b.employee_id && b.status !== 'cancelled' && !isExpiredHold(b, now);
+
+// Những người còn giữ chỗ kéo tay, theo thứ tự. dayOrder = { queue: [mã nhân viên], had: [mã các lịch họ đã có lúc kéo] }; có lịch mới là hết chỗ
+export function heldPlaces(dayOrder, bookings, now = Date.now()) {
+  if (!dayOrder?.queue?.length) return [];
+  const had = new Set(dayOrder.had);
+  const given = new Set(bookings.filter(b => counted(b, now) && !had.has(b.id)).map(b => b.employee_id));
+  return dayOrder.queue.filter(id => !given.has(id));
+}
+
+export function sortByAssignOrder(list, { bookings = [], tourOrder = [], dayOrder = null, now = Date.now() } = {}) {
   const count = new Map();
   for (const b of bookings) {
-    if (b.employee_id && b.status !== 'cancelled' && !isExpiredHold(b, now)) count.set(b.employee_id, (count.get(b.employee_id) || 0) + 1);
+    if (counted(b, now)) count.set(b.employee_id, (count.get(b.employee_id) || 0) + 1);
   }
-  const place = e => { const i = tourOrder.indexOf(e.id); return i < 0 ? tourOrder.length : i; };
-  return [...list].sort((a, b) => (count.get(a.id) || 0) - (count.get(b.id) || 0) || place(a) - place(b));
+  const at = (order, e) => { const i = order.indexOf(e.id); return i < 0 ? order.length : i; };
+  const held = heldPlaces(dayOrder, bookings, now);
+  return [...list].sort((a, b) => at(held, a) - at(held, b) || (count.get(a.id) || 0) - (count.get(b.id) || 0) || at(tourOrder, a) - at(tourOrder, b));
 }

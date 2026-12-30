@@ -29,17 +29,32 @@ function sortByTourOrder(list, tourOrder, getId = (item) => item.id) {
   });
 }
 
+const counted = (b, now) => !!b.employee_id && b.status !== 'cancelled' && !isExpiredHold(b, now);
+
 /**
- * Thứ tự tự xếp (chủ 30/12, docs/booking-rules.md › "Auto-assign order"): ít lịch trong ngày nhất đứng trước, bằng nhau thì theo tour.
+ * Những người còn giữ chỗ kéo tay trên Home (chủ 30/12), theo thứ tự. Đã có lịch mới từ lúc kéo thì thôi: chỗ đó chỉ dùng một lần.
+ * @param dayOrder { queue: [employee_id], had: [id các lịch họ đã có lúc kéo] } — lib/staffOrder.js
+ */
+function heldPlaces(dayOrder, bookings, now = Date.now()) {
+  if (!dayOrder?.queue?.length) return [];
+  const had = new Set(dayOrder.had);
+  const given = new Set(bookings.filter(b => counted(b, now) && !had.has(b.id)).map(b => b.employee_id));
+  return dayOrder.queue.filter(id => !given.has(id));
+}
+
+/**
+ * Thứ tự tự xếp (chủ 30/12, docs/booking-rules.md › "Auto-assign order"): thứ tự kéo tay của ngày đó, rồi ít lịch trong ngày nhất, bằng nhau thì theo tour.
  * Home xếp "Đang rảnh" theo đúng luật này: dashboard/src/utils/assignOrder.js. Sửa một bên thì sửa cả hai (assignOrder.test.js so hai bên).
  * @param bookings mọi lịch trong ngày; mỗi khách tính 1, trừ lịch hủy và giữ chỗ hết hạn
  */
-function sortByAssignOrder(list, { bookings = [], tourOrder = [], now = Date.now() } = {}) {
+function sortByAssignOrder(list, { bookings = [], tourOrder = [], dayOrder = null, now = Date.now() } = {}) {
   const count = new Map();
   for (const b of bookings) {
-    if (b.employee_id && b.status !== 'cancelled' && !isExpiredHold(b, now)) count.set(b.employee_id, (count.get(b.employee_id) || 0) + 1);
+    if (counted(b, now)) count.set(b.employee_id, (count.get(b.employee_id) || 0) + 1);
   }
-  return sortByTourOrder(list, tourOrder).sort((a, b) => (count.get(a.id) || 0) - (count.get(b.id) || 0));
+  const held = heldPlaces(dayOrder, bookings, now);
+  const place = (e) => { const i = held.indexOf(e.id); return i < 0 ? held.length : i; };
+  return sortByTourOrder(list, tourOrder).sort((a, b) => place(a) - place(b) || (count.get(a.id) || 0) - (count.get(b.id) || 0));
 }
 
-module.exports = { loadTourOrder, sortByTourOrder, sortByAssignOrder };
+module.exports = { loadTourOrder, sortByTourOrder, sortByAssignOrder, heldPlaces, counted };

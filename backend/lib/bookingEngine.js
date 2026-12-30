@@ -12,6 +12,7 @@
  * trong tranh chấp được lên kế hoạch lại 1 lần với dữ liệu mới.
  */
 const { sortByAssignOrder, loadTourOrder } = require('./tourOrder');
+const { loadDayOrder } = require('./staffOrder');
 const { isExpiredHold } = require('./holds');
 const { branchDayHours } = require('./branchHours');
 
@@ -54,7 +55,7 @@ function policyFor(source, settings = {}) {
 // Lên kế hoạch (thuần, không đụng DB)
 
 /**
- * @param day   { now, bookings, employees:[{id,name}], employeeNames:{id:name}, schedules: Map id→ca, beds:[{id,name}], tourOrder }
+ * @param day   { now, bookings, employees:[{id,name}], employeeNames:{id:name}, schedules: Map id→ca, beds:[{id,name}], tourOrder, dayOrder }
  *              bookings = mọi lịch trong NGÀY (mọi chi nhánh — NV bận ở chi nhánh khác vẫn là bận)
  *              lastBookingTime: "HH:MM" giờ nhận khách muộn nhất của chi nhánh ngày đó (null = không giới hạn)
  * @param items [{ ref, start, end, employeeId?, autoEmployee?, fallbackAuto?, employeePicked?, excludeEmployeeIds?, bedId?, name?, skipStartLimit?, checkIn? }]
@@ -64,7 +65,7 @@ function policyFor(source, settings = {}) {
  *     (fallbackAuto: bận / ngoài ca thì tự lấy người khác thay vì báo)
  *   - employeePicked: employeeId do nhân viên / admin chọn → assignment.employee_picked = true nếu giữ đúng người đó;
  *     tự xếp người khác hoặc không có NV → false (docs/booking-rules.md › "Who picked the therapist")
- *   - không chỉ định + autoEmployee → người rảnh có ít lịch nhất trong ngày, bằng nhau thì theo tour; không ai rảnh → no_employee
+ *   - không chỉ định + autoEmployee → người rảnh đứng đầu thứ tự tự xếp (tourOrder.js); không ai rảnh → no_employee
  *   - bedId: giường đang dùng → giữ nếu còn trống, không thì tự lấy giường trống khác; hết giường → no_bed
  * @param excludeIds lịch đang được dời / chốt (không tính trùng với chính nó)
  * @returns {{ assignments: {ref, employee_id, employee_picked, bed_id}[], conflicts: object[], refusal?: { code, message } }}
@@ -107,7 +108,7 @@ function planPlacements({ day, policy, items, excludeIds = [] }) {
     // all() gồm cả các khách vừa xếp trong lệnh này → khách của nhóm được chia đều
     const pickFree = () => sortByAssignOrder(
       day.employees.filter(emp => !excluded.has(emp.id) && onShift(emp.id, s, e) && employeeClashes(emp.id, s, e).length === 0),
-      { bookings: all(), tourOrder: day.tourOrder || [], now }
+      { bookings: all(), tourOrder: day.tourOrder || [], dayOrder: day.dayOrder, now }
     )[0]?.id || null;
 
     // --- Nhân viên ---
@@ -209,7 +210,7 @@ async function loadSettings(supabase) {
 }
 
 async function loadDay(supabase, { branchId, date }) {
-  const [bookingsRes, employeesRes, schedulesRes, bedsRes, branchRes, tourOrder] = await Promise.all([
+  const [bookingsRes, employeesRes, schedulesRes, bedsRes, branchRes, tourOrder, dayOrder] = await Promise.all([
     supabase.from('bookings')
       .select('id, branch_id, employee_id, bed_id, start_time, end_time, status, internal_note, hold_expires_at, created_at, temporary_name, customers(name)')
       .eq('booking_date', date)
@@ -218,7 +219,9 @@ async function loadDay(supabase, { branchId, date }) {
     supabase.from('employee_schedules').select('employee_id, start_time, end_time, is_day_off').eq('date', date),
     supabase.from('beds').select('id, name').eq('branch_id', branchId).eq('is_active', true),
     supabase.from('branches').select('opening_hours').eq('id', branchId).maybeSingle(),
-    loadTourOrder(supabase, branchId)
+    loadTourOrder(supabase, branchId),
+    // Không đọc được thứ tự kéo tay thì vẫn đặt lịch được, xếp như chưa ai kéo
+    loadDayOrder(supabase, branchId, date).catch(err => { console.error('[booking] Không đọc được thứ tự nhân viên trong ngày:', err.message); return null; })
   ]);
   for (const r of [bookingsRes, employeesRes, schedulesRes, bedsRes, branchRes]) if (r.error) throw r.error;
 
@@ -232,7 +235,8 @@ async function loadDay(supabase, { branchId, date }) {
     beds: bedsRes.data || [],
     // Ngày nghỉ → null (không thêm lý do; giữ như cũ)
     lastBookingTime: branchDayHours(branchRes.data?.opening_hours, date).lastBookingTime,
-    tourOrder
+    tourOrder,
+    dayOrder
   };
 }
 

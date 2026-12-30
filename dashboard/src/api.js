@@ -144,7 +144,9 @@ export const getTopServices = () => request('/dashboard/top-services');
  
  // Settings
  export const getSettings = () => request('/settings');
- export const updateSetting = (data) => request('/settings', { method: 'POST', body: JSON.stringify(data) });
+ // Thứ tự người rảnh kéo tay trên Home, chỉ cho hôm nay
+export const saveStaffOrder = (data, options = {}) => request('/settings/staff-order', { method: 'POST', body: JSON.stringify(data), ...options });
+export const updateSetting = (data) => request('/settings', { method: 'POST', body: JSON.stringify(data) });
 
 // Notifications
 export const getDashboardNotifications = () => request('/notifications/dashboard');

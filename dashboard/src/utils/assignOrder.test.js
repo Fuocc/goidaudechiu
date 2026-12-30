@@ -31,14 +31,22 @@ test('giữ chỗ online: còn hạn thì tính, hết hạn thì không, ghi h�
   assert.equal(hold({ created_at: iso(-11 * 60000) }), 'ABCDE');
   assert.equal(hold({}), 'ABCDE');
 });
+test('thứ tự kéo tay đứng trước số lịch và tour; đã có lịch mới thì thôi', () => {
+  const bookings = [bk('C', { id: '1' }), bk('C', { id: '2' }), bk('B', { id: '3' })], tourOrder = ['E', 'A'];
+  const dayOrder = { queue: ['C', 'B', 'gone'], had: ['1', '2', '3'] };
+  assert.equal(both({ bookings, tourOrder, dayOrder }), 'CBEAD');
+  assert.equal(both({ bookings: [...bookings, bk('C', { id: '4' })], tourOrder, dayOrder }), 'BEADC');
+  assert.equal(both({ bookings: [...bookings, bk('C', { id: '4', status: 'cancelled' })], tourOrder, dayOrder }), 'CBEAD');
+});
 test('500 ngày bất kỳ: hai bên luôn ra cùng thứ tự', () => {
   let seed = 7;
   const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
   for (let i = 0; i < 500; i++) {
-    const bookings = Array.from({ length: rnd(12) }, () => bk(['A', 'B', 'C', 'D', 'E', null][rnd(6)], {
-      status: ['pending', 'confirmed', 'arrived', 'completed', 'cancelled'][rnd(5)],
+    const bookings = Array.from({ length: rnd(12) }, (_, id) => bk(['A', 'B', 'C', 'D', 'E', null][rnd(6)], {
+      id, status: ['pending', 'confirmed', 'arrived', 'completed', 'cancelled'][rnd(5)],
       ...(rnd(3) ? {} : { internal_note: HOLD, hold_expires_at: new Date(NOW + (rnd(3) - 1) * 1000).toISOString() })
     }));
-    both({ bookings, tourOrder: staff.map(e => e.id).filter(() => rnd(3)).sort(() => rnd(3) - 1) });
+    const some = () => staff.map(e => e.id).filter(() => rnd(3)).sort(() => rnd(3) - 1);
+    both({ bookings, tourOrder: some(), dayOrder: rnd(2) ? { queue: some(), had: bookings.filter(() => rnd(2)).map(b => b.id) } : null });
   }
 });

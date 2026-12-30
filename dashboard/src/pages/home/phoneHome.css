@@ -157,6 +157,15 @@
 .ph-pright.strong { font-size: 16px; font-weight: 500; line-height: normal; color: var(--ph-s900); }
 /* Ô sao "Chọn dịch vụ" (Service icon 58703:813): 24×24, bo 8, nền stone-300, sao đặc 16 trắng ở giữa */
 .ph-star { flex: none; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--ph-s300); }
+/* Giữ để kéo đổi thứ tự người rảnh (chủ 30/12): giống dòng dịch vụ (.se-row trong service-editor.css) */
+.ph-prow.drag { position: relative; background: #fff; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform .2s var(--ph-ease), background-color .15s, box-shadow .2s; }
+.ph-prow.drag.charge { transform: scale(.985); background: var(--ph-s100); }
+.ph-prow.drag.lifted { transform: scale(1.02); box-shadow: 0 12px 32px rgba(28, 26, 23, .14); z-index: 2; transition: background-color .15s, box-shadow .2s; }
+.ph-grip { position: absolute; right: 16px; display: grid; opacity: 0; transition: opacity .15s; }
+.ph-prow.drag .ph-pright { transition: opacity .15s; }
+.ph-prow.lifted .ph-pright { opacity: 0; }
+.ph-prow.lifted .ph-grip { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .ph-prow.drag { transition: none; } }
 /* Vạch chấm giữa "đang làm" và "Đang rảnh" (Divider 58885:1525): cao 34, đệm 16 */
 .ph-sep { display: flex; align-items: center; height: 34px; padding: 0 16px; }
 .ph-sep i { flex: 1; height: 2px; background: linear-gradient(90deg, var(--ph-s200) 2px, transparent 2px) 0 0 / 9.91px 2px repeat-x; }

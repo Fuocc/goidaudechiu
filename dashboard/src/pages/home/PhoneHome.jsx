@@ -1,7 +1,7 @@
 import { Component, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { useUser } from '@clerk/clerk-react';
-import { Bell, Plus, ChatCircle, CalendarDots, ArrowClockwise, Star, CaretDown, Check } from '@phosphor-icons/react';
+import { Bell, Plus, ChatCircle, CalendarDots, ArrowClockwise, Star, CaretDown, Check, DotsSixVertical } from '@phosphor-icons/react';
 import { branchImage } from '../../components/BranchDropdown';
 import BranchSheet from './BranchSheet';
 import DatePickerSheet from '../bookings/DatePickerSheet';
@@ -28,6 +28,8 @@ import { shownAt, snapshot, toBars, toRows } from './homeReveal';
 import { landing, mergeCheckedIn } from './checkInLanding';
 import { playCheckIn } from './checkInFlight';
 import { groupMoves } from './homeAssign';
+import { draftOrder, queueAfterDrop } from './staffOrder';
+import { useRowDrag } from '../../components/motion/useRowDrag';
 import { moveList } from './listMotion';
 import { ringEnd } from './ring';
 import { createSwipe } from './homeSwipe';
@@ -176,7 +178,32 @@ const GreyStaff = ({ id, title, rows, first, onCreate }) => rows.length > 0 && (
   </>
 );
 
-function StaffBody({ sections, today, onOpen, onCreate, onHold }) {
+// Vùng thấy được của Home: dưới đầu trang dính, trên thanh nổi. Kéo tới gần hai mép này thì trang tự cuộn
+const homeEdges = {
+  edges: () => ({ top: document.querySelector('.ph-top')?.getBoundingClientRect().bottom || 0, bottom: document.querySelector('.ph-fbar')?.getBoundingClientRect().top || window.innerHeight })
+};
+
+// "Đang rảnh". onReorder có thì giữ một dòng để kéo đổi thứ tự (chủ 30/12), bấm vẫn mở "Lịch mới"
+function FreeStaff({ free, today, onCreate, onReorder, onLift, onEnd }) {
+  const ids = free.map(f => f.employee.id);
+  const can = !!onReorder && ids.length > 1;
+  const drag = useRowDrag({ ids, page: homeEdges, canLift: () => can, onLift, onEnd, onDrop: (next, { from, to }) => { if (from !== to) onReorder?.(next, to); } });
+  return (
+    <div {...drag.list}>
+      {free.map(f => (
+        <div key={f.employee.id} data-id={f.employee.id} className={`ph-prow tap${f.guest ? ' prep' : f.late ? ' prep late' : ''}${can ? ' drag' : ''}${drag.liftId === f.employee.id ? ' lifted' : ''}`} data-m={`f:${f.employee.id}`}
+          {...tapProps(() => onCreate(f.employee), `Tạo lịch cho ${f.employee.name}`)} onPointerDown={can ? e => drag.down(e, f.employee.id) : undefined}>
+          <Avatar employee={f.employee} />
+          <span className="ph-pname">{f.employee.name}</span>
+          <span className="ph-pright">{f.late && !f.guest ? lateParts(f.late).map((part, i) => <span key={i}>{part}</span>) : freeLabel(f, today)}</span>
+          {can && <span className="ph-grip" aria-hidden="true"><DotsSixVertical size={24} color="#44403C" /></span>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function StaffBody({ sections, today, onOpen, onCreate, onHold, ...order }) {
   const { serving, free, away, off } = sections;
   const working = serving.length + free.length;
   return (
@@ -198,13 +225,7 @@ function StaffBody({ sections, today, onOpen, onCreate, onHold }) {
       {free.length > 0 && (
         <div className="ph-group" data-m="free">
           <div className="ph-cust">{today ? 'Đang rảnh' : 'Có ca hôm đó'}</div>
-          {free.map(f => (
-            <div key={f.employee.id} className={`ph-prow tap${f.guest ? ' prep' : f.late ? ' prep late' : ''}`} data-m={`f:${f.employee.id}`} {...tapProps(() => onCreate(f.employee), `Tạo lịch cho ${f.employee.name}`)}>
-              <Avatar employee={f.employee} />
-              <span className="ph-pname">{f.employee.name}</span>
-              <span className="ph-pright">{f.late && !f.guest ? lateParts(f.late).map((part, i) => <span key={i}>{part}</span>) : freeLabel(f, today)}</span>
-            </div>
-          ))}
+          <FreeStaff free={free} today={today} onCreate={onCreate} {...order} />
         </div>
       )}
       <GreyStaff id="away" title="Ngoài giờ làm" rows={away} first={!working} onCreate={onCreate} />
@@ -225,7 +246,7 @@ function StateCard({ art, title, text, icon, onTap, tone }) {
 
 export default function PhoneHome({
   branches, filterBranch, setFilterBranch, currentDate, setCurrentDate,
-  bookings, employees, schedules, tourOrder, services = [], loading, loadError, onRetry, onRefresh, now,
+  bookings, employees, schedules, tourOrder, dayOrder, orderRev = null, onStaffOrder, services = [], loading, loadError, onRetry, onRefresh, now,
   onOpen, onOpenIntent, onCreate, onCheckIn, onHold, covered = false,
   glance = false, onGlanceTap, draft = false, // khay Lịch mới ở nấc 40%: Home chỉ để xem, cuộn được, chạm vào thì khay mở lại; draft: có nháp đang chờ
   checkingIn, arrivals = [], onArrivalSwap, onArrivalDone, moveRef
@@ -290,12 +311,16 @@ export default function PhoneHome({
   }, [chatOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const longest = Math.max(0, ...services.filter(s => s.is_active !== false && !isPlaceholder(s)).map(s => Number(s.duration_minutes) || 0));
-  const sectionOpts = { employees, schedules, tourOrder, longest, now: other ? null : toDateStr(now) === today ? hmNow(now) : '00:00' };
-  const sections = useMemo(
+  const sectionOpts = { employees, schedules, tourOrder, dayOrder, longest, now: other ? null : toDateStr(now) === today ? hmNow(now) : '00:00' };
+  const live = useMemo(
     // Sau giờ chốt ngày (getLogicalDate), "hôm nay" của spa đã là ngày mai trong khi đồng hồ còn ở tối nay → coi như đầu ngày
     () => homeSections({ bookings, ...sectionOpts }),
-    [bookings, employees, schedules, tourOrder, longest, now, other, today] // eslint-disable-line react-hooks/exhaustive-deps
+    [bookings, employees, schedules, tourOrder, dayOrder, longest, now, other, today] // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // Đang kéo một người rảnh: Home đứng yên tới khi buông, dữ liệu mới và mèo check-in chờ
+  const [still, setStill] = useState(null);
+  useEffect(() => setStill(null), [date, filterBranch, loading, loadError]);
+  const sections = still?.sections || live;
   const [flying, setFlying] = useState(0); // số lần check-in mèo còn đang bay
   const empty = showEmptyCard(sections, !other, flying > 0);
 
@@ -308,6 +333,7 @@ export default function PhoneHome({
   const slide = useRef(null); // đổi danh sách và cho các phần trượt tới chỗ mới
   const blocked = covered || chatOpen || loading || !!loadError;
   useEffect(() => {
+    if (still) return;
     for (const a of arrivals) {
       if (flights.current.has(a.id)) continue;
       flights.current.set(a.id, null);
@@ -332,7 +358,7 @@ export default function PhoneHome({
       });
       if (flights.current.has(a.id)) flights.current.set(a.id, stop);
     }
-  }, [arrivals]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [arrivals, still]); // eslint-disable-line react-hooks/exhaustive-deps
   // Đổi ngày / chi nhánh, tải lại cả trang hoặc rời Home giữa chừng → dọn mèo, dữ liệu mới vào ngay
   const stopFlights = () => [...flights.current.values()].forEach(stop => stop?.());
   useEffect(() => stopFlights, [date, filterBranch, loading]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -380,10 +406,13 @@ export default function PhoneHome({
   };
   const swipeProps = { onPointerDownCapture, onClickCapture, onPointerUp, onPointerCancel: swipe.cancel };
 
+  const reorderStaff = (ids, to) => onStaffOrder({ date, base: still ? still.rev : orderRev, ...draftOrder(queueAfterDrop({ ids, to, held: sections.held }), bookings) });
+
   // Mục nào cũng có key: đóng / mở của mục không phụ thuộc vị trí khi thẻ, khung chờ hay mục khác hiện thêm
   const staffSection = (
     <Section key="staff" id="staff" title="Nhân viên">
-      {loading || loadError ? <Bars staff still={!loading} /> : <StaffBody sections={sections} today={!other} onOpen={onOpen} onCreate={onCreate} onHold={onHold} />}
+      {loading || loadError ? <Bars staff still={!loading} /> : <StaffBody sections={sections} today={!other} onOpen={onOpen} onCreate={onCreate} onHold={onHold}
+        onReorder={onStaffOrder && !other && !flying ? reorderStaff : undefined} onLift={() => setStill({ sections, rev: orderRev })} onEnd={() => setStill(null)} />}
     </Section>
   );
 
