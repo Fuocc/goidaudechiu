@@ -66,11 +66,12 @@ test('hoàn tác ghi chú: chỉ gửi ghi chú, không gửi giờ', () => {
   assert.deepEqual(p, { notes: 'cũ' });
 });
 
-test('hoàn tác đổi tên hồ sơ khách: gửi customer_update với tên cũ', () => {
-  const after = { ...saved, customers: { ...cust, name: 'Chị Thúy Vy' } };
+test('hoàn tác đổi tên: chỉ trả tên của lịch, không đụng hồ sơ khách (chủ 30/12)', () => {
+  const after = { ...saved, temporary_name: 'Chị Thúy Vy' };
   const p = undoPayload(saved, after, after);
-  assert.deepEqual(p.customer_update, { phone: cust.phone, email: cust.email, habits: cust.habits, name: 'Chị Thúy', only: ['name'] });
-  assert.equal(p.customer_id, 'c1');
+  assert.deepEqual([p.customer_id, p.temporary_name, p.customer_update], ['c1', null, undefined]);
+  const again = undoPayload(after, { ...saved, temporary_name: 'Vy' }, { ...saved, temporary_name: 'Vy' });
+  assert.deepEqual([again.customer_id, again.temporary_name], ['c1', 'Chị Thúy Vy']);
 });
 
 test('hoàn tác chọn khách / khách lạ / tên riêng: trả khách và tên riêng cũ', () => {

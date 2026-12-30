@@ -61,11 +61,33 @@ test('tên: lịch đã gắn khách khác, hoặc hồ sơ đã đổi tên →
   assert.deepEqual([other.customer('c1').name, other.customer('c2').name, renamed.customer('c1').name], ['Chị Hoa', 'Chị Lan', 'Hoa Lê']);
 });
 
-test('đổi tên chỉ gửi tên → SĐT, email, thói quen của hồ sơ giữ bản đang lưu', async () => {
+test('app bản cũ đổi tên hồ sơ → tên riêng của lịch, hồ sơ không đổi ô nào (chủ 30/12)', async () => {
   const db = setup();
   Object.assign(db.customer('c1'), { phone: '0999', habits: 'mới' });
   assert.equal((await save(db, { customer_id: 'c1', temporary_name: null, customer_update: { name: 'Hoa Mai' }, scope: 'group' })).ok, true);
-  assert.deepEqual(db.customer('c1'), { id: 'c1', name: 'Hoa Mai', phone: '0999', email: 'h@x.vn', habits: 'mới' });
+  assert.deepEqual(db.customer('c1'), { id: 'c1', name: 'Chị Hoa', phone: '0999', email: 'h@x.vn', habits: 'mới' });
+  assert.deepEqual(db.all().map(b => [b.customer_id, b.temporary_name]), [['c1', 'Hoa Mai'], ['c1', 'Hoa Mai']]);
+});
+
+test('app bản cũ đổi tên lần nữa, và "Hoàn tác" của nó: không bị từ chối nhầm; về tên hồ sơ thì bỏ tên riêng', async () => {
+  const db = setup();
+  const rename = (name, from) => save(db, { customer_id: 'c1', temporary_name: null, customer_update: { name, only: ['name'] }, scope: 'booking', seen: [{ id: 'b1', customer_id: 'c1', temporary_name: '', customer_name: from }] });
+  assert.equal((await rename('Hoa Mai', 'Chị Hoa')).ok, true);
+  assert.equal((await rename('Hoa Mai Lan', 'Hoa Mai')).ok, true); // app cũ tưởng "Hoa Mai" nằm trong hồ sơ
+  assert.deepEqual([db.row('b1').customer_id, db.row('b1').temporary_name], ['c1', 'Hoa Mai Lan']);
+  assert.equal((await rename('Muộn', 'Hoa Mai')).code, 'FIELD_CHANGED');
+  assert.equal((await rename('Chị Hoa', 'Hoa Mai Lan')).ok, true);
+  assert.equal(db.row('b1').temporary_name, null);
+  assert.equal(db.customer('c1').name, 'Chị Hoa');
+});
+
+test('app mới gửi thẳng temporary_name: vẫn gắn khách, trùng tên hồ sơ → bỏ tên riêng', async () => {
+  const db = setup();
+  assert.equal((await save(db, { customer_id: 'c1', temporary_name: 'Hoa Mai', scope: 'booking' })).ok, true);
+  assert.deepEqual([db.row('b1').customer_id, db.row('b1').temporary_name, db.row('b2').temporary_name], ['c1', 'Hoa Mai', 'Bé Na']);
+  assert.equal((await save(db, { customer_id: 'c1', temporary_name: ' Chị  Hoa ', scope: 'booking' })).ok, true);
+  assert.equal(db.row('b1').temporary_name, null);
+  assert.equal(db.customer('c1').name, 'Chị Hoa');
 });
 
 test('màn máy tính vẫn gửi đủ hồ sơ: xóa email / thói quen được như trước', async () => {
@@ -113,7 +135,7 @@ test('customer_update.only: chỉ ghi các ô được nêu, phần gửi kèm (
   const db = setup();
   assert.equal((await save(db, { customer_id: 'c1', temporary_name: null, customer_update: cu, scope: 'group' })).ok, true);
   const { name, phone, email, habits } = db.customer('c1');
-  assert.deepEqual({ name, phone, email, habits }, { name: 'Hoa Mai', phone: '0913', email: 'h@x.vn', habits: 'nước ấm' });
+  assert.deepEqual({ name, phone, email, habits }, { name: 'Chị Hoa', phone: '0913', email: 'h@x.vn', habits: 'nước ấm' });
   for (const only of [[], 'name', ['role'], ['name', 'id'], ['__proto__'], [null], {}, null]) {
     assert.match(staffChange({ customer_id: 'c1', customer_update: { ...cu, only } }).error || '', /only/, JSON.stringify(only));
   }

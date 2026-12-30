@@ -1,5 +1,5 @@
 // Tự lưu trên màn Chỉnh lịch (điện thoại): câu thông báo sau khi lưu và dữ liệu cho nút "Hoàn tác".
-import { renameProfile, savedPayload } from './contactSave.js';
+import { savedPayload } from './contactSave.js';
 import { initialServiceIds, sameList, changeLines } from './serviceList.js';
 import { editChangeLines, dateLabel, hm12, range12 } from './editBooking.js';
 
@@ -48,19 +48,13 @@ export function undoPayload(before, after, current, { scope } = {}) {
     changed = true;
   }
 
-  if (customerOf(before) !== customerOf(after) || (before.temporary_name || null) !== (after.temporary_name || null)) {
+  const relinked = customerOf(before) !== customerOf(after);
+  // Chỉ đổi tên, mà lịch đã sang khách khác từ lúc đó: tên cũ không phải của người kia, không trả lại
+  const renamed = (before.temporary_name || null) !== (after.temporary_name || null) && customerOf(current) === customerOf(after);
+  if (relinked || renamed) {
     p.customer_id = customerOf(before);
     p.temporary_name = before.temporary_name || null;
     changed = true;
-  } else if (customerOf(before) && before.customers && after.customers && before.customers.name !== after.customers.name) {
-    // Lịch đã sang khách khác từ lúc đó: trả tên cũ lại là đổi nhầm hồ sơ của người kia
-    if (customerOf(current) === customerOf(after)) {
-      p.customer_id = customerOf(current);
-      p.temporary_name = current.temporary_name || null;
-      // Đã đổi tên hồ sơ khách → đổi lại tên cũ; các ô khác của hồ sơ không gửi nên máy chủ giữ nguyên
-      p.customer_update = renameProfile(current.customers || before.customers, before.customers.name);
-      changed = true;
-    }
   }
 
   if (!changed) return null;

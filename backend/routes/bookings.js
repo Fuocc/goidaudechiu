@@ -772,7 +772,7 @@ router.post('/', bookingRateLimiter, async (req, res) => {
 
     // 3) Find or create customer
     let customer = null;
-    // Khách online gõ SĐT đã có hồ sơ: hồ sơ giữ nguyên, tên khách gõ ghi riêng trên lịch (xem lib/publicBooking.js)
+    // Đã có hồ sơ: tên hồ sơ giữ nguyên, tên gõ khác đi thì ghi riêng trên lịch (xem lib/publicBooking.js)
     let visitorName = {};
     if (!isTemporary) {
       if (req.body.customer_id) {
@@ -800,13 +800,11 @@ router.post('/', bookingRateLimiter, async (req, res) => {
         }
       }
 
-      if (customer && isPublic) {
+      if (customer) {
         visitorName = { temporary_name: ownName(customer_name, customer) };
-      } else if (customer) {
-        // Update customer info if changed
-        if (customer_name !== customer.name || (customer_email && customer_email !== customer.email)) {
-          const updateData = { name: customer_name };
-          if (customer_email) updateData.email = customer_email;
+        // Nhân viên gõ email mới thì vẫn cập nhật hồ sơ; khách online không sửa được gì
+        if (!isPublic && customer_email && customer_email !== customer.email) {
+          const updateData = { email: customer_email };
           const { data: updated } = await supabase
             .from('customers')
             .update(updateData)

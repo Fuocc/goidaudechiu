@@ -81,16 +81,17 @@ test('chọn khách đặt khác cho cả nhóm → hoàn tác trả lại tên 
   assert.deepEqual(col(db, 'customer_id'), ['c1', null, 'c1']);
 });
 
-test('đổi tên khách đặt của nhóm → hoàn tác trả tên cũ trong hồ sơ, phần khác của hồ sơ giữ nguyên', async () => {
+test('đổi tên khách đặt của nhóm: hồ sơ không đổi tên; hoàn tác trả tên riêng cũ của từng khách (chủ 30/12)', async () => {
   const body = { customer_id: 'c1', temporary_name: null, customer_update: { name: 'Hoa Mai', phone: '0913', email: '', habits: '' }, scope: 'group' };
   const db = group();
-  const r = await run(db, body, () => { assert.equal(db.customer('c1').name, 'Hoa Mai'); db.customer('c1').habits = 'nước ấm'; });
-  assert.deepEqual([db.customer('c1').name, db.customer('c1').habits, r.customer], ['Chị Hoa', 'nước ấm', 'restored']);
+  await run(db, body, () => {
+    assert.equal(db.customer('c1').name, 'Chị Hoa');
+    assert.deepEqual(col(db, 'temporary_name'), ['Hoa Mai', 'Hoa Mai', 'Hoa Mai']);
+    assert.deepEqual(col(db, 'customer_id'), ['c1', 'c1', 'c1']);
+  });
+  assert.equal(db.customer('c1').name, 'Chị Hoa');
   assert.deepEqual(col(db, 'temporary_name'), [null, 'Bé Na', null]);
-
-  const later = group();
-  const r2 = await run(later, body, () => { later.customer('c1').name = 'Tên mới nữa'; });
-  assert.deepEqual([later.customer('c1').name, r2.customer], ['Tên mới nữa', 'changed']);
+  assert.deepEqual(col(db, 'customer_id'), ['c1', null, 'c1']);
 });
 
 test('chữ ký gồm cả ô được hoàn tác và hồ sơ khách: sửa thì bị từ chối', async () => {

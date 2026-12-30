@@ -356,15 +356,15 @@ test('Cả nhóm + đổi khách đặt → mọi khách cùng khách đặt m�
   assert.equal(linked.B.set.temporary_name, null, 'B về lại khách đặt chung');
 
   const plan = planChange({ booking: groupA(), customer: mia, group: [groupB()], service: service(), scope: 'group', change: { ...slotA, customer_update: miaUpdate({ phone: '0902222222' }) } });
-  assert.deepEqual(plan.customerUpdate, { id: 'c1', data: { name: 'Miss Mia', phone: '0902222222', email: '', habits: null } });
+  assert.deepEqual(plan.customerUpdate, { id: 'c1', data: { phone: '0902222222', email: '', habits: null } });
   // docs/booking-rules.md › Contact (24/10): chỉ sửa SĐT → không gắn lại khách, hồ sơ chung đã đủ
   assert.equal('customer_id' in byId(plan).B.set, false);
 });
 
-test('Chỉ khách này + đổi tên → khách này có tên riêng (tách khỏi khách đặt), hồ sơ khách đặt giữ nguyên', () => {
+test('Chỉ khách này + đổi tên → khách này có tên riêng, vẫn gắn khách đặt, hồ sơ giữ nguyên (chủ 30/12)', () => {
   const plan = planChange({ booking: groupA(), customer: mia, group: [groupB()], service: service(), scope: 'booking', change: { ...slotA, customer_update: miaUpdate({ name: 'Chị Lan' }) } });
   const t = only(plan);
-  assert.equal(t.set.customer_id, null);
+  assert.equal(t.set.customer_id, 'c1');
   assert.equal(t.set.temporary_name, 'Chị Lan');
   assert.equal(plan.customerUpdate, null, 'không sửa hồ sơ Miss Mia');
 });
@@ -376,10 +376,11 @@ test('Chỉ khách này + đổi SĐT / email / thói quen của khách đặt c
   }
 });
 
-test('lịch lẻ + sửa hồ sơ khách → sửa hồ sơ như cũ', () => {
+test('lịch lẻ + app bản cũ đổi tên hồ sơ → chỉ là tên riêng của lịch (chủ 30/12)', () => {
   const plan = planChange({ booking: booking(), customer: mia, service: service(), change: { ...sameSlot, customer_update: miaUpdate({ name: 'Mia Nguyễn' }) } });
-  assert.equal(plan.customerUpdate.data.name, 'Mia Nguyễn');
+  assert.equal(plan.customerUpdate, null);
   assert.equal(only(plan).set.customer_id, 'c1');
+  assert.equal(only(plan).set.temporary_name, 'Mia Nguyễn');
 });
 
 test('Cả nhóm chỉ đổi ghi chú → ghi chú nội bộ của khách khác giữ nguyên; chỉ đổi ghi chú nội bộ → ghi chú của khách khác giữ nguyên', () => {
@@ -403,11 +404,13 @@ test('Cả nhóm chỉ sửa SĐT / email / thói quen của khách đặt → s
   assert.equal('temporary_name' in b.set, false);
 });
 
-test('Cả nhóm đổi tên khách đặt → mọi khách gắn lại khách đặt, kể cả khách có tên riêng', () => {
+test('Cả nhóm đổi tên khách đặt → mọi khách gắn lại khách đặt và mang tên mới, kể cả khách có tên riêng; hồ sơ giữ nguyên (chủ 30/12)', () => {
   const lan = groupB({ customer_id: null, temporary_name: 'Chị Lan' });
   const plan = planChange({ booking: groupA(), customer: mia, group: [lan], service: service(), scope: 'group', change: { ...slotA, customer_update: miaUpdate({ name: 'Mia Nguyễn' }) } });
+  assert.equal(plan.customerUpdate, null);
   assert.equal(byId(plan).B.set.customer_id, 'c1');
-  assert.equal(byId(plan).B.set.temporary_name, null);
+  assert.equal(byId(plan).B.set.temporary_name, 'Mia Nguyễn');
+  assert.equal(byId(plan).A.set.temporary_name, 'Mia Nguyễn');
 });
 
 // --- Trạng thái + hủy (#13): hủy = status cancelled, đổi trạng thái theo "Cả nhóm / Chỉ khách này" ---

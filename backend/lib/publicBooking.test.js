@@ -181,16 +181,16 @@ test('khách mới: tạo hồ sơ như cũ, câu trả lời giống hệt khi 
   assert.equal(b.temporary_name, null);
 });
 
-test('nhân viên đăng nhập đặt lịch: như cũ, sửa được hồ sơ và nhận lại đủ lịch', async () => {
+test('nhân viên đăng nhập đặt lịch: tên gõ khác là tên riêng của lịch (chủ 30/12), email vẫn vào hồ sơ, nhận lại đủ lịch', async () => {
   staff = true;
   const res = await post(form({ customer_phone: '0900000001', customer_name: 'TEST · Lan Anh' }));
   assert.equal(res.status, 201);
   const body = await res.json();
-  assert.equal(body.customers.name, 'TEST · Lan Anh');
+  assert.equal(body.customers.name, LAN.name);
   assert.equal(body.customers.phone, '0900000001');
-  assert.equal(db.customers[0].name, 'TEST · Lan Anh');
+  assert.equal(db.customers[0].name, LAN.name);
   assert.equal(db.customers[0].email, 'nguoila@example.com');
-  assert.equal(db.bookings[0].temporary_name, null);
+  assert.equal(db.bookings[0].temporary_name, 'TEST · Lan Anh');
 });
 
 // Màn Chi tiết trên máy tính gửi lại mọi ô khi lưu: customer_update mang tên ĐANG HIỆN (tên khách gõ online).
@@ -225,12 +225,13 @@ test('nhân viên sửa SĐT: chỉ SĐT của hồ sơ đổi, tên hồ sơ v�
   assert.equal(db.bookings[0].temporary_name, 'TEST · Người lạ');
 });
 
-test('nhân viên tự gõ tên mới: đổi hồ sơ như cũ', async () => {
+test('nhân viên tự gõ tên mới: chỉ tên trên lịch đổi, hồ sơ giữ nguyên (chủ 30/12)', async () => {
   db.bookings.push(online('b1'));
   const r = await saveDetail({ cust: { name: 'TEST · Lan Anh' } });
   assert.equal(r.ok, true, JSON.stringify(r));
-  assert.equal(db.customers[0].name, 'TEST · Lan Anh');
-  assert.equal(db.bookings[0].temporary_name, null);
+  assert.deepEqual(db.customers, [LAN]);
+  assert.equal(db.bookings[0].customer_id, 'c1');
+  assert.equal(db.bookings[0].temporary_name, 'TEST · Lan Anh');
 });
 
 test('web gửi kèm lựa chọn từng khách hoặc "Đã tới" (#55) → bị bỏ qua hẳn', async () => {

@@ -20,6 +20,7 @@ The free Render plan sleeps when idle, so the first request after a while can ta
 - Also: from staging update 7 the phone sends the therapist only when it was changed there. An older backend (staging update 5, `b04417e`, `main` before this release) then refuses every new time or Service from the phone, with an English message ("employee_id are required"). Nothing wrong is saved, but staff can't move a booking.
 - Never roll back only the backend: that is the same broken pair.
 - Guard: a rename sends the whole profile plus `only: ['name']` (`contactSave.js`). It must be in before the live release. It is a safety net, not a reason to skip the order.
+- From 30/12 a rename in a booking no longer touches the profile: the phone sends only the booking's own name, so this guard isn't used by the new dashboard. The server still understands it for older app versions.
 - For live: one push to `main` must never release both at once.
 
 ## Data: staging uses live

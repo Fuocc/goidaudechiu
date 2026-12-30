@@ -48,8 +48,7 @@ export function resendState({ kind, seen, sent = [], rows, payload, own }) {
 function holds(kind, b, p) {
   const now = valueOf(kind, b);
   if (kind === 'notes') return now[0] === (p.notes || '');
-  return now[0] === (p.customer_id || '') && now[1] === (p.temporary_name || '')
-    && (!p.customer_update || now[2] === p.customer_update.name);
+  return now[0] === (p.customer_id || '') && now[1] === (p.temporary_name || '');
 }
 // Khác gì so với lúc bắt đầu gõ: changed = khách đã được sửa ở nơi khác, joined = khách mới vào nhóm, left = có khách rời nhóm
 export function groupDiff({ kind, seen, sent = [], rows, payload, own }) {

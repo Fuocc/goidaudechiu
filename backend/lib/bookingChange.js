@@ -96,7 +96,7 @@ function changeOf(body) {
 
 // Field không gửi (undefined) → giữ giá trị cũ của lịch
 const pick = (change, booking, key) => (change[key] !== undefined ? change[key] : booking[key]);
-// Lịch khách đặt online: lưu ở màn Chi tiết không chép tên khách gõ vào hồ sơ
+// Đổi tên trong lịch chỉ là tên riêng của lịch, không bao giờ vào hồ sơ khách
 const { keepOwnName } = require('./publicBooking');
 
 /**
@@ -105,11 +105,12 @@ const { keepOwnName } = require('./publicBooking');
  * @param customer hồ sơ khách đặt hiện tại { name, phone, email, habits } (khi có customer_update)
  * @returns {{ targets: { id, set, placementChanged }[], customerUpdate: { id, data } | null } | { scopeRequired: true, groupSize } | { refused }}
  *   targets[0] luôn là lịch đang sửa; các phần tử sau là khách cùng nhóm (chỉ các field áp cho cả nhóm đã đổi).
- *   customerUpdate: hồ sơ khách đặt cần sửa (null = không sửa).
+ *   customerUpdate: SĐT / email / thói quen của khách đặt cần sửa (null = không sửa); không bao giờ có tên.
  *   placementChanged: NV / chi nhánh / ngày / giờ thật sự đổi → phải qua booking engine;
  *   không đổi (VD chỉ sửa ghi chú) → ghi thẳng, lịch vốn đã chồng nhau vẫn lưu được.
  */
-function planChange({ booking, service, catalog = [], change, scope, group = [], customer = null }) {
+function planChange({ booking, service, catalog = [], change: asked, scope, group = [], customer = null }) {
+  const change = keepOwnName(booking, asked, customer);
   // Nhân viên gửi danh sách dịch vụ (service_ids, có thứ tự) — #38
   let list = null;
   if (change.service_ids !== undefined) {
@@ -129,8 +130,7 @@ function planChange({ booking, service, catalog = [], change, scope, group = [],
   const notesChanged = changed('notes');
   const internalNoteChanged = changed('internal_note');
   // Đổi khách đặt (chọn khách khác / đổi tên) → gắn lại mọi khách; chỉ sửa SĐT / email / thói quen → chỉ sửa hồ sơ
-  const contactLinkChanged = changed('customer_id') || changed('temporary_name')
-    || (!!change.customer_update && (change.customer_update.name || null) !== (customer?.name || null));
+  const contactLinkChanged = changed('customer_id') || changed('temporary_name');
   const contactChanged = contactLinkChanged || !!change.customer_update;
   const groupWideChanged = timingChanged || serviceChanged || branchChanged || notesChanged || internalNoteChanged || contactChanged;
 
@@ -181,18 +181,17 @@ function planChange({ booking, service, catalog = [], change, scope, group = [],
     || set.booking_date !== booking.booking_date
     || startChanged
     || toMinutes(end_time) !== toMinutes(booking.end_time);
-  // Sửa hồ sơ khách đặt (cùng cách ghi với PUT /customers/:id). Nhóm + "Chỉ khách này": đổi tên → khách này
-  // có tên riêng (tách khỏi khách đặt, hồ sơ giữ nguyên); SĐT / email / thói quen là của cả nhóm → từ chối.
+  // Sửa hồ sơ khách đặt (cùng cách ghi với PUT /customers/:id). Nhóm + "Chỉ khách này":
+  // SĐT / email / thói quen là của cả nhóm → từ chối.
   let customerUpdate = null;
   const cu = change.customer_update;
   if (cu && typeof cu === 'object' && set.customer_id) {
-    const data = { name: cu.name, phone: cu.phone, email: cu.email, habits: cu.habits || null };
+    const data = { phone: cu.phone, email: cu.email, habits: cu.habits || null };
     if (others.length && scope === 'booking') {
       const same = (k) => (data[k] || null) === (customer?.[k] || null);
       if (!same('phone') || !same('email') || !same('habits')) {
         return { refused: 'SĐT / email / thói quen là của khách đặt (cả nhóm) — hãy chọn "Cả nhóm".' };
       }
-      if (!same('name')) Object.assign(set, { customer_id: null, temporary_name: data.name });
     } else {
       customerUpdate = { id: set.customer_id, data };
     }
@@ -492,14 +491,15 @@ async function changeBooking(supabase, { source, bookingId, scope, change, seen,
   // Hồ sơ khách đặt hiện tại — để biết lần sửa hồ sơ có đổi tên / SĐT… không
   let customer = null;
   const customerId = pick(change, booking, 'customer_id');
-  if (change.customer_update && customerId) {
+  const newName = change.temporary_name && (change.temporary_name !== booking.temporary_name || customerId !== booking.customer_id);
+  if ((change.customer_update || newName) && customerId) {
     const { data: cust, error: custLoadErr } = await supabase
       .from('customers').select('id, name, phone, email, habits').eq('id', customerId).single();
     if (custLoadErr || !cust) return fail(404, 'Customer not found');
     // Điện thoại chỉ gửi tên: ô nào của hồ sơ không gửi thì giữ bản đang lưu, không phải bản lúc mở màn
-    const sent = Object.fromEntries(Object.entries(change.customer_update).filter(([, v]) => v !== undefined));
-    const { id: _id, ...saved } = cust;
-    change = keepOwnName(booking, { ...change, customer_update: { ...saved, ...sent } }, cust);
+    const sent = Object.fromEntries(Object.entries(change.customer_update || {}).filter(([, v]) => v !== undefined));
+    const { id: _id, name: _name, ...saved } = cust;
+    if (change.customer_update) change = { ...change, customer_update: { ...saved, ...sent } };
     customer = cust;
   }
 
@@ -578,7 +578,7 @@ async function changeBooking(supabase, { source, bookingId, scope, change, seen,
     if (custErr) return fail(400, `Không cập nhật được thông tin khách: ${custErr.message}`);
     customerRollback = {
       id: customer.id,
-      data: { name: customer.name, phone: customer.phone, email: customer.email, habits: customer.habits }
+      data: { phone: customer.phone, email: customer.email, habits: customer.habits }
     };
   }
 
@@ -696,7 +696,7 @@ function savedAlready({ booking, group, base, service, catalog, change, scope, c
 }
 
 // Có lịch nào trong seen đã khác lúc người dùng bắt đầu gõ không (lịch không còn cũng là khác).
-// Khách có tên riêng: không xét tên trong hồ sơ, đó là tên của khách đặt.
+// Tên: so tên đang hiện (tên riêng, không có thì tên hồ sơ). App bản cũ vừa đổi tên thì tưởng tên đó nằm trong hồ sơ.
 async function fieldChanged(supabase, seen) {
   const { data, error } = await supabase.from('bookings')
     .select('id, notes, customer_id, temporary_name, customers(name)').in('id', seen.map(v => v.id));
@@ -705,7 +705,9 @@ async function fieldChanged(supabase, seen) {
   return seen.some(v => {
     const now = byId.get(v.id);
     if (!now) return true;
-    const values = { notes: now.notes, customer_id: now.customer_id, temporary_name: now.temporary_name, customer_name: now.temporary_name ? null : now.customers?.name };
+    const named = 'temporary_name' in v || 'customer_name' in v;
+    if (named && (v.temporary_name || v.customer_name || null) !== (now.temporary_name || now.customers?.name || null)) return true;
+    const values = { notes: now.notes, customer_id: now.customer_id };
     return Object.keys(values).some(k => v[k] !== undefined && (v[k] || null) !== (values[k] || null));
   });
 }

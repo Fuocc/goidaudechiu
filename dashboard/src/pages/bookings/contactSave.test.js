@@ -19,14 +19,15 @@ test('ghi chú không đổi → không lưu', () => {
   assert.equal(contactSave(linked, { notes: 'cũ' }), null);
 });
 
-test('đổi tên khách quen → đổi hồ sơ khách, thông báo có tên mới', () => {
+test('đổi tên khách quen → tên riêng của lịch, vẫn gắn khách, hồ sơ giữ nguyên (chủ 30/12)', () => {
   const r = contactSave(linked, { name: 'Chị Thúy Vy' });
   assert.equal(r.payload.customer_id, 'c1');
-  assert.equal(r.payload.temporary_name, null);
-  const { phone, email, habits } = linked.customers;
-  // máy chủ mới chỉ ghi ô trong only; máy chủ cũ không biết only, ghi cả hồ sơ nên phải có đủ các ô kia
-  assert.deepEqual(r.payload.customer_update, { phone, email, habits, name: 'Chị Thúy Vy', only: ['name'] });
+  assert.equal(r.payload.temporary_name, 'Chị Thúy Vy');
+  assert.equal(r.payload.customer_update, undefined);
   assert.match(r.toast, /Chị Thúy Vy/);
+  // gõ lại đúng tên hồ sơ → bỏ tên riêng
+  const back = contactSave({ ...linked, temporary_name: 'Chị Thúy Vy' }, { name: linked.customers.name });
+  assert.deepEqual([back.payload.customer_id, back.payload.temporary_name], ['c1', null]);
 });
 
 test('đổi tên khách lạ → tên riêng của lịch', () => {
@@ -49,10 +50,10 @@ test('một khách trong nhóm (E3): gửi scope booking; đổi tên = tên ri�
   assert.equal(r.payload.customer_update, undefined);
 });
 
-test('cả nhóm (G1): gửi scope group; đổi tên khách đặt = đổi hồ sơ', () => {
+test('cả nhóm (G1): gửi scope group; đổi tên khách đặt = tên của các lịch trong nhóm (chủ 30/12)', () => {
   const r = contactSave(linked, { name: 'Chị Thúy Vy' }, { inGroup: true, group: true });
   assert.equal(r.payload.scope, 'group');
-  assert.equal(r.payload.customer_update.name, 'Chị Thúy Vy');
+  assert.deepEqual([r.payload.customer_id, r.payload.temporary_name, r.payload.customer_update], ['c1', 'Chị Thúy Vy', undefined]);
   const n = contactSave(linked, { notes: 'mới' }, { inGroup: true, group: true });
   assert.equal(n.payload.scope, 'group');
 });

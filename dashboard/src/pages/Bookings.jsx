@@ -1369,26 +1369,24 @@ function Bookings() {
     // 1. Update Booking
     const bookingUpdate = { ...buildPlacementUpdate(), employee_id: detailEdit.employee_id || null, notes: detailEdit.notes, customer_id: detailEdit.customer_id || null };
 
-    if (!bookingUpdate.customer_id && detailEdit.customer_name) {
-      bookingUpdate.temporary_name = detailEdit.customer_name;
-    } else {
-      bookingUpdate.temporary_name = null;
-    }
-
-    // 2. Cùng khách nhưng thông tin khách đổi → gửi kèm customer_update trong CÙNG request
-    // (backend cập nhật khách + lịch, lỗi thì hoàn lại thông tin khách — không còn cập nhật nửa vời)
+    // Tên trong lịch chỉ là của lịch này, hồ sơ khách không đổi tên theo (chủ 30/12). Trùng tên hồ sơ → không cần tên riêng
     const cust = detailModal.customers;
+    const sameCustomer = !!cust && bookingUpdate.customer_id === cust.id;
+    bookingUpdate.temporary_name = (sameCustomer && detailEdit.customer_name === cust.name ? null : detailEdit.customer_name) || null;
+
+    // 2. Cùng khách nhưng SĐT / email / thói quen đổi → gửi kèm customer_update trong CÙNG request
+    // (backend cập nhật khách + lịch, lỗi thì hoàn lại thông tin khách — không còn cập nhật nửa vời)
     if (bookingUpdate.customer_id && cust && (
-      detailEdit.customer_name !== cust.name ||
       detailEdit.customer_phone !== (cust.phone || '') ||
       detailEdit.customer_habits !== (cust.habits || '') ||
       detailEdit.customer_email !== (cust.email || '')
     )) {
       bookingUpdate.customer_update = {
-        name: detailEdit.customer_name,
+        name: sameCustomer ? cust.name : detailEdit.customer_name, // chỉ cho máy chủ cũ, thiếu là xóa tên
         phone: detailEdit.customer_phone,
         email: detailEdit.customer_email,
-        habits: detailEdit.customer_habits
+        habits: detailEdit.customer_habits,
+        only: ['phone', 'email', 'habits']
       };
     }
     return bookingUpdate;
@@ -1626,7 +1624,7 @@ function Bookings() {
   const autoSaveContact = async (from, change, opts, n, sameUser, typed, failed, line) => {
     const attempt = typed?.attempt;
     const bk = autoSaves.latest(from);
-    // Chính máy này vừa gắn khách khác trong lúc tên còn chờ: lưu nữa là đổi nhầm hồ sơ của người kia
+    // Chính máy này vừa gắn khách khác trong lúc tên còn chờ: tên đó không phải của người kia
     if (change.name !== undefined && movedOn(attempt?.start, from, bk)) {
       forgetTry(attempt);
       phoneToast(`Khách của lịch này vừa đổi, chưa lưu tên "${change.name}"`, { copy: true });
@@ -1647,8 +1645,7 @@ function Bookings() {
     const p = r.payload;
     const customers = change.customer ? change.customer
       : change.walkIn ? null
-        : p.customer_update ? { ...(bk.customers || {}), name: p.customer_update.name }
-          : bk.customers;
+        : bk.customers;
     const fields = change.notes !== undefined ? { notes: p.notes }
       : { customer_id: p.customer_id, temporary_name: p.temporary_name, customers };
     try {

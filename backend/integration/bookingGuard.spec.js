@@ -252,7 +252,8 @@ describe('Nhân viên / admin trên dashboard', () => {
     assert.equal(confirmed.data.oldBooking?.employee_id, b.id, 'response phải có oldBooking (trạng thái trước khi sửa)');
     assert.deepEqual(confirmed.data.group_updated_ids, []);
     const { data: afterSave } = await h.supabase.from('customers').select('name, habits').eq('id', customer.id).single();
-    assert.equal(afterSave.name, h.TEST_PREFIX + 'Mia mới');
+    assert.equal(afterSave.name, h.TEST_PREFIX + 'Mia', 'đổi tên trong lịch không đổi tên hồ sơ (chủ 30/12)');
+    assert.equal(confirmed.data.temporary_name, h.TEST_PREFIX + 'Mia mới');
     assert.equal(afterSave.habits, 'Thích nước ấm');
   });
 
@@ -970,11 +971,11 @@ describe('Nhân viên đổi field áp cho cả nhóm', () => {
     });
     assert.equal(all.status, 200, JSON.stringify(all.data));
     const { data: profile } = await h.supabase.from('customers').select('name, phone').eq('id', mia.id).single();
-    assert.equal(profile.name, h.TEST_PREFIX + 'Mia Nguyễn');
+    assert.equal(profile.name, h.TEST_PREFIX + 'Mia', 'hồ sơ không đổi tên (chủ 30/12)');
     assert.equal(profile.phone, phone);
     for (const row of [await rowOf(a.id), await rowOf(b.id)]) {
       assert.equal(row.customer_id, mia.id);
-      assert.equal(row.temporary_name, null);
+      assert.equal(row.temporary_name, h.TEST_PREFIX + 'Mia Nguyễn');
     }
 
     const own = await h.staffUpdate(await rowOf(a.id), {
@@ -984,10 +985,11 @@ describe('Nhân viên đổi field áp cho cả nhóm', () => {
     assert.equal(own.status, 200, JSON.stringify(own.data));
     const [rowA, rowB] = [await rowOf(a.id), await rowOf(b.id)];
     assert.equal(rowA.temporary_name, h.TEST_PREFIX + 'Lan', 'A có tên riêng');
-    assert.equal(rowA.customer_id, null);
+    assert.equal(rowA.customer_id, mia.id, 'A vẫn gắn khách đặt');
     assert.equal(rowB.customer_id, mia.id, 'B vẫn là khách của Mia');
+    assert.equal(rowB.temporary_name, h.TEST_PREFIX + 'Mia Nguyễn');
     const { data: after } = await h.supabase.from('customers').select('name').eq('id', mia.id).single();
-    assert.equal(after.name, h.TEST_PREFIX + 'Mia Nguyễn', 'hồ sơ Mia giữ nguyên');
+    assert.equal(after.name, h.TEST_PREFIX + 'Mia', 'hồ sơ Mia giữ nguyên');
   });
 
   test('đổi chi nhánh và để trống NV → tự xếp người rảnh của chi nhánh mới (không lưu chưa xếp NV)', T, async () => {

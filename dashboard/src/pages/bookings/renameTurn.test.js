@@ -63,7 +63,8 @@ test('the same customer still gets renamed, also twice in a row', async () => {
   const one = p.save({ name: 'Chị Huỳnh' }, linkedTo(a), typed), two = p.save({ name: 'Chị Huỳnh Mai' }, linkedTo(a), typed);
   await p.land(); await p.land();
   assert.deepEqual([await one, await two], [true, true]);
-  assert.deepEqual(p.sent.map(x => x.customer_update.name), ['Chị Huỳnh', 'Chị Huỳnh Mai']);
+  assert.ok(p.sent.every(x => x.customer_id === 'c1' && !x.customer_update));
+  assert.deepEqual(p.sent.map(x => x.temporary_name), ['Chị Huỳnh', 'Chị Huỳnh Mai']);
 });
 
 test('naming a guest who has just been made a walk-in still works', async () => {
@@ -77,7 +78,22 @@ test('naming a guest who has just been made a walk-in still works', async () => 
 
 test('"Hoàn tác" of a rename, pressed after another customer was linked, leaves that customer alone', () => {
   const at = c => ({ ...linkedTo(c), service_id: 's', service_list: [{ service_id: 's' }], start_time: '16:00:00', end_time: '17:00:00' });
-  const renamed = { ...a, name: 'Chị Huỳnh' };
-  assert.equal(undoPayload(at(a), at(renamed), at(b)), null);
-  assert.equal(undoPayload(at(a), at(renamed), at(renamed)).customer_update.name, 'Chị Huynh');
+  const renamed = { ...at(a), temporary_name: 'Chị Huỳnh' };
+  assert.equal(undoPayload(at(a), renamed, at(b)), null);
+  assert.equal(undoPayload(at(a), renamed, renamed).temporary_name, null);
+});
+
+test('desktop: a new name is only the booking\'s own; the customer keeps hers, phone and habits still go to the profile (owner 30/12)', () => {
+  const cust = { id: 'c1', name: 'Chị Hoa', phone: '0913', email: '', habits: '' };
+  const save = (edit, own = null) => new Function('detailModal', 'detailEdit', 'buildPlacementUpdate', `return (${bodyOf('buildDetailUpdate')})()`)(
+    { customers: cust, customer_id: 'c1', temporary_name: own },
+    { customer_id: 'c1', customer_name: own || cust.name, customer_phone: '0913', customer_email: '', customer_habits: '', notes: '', ...edit }, () => ({}));
+  const pick = p => [p.customer_id, p.temporary_name, p.customer_update];
+  assert.deepEqual(pick(save({})), ['c1', null, undefined]);
+  assert.deepEqual(pick(save({ customer_name: 'Bạn chị Hoa' })), ['c1', 'Bạn chị Hoa', undefined]);
+  assert.deepEqual(pick(save({ notes: 'x' }, 'Bạn chị Hoa')), ['c1', 'Bạn chị Hoa', undefined]);
+  assert.deepEqual(pick(save({ customer_name: 'Chị Hoa' }, 'Bạn chị Hoa')), ['c1', null, undefined]);
+  const p = save({ customer_name: 'Bạn chị Hoa', customer_phone: '0988' });
+  assert.equal(p.temporary_name, 'Bạn chị Hoa');
+  assert.deepEqual(p.customer_update, { name: 'Chị Hoa', phone: '0988', email: '', habits: '', only: ['phone', 'email', 'habits'] });
 });

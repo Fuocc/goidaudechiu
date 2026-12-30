@@ -47,7 +47,8 @@ function toBookingChange(params, booking, { userTexts, contact } = {}) {
     delete change.service_id;
   }
   if (contact?.customerId) Object.assign(change, { customer_id: contact.customerId, temporary_name: null });
-  else if (contact?.temporaryName) Object.assign(change, { customer_id: null, temporary_name: contact.temporaryName });
+  // Không thấy hồ sơ nào: chỉ là tên của lịch này, đang gắn khách nào thì vẫn gắn khách đó
+  else if (contact?.temporaryName) change.temporary_name = contact.temporaryName;
   // Lời người dùng không nói giờ → bỏ giờ model tự đặt, báo lại để AI nói lý do. "Vẫn lưu" gửi lại cũng lọc y vậy
   // (token được cấp trên tham số đã lọc → phải lọc giống vậy mới khớp)
   let ignoredStartTime;

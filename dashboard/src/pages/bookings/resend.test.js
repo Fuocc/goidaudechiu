@@ -32,14 +32,14 @@ test('cả nhóm: xét từng khách; có khách mới vào hoặc rời nhóm t
 
 test('tên khách: máy khác đã gắn khách khác, hoặc đổi tên hồ sơ → không gửi, không đổi nhầm hồ sơ người khác', () => {
   const seen = seenValues([g1], 'contact');
-  const payload = { customer_id: 'c1', temporary_name: null, customer_update: { name: 'Hoa Mai' } };
+  const payload = { customer_id: 'c1', temporary_name: 'Hoa Mai' };
   const state = rows => resendState({ kind: 'contact', seen, rows, payload });
   assert.equal(state([g1]), 'send');
   assert.equal(state([{ ...g1, notes: 'khác' }]), 'send');
   assert.equal(state([{ ...g1, customer_id: 'c2', customers: lan }]), 'changed');
   assert.equal(state([{ ...g1, customers: { ...hoa, name: 'Hoa Lê' } }]), 'changed');
   assert.equal(state([{ ...g1, temporary_name: 'Bạn chị Hoa' }]), 'changed');
-  assert.equal(state([{ ...g1, customers: { ...hoa, name: 'Hoa Mai' } }]), 'saved');
+  assert.equal(state([{ ...g1, temporary_name: 'Hoa Mai' }]), 'saved');
   assert.equal(resendState({ kind: 'contact', seen: seenValues([g2], 'contact'), rows: [{ ...g2, temporary_name: 'Bé Nam' }], payload: { customer_id: null, temporary_name: 'Bé Nam' } }), 'saved');
 });
 
@@ -54,9 +54,9 @@ test('bản đã gửi trước đó (quá giờ nhưng máy chủ có lưu) là
   const longer = rows => resendState({ kind: 'notes', seen, sent: [{ notes: 'ít' }], rows, payload: { notes: 'ít dầu' } });
   assert.equal(longer([{ ...g1, notes: 'ít' }]), 'send');
   assert.equal(longer([{ ...g1, notes: 'ít hơn' }]), 'changed');
-  const rename = { customer_id: 'c1', temporary_name: null, customer_update: { name: 'Hoa Mai' } };
-  assert.equal(resendState({ kind: 'contact', seen: seenValues([g1], 'contact'), sent: [rename], rows: [{ ...g1, customers: { ...hoa, name: 'Hoa Mai' } }],
-    payload: { ...rename, customer_update: { name: 'Hoa Mai Lan' } } }), 'send');
+  const rename = { customer_id: 'c1', temporary_name: 'Hoa Mai' };
+  assert.equal(resendState({ kind: 'contact', seen: seenValues([g1], 'contact'), sent: [rename], rows: [{ ...g1, temporary_name: 'Hoa Mai' }],
+    payload: { ...rename, temporary_name: 'Hoa Mai Lan' } }), 'send');
 });
 
 test('khách có tên riêng: hồ sơ khách đặt đổi tên thì không tính là khách đó đã sửa', () => {

@@ -152,9 +152,9 @@ test('Contact đã khớp hồ sơ → gắn customer_id, bỏ tên riêng; ghi 
   assert.equal(change.notes, undefined);
 });
 
-test('Contact không khớp hồ sơ → tên riêng, bỏ gắn hồ sơ; ghi chú không đổi', () => {
+test('Contact không khớp hồ sơ → tên riêng của lịch, vẫn gắn khách cũ (chủ 30/12); ghi chú không đổi', () => {
   const { change } = toBookingChange({ customer_name: 'Chị Linh' }, booking({ customer_id: 'c9' }), { contact: { temporaryName: 'Chị Linh' } });
-  assert.equal(change.customer_id, null);
+  assert.equal('customer_id' in change, false);
   assert.equal(change.temporary_name, 'Chị Linh');
   assert.equal(change.notes, undefined);
 });
