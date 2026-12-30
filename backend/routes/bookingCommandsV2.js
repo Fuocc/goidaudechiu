@@ -12,9 +12,9 @@ const { changeBooking, changeStatus, reassignEmployee } = require('../lib/bookin
 const { asksToRestore, toBookingChange, normalizeScope, guestChoice, matchContact, bareName, serviceGuestChoice, aiChoices, closestServices, toCreateServices, daysSeen } = require('../lib/aiBookingChange');
 const { SERVICE_LIST_SELECT, withServiceList, serviceNames } = require('../lib/serviceList');
 const { placeBookings, withMessages, summarizeConflicts } = require('../lib/bookingEngine');
-const { findByName, nameMismatch, bothNames, otherFits } = require('../lib/bookingNames');
+const { findByName, nameMismatch, bothNames, otherFits, nameInCommand, plainName } = require('../lib/bookingNames');
 const { branchDayHours } = require('../lib/branchHours');
-const { issueConfirmToken, consumeConfirmToken, rememberPending, peekPending, seenInToken } = require('../lib/confirmToken');
+const { issueConfirmToken, consumeConfirmToken, rememberPending, peekPending, seenInToken, isPending, rememberChoice, takeChoice } = require('../lib/confirmToken');
 
 /*
  * AI không bao giờ tự chồng lịch (docs/booking-rules.md › Booking rules). Bị chặn (NV bận / ngoài ca / hết giường / không ai
@@ -73,27 +73,34 @@ async function askWhichGuest(bookingId, scope, guestConfirmed, cancelled = false
 }
 
 // Đối chiếu tên trong lệnh gốc với lịch model chọn. Sai tên → từ chối; còn lịch khác cùng ngày cũng khớp → chưa làm gì, hỏi lịch nào.
-// Người dùng bấm đúng lịch (reply_to_booking_ids), đã trả lời câu hỏi đó, hoặc đang "Vẫn lưu" việc đã hỏi → không hỏi nữa.
-async function checkName({ params, booking, verb, own, context }) {
-  const hint = params.customer_name_hint;
-  if (!hint) return null;
-  const { command, conversation_history: history, reply_to_booking_ids: picked } = context.req?.body || {};
-  const answered = params.booking_confirmed === true && Array.isArray(history) && history.some(m => m?.role === 'model');
-  if ((Array.isArray(picked) && picked.includes(booking.id)) || answered || params.confirm_token) return nameMismatch(hint, booking, verb, { own });
+// Chỉ thôi hỏi khi: người dùng trả lời đúng một thẻ lịch này; server đã hỏi câu đó ở lượt trước (dùng một lần);
+// hoặc đang "Vẫn lưu" đúng việc vừa bị chặn. Không chắc thì hỏi.
+async function checkName({ params, booking, tool, verb, own, context }) {
+  const { req } = context, uid = req?.auth?.id, command = req?.body?.command;
+  let hint = params.customer_name_hint;
+  if (!hint && typeof command !== 'string') return null; // gọi ngoài Chat
+  const picked = Array.isArray(req?.body?.reply_to_booking_ids) ? req.body.reply_to_booking_ids.filter(id => typeof id === 'string' && id) : [];
+  if ((picked.length === 1 && picked[0] === booking.id)
+    || isPending(uid, { tool, token: params.confirm_token, bookingId: booking.id })
+    || (params.booking_confirmed === true && takeChoice(uid, { tool, name: plainName(hint), id: booking.id, turn: req }))) return nameMismatch(hint, booking, verb, { own });
   const day = supabase.from('bookings').select(GUEST_SELECT).eq('booking_date', booking.booking_date).eq('branch_id', booking.branch_id);
   const { data, error } = await (booking.status === 'cancelled' ? day.eq('status', 'cancelled') : day.neq('status', 'cancelled'));
   if (error) throw error;
-  const rows = data || [];
-  const group = booking.group_booking_id ? rows.filter(b => b.group_booking_id === booking.group_booking_id) : [];
+  // Trả lời một tin có nhiều lịch → chọn giữa các lịch đó. Lịch đã xong thì không ai hủy hay check-in nữa
+  const done = (b) => b.status === 'completed' && b.id !== booking.id && ['delete_booking', 'check_in_booking'].includes(tool);
+  const rows = (data || []).filter(b => !done(b) && (!picked.includes(booking.id) || picked.includes(b.id)));
+  const group = booking.group_booking_id ? (data || []).filter(b => b.group_booking_id === booking.group_booking_id) : [];
   const mismatch = nameMismatch(hint, booking, verb, { own, group });
   if (mismatch) return mismatch;
-  const bookings = otherFits({ booking, rows, hint, text: command, newTime: params.start_time });
+  hint ||= nameInCommand({ booking, rows, text: command, except: params.customer_name }); // model quên gửi tên khách
+  const bookings = otherFits({ booking, rows, hint, text: command, newTimes: [params.start_time, params.end_time], newStaff: params.employee_id !== undefined });
+  if (bookings) rememberChoice(uid, { tool, name: plainName(hint), ids: bookings.flatMap(b => b.ids), turn: req });
   return bookings && {
     success: false,
     needs_booking_choice: true,
-    reason: `Có nhiều lịch cùng khớp tên "${hint}". Chưa làm gì.`,
-    bookings,
-    hint: `Hỏi người dùng muốn ${verb} lịch nào, nêu đúng name của từng lịch (gồm cả phần "khách …"), giờ và nhân viên. Sau khi họ chọn → gọi lại ĐÚNG tool này với booking_id của lịch đó, giữ các tham số khác, thêm booking_confirmed: true.`
+    reason: `Chưa chắc là lịch nào khớp tên "${hint}". Chưa làm gì.`,
+    bookings: bookings.map(({ ids: _ids, ...b }) => b),
+    hint: `Hỏi người dùng muốn ${verb} lịch nào, nêu đúng name của từng lịch (gồm cả phần "khách …"), giờ và nhân viên. Sau khi họ chọn → gọi lại ĐÚNG tool này với booking_id của lịch đó, giữ các tham số khác, thêm customer_name_hint: "${hint}", booking_confirmed: true.`
   };
 }
 
@@ -229,7 +236,7 @@ const spaTools = [
           type: "string",
           description: "Tên khách được nhắc trong lệnh gốc (nếu có). Hệ thống sẽ đối chiếu với tên thật của lịch hẹn trước khi sửa để tránh sửa nhầm lịch của khách khác."
         },
-        booking_confirmed: { type: "boolean", description: "CHỈ truyền true khi tool trước trả needs_booking_choice và người dùng đã trả lời là lịch nào. Kèm booking_id của lịch được chọn." },
+        booking_confirmed: { type: "boolean", description: "CHỈ truyền true khi tool trước trả needs_booking_choice VÀ người dùng đã trả lời là lịch nào ở lượt này. Kèm booking_id của lịch được chọn." },
         guest_confirmed: { type: "boolean", description: "CHỈ truyền true khi tool trước trả needs_guest_choice và người dùng đã chọn khách (hoặc người dùng trả lời đúng thẻ lịch của khách đó). Kèm booking_id của khách được chọn." },
         confirm_token: { type: "string", description: "CHỈ truyền khi lần gọi trước bị chặn (blocked) VÀ người dùng đã đồng ý \"Vẫn lưu\": dán đúng confirm_token đã nhận, giữ nguyên các tham số cũ. KHÔNG tự tạo token." },
       },
@@ -252,7 +259,7 @@ const spaTools = [
           type: "string",
           description: "Tên khách được nhắc trong lệnh gốc. Hệ thống sẽ đối chiếu với tên thật của lịch hẹn trước khi check-in để tránh nhầm khách."
         },
-        booking_confirmed: { type: "boolean", description: "CHỈ truyền true khi tool trước trả needs_booking_choice và người dùng đã trả lời là lịch nào. Kèm booking_id của lịch được chọn." },
+        booking_confirmed: { type: "boolean", description: "CHỈ truyền true khi tool trước trả needs_booking_choice VÀ người dùng đã trả lời là lịch nào ở lượt này. Kèm booking_id của lịch được chọn." },
         guest_confirmed: { type: "boolean", description: "CHỈ truyền true khi tool trước trả needs_guest_choice và người dùng đã chọn khách (hoặc người dùng trả lời đúng thẻ lịch của khách đó). Kèm booking_id của khách được chọn." },
         confirm_token: { type: "string", description: "CHỈ truyền khi lần gọi trước bị chặn (blocked) VÀ người dùng đã đồng ý \"Vẫn lưu\": dán đúng confirm_token đã nhận, giữ nguyên các tham số cũ. KHÔNG tự tạo token." }
       },
@@ -271,7 +278,7 @@ const spaTools = [
           type: "string",
           description: "Tên khách được nhắc trong lệnh gốc. Hệ thống sẽ đối chiếu với tên thật của lịch hẹn trước khi hủy để tránh hủy nhầm lịch của khách khác."
         },
-        booking_confirmed: { type: "boolean", description: "CHỈ truyền true khi tool trước trả needs_booking_choice và người dùng đã trả lời là lịch nào. Kèm booking_id của lịch được chọn." },
+        booking_confirmed: { type: "boolean", description: "CHỈ truyền true khi tool trước trả needs_booking_choice VÀ người dùng đã trả lời là lịch nào ở lượt này. Kèm booking_id của lịch được chọn." },
         guest_confirmed: { type: "boolean", description: "CHỈ truyền true khi tool trước trả needs_guest_choice và người dùng đã chọn khách (hoặc người dùng trả lời đúng thẻ lịch của khách đó). Kèm booking_id của khách được chọn." }
       },
       required: ["booking_id"]
@@ -286,7 +293,7 @@ const spaTools = [
         booking_id: { type: "string", description: "UUID của lịch đã hủy cần khôi phục (nhóm: 1 lịch bất kỳ trong nhóm)." },
         scope: { type: "string", enum: ["group", "booking"], description: "Mặc định group = mọi khách đã hủy trong nhóm. booking = chỉ khách này, khi người dùng chỉ rõ 1 khách." },
         customer_name_hint: { type: "string", description: "Tên khách được nhắc trong lệnh gốc, để hệ thống đối chiếu trước khi khôi phục." },
-        booking_confirmed: { type: "boolean", description: "CHỈ truyền true khi tool trước trả needs_booking_choice và người dùng đã trả lời là lịch nào. Kèm booking_id của lịch được chọn." },
+        booking_confirmed: { type: "boolean", description: "CHỈ truyền true khi tool trước trả needs_booking_choice VÀ người dùng đã trả lời là lịch nào ở lượt này. Kèm booking_id của lịch được chọn." },
         guest_confirmed: { type: "boolean", description: "CHỈ truyền true khi tool trước trả needs_guest_choice và người dùng đã chọn khách. Kèm booking_id của khách được chọn." },
         confirm_token: { type: "string", description: "CHỈ truyền khi lần gọi trước bị chặn (blocked) VÀ người dùng đã đồng ý \"Vẫn lưu\": dán đúng confirm_token đã nhận, giữ nguyên các tham số cũ. KHÔNG tự tạo token." }
       },
@@ -847,7 +854,7 @@ async function executeTool(toolName, params, context) {
       if (!booking || booking.status === 'cancelled') {
         return { error: 'Không tìm thấy lịch hẹn còn hiệu lực để cập nhật (có thể đã bị hủy hoặc không tồn tại). Gọi lại search_bookings.' };
       }
-      const mismatch = await checkName({ params, booking, verb: 'sửa', context });
+      const mismatch = await checkName({ params, booking, tool: 'update_booking', verb: 'sửa', context });
       if (mismatch) return mismatch;
 
       // Đổi dịch vụ trên lịch nhóm → LUÔN hỏi khách nào, kèm "Cả nhóm" (owner 1/12); chưa lưu gì
@@ -933,9 +940,9 @@ async function executeTool(toolName, params, context) {
 
     case 'check_in_booking': {
     // Đối chiếu tên khách trong lệnh gốc để không check-in nhầm lịch (giống delete_booking)
-    if (params.customer_name_hint) {
+    {
       const { data: target } = await supabase.from('bookings').select('id, status, booking_date, branch_id, group_booking_id, temporary_name, customers(name)').eq('id', params.booking_id).maybeSingle();
-      const mismatch = target && await checkName({ params, booking: target, verb: 'check-in', context });
+      const mismatch = target && await checkName({ params, booking: target, tool: 'check_in_booking', verb: 'check-in', context });
       if (mismatch) return mismatch;
     }
     // AI: cả nhóm trừ khi người dùng chỉ ra 1 khách. Chuẩn hóa scope TRƯỚC token → gửi lại kèm scope: "group" vẫn khớp
@@ -976,7 +983,7 @@ async function executeTool(toolName, params, context) {
     // Double-check the booking actually belongs to the customer named in
     // the original command before cancelling it, so a typo'd command or a
     // loose partial match from search_bookings can't cancel the wrong record.
-    const mismatch = await checkName({ params, booking: oldBooking, verb: 'hủy', context });
+    const mismatch = await checkName({ params, booking: oldBooking, tool: 'delete_booking', verb: 'hủy', context });
     if (mismatch) return mismatch;
 
     // Hủy = status cancelled qua Booking change. Mặc định cả nhóm; scope booking khi người dùng chỉ rõ 1 khách
@@ -1002,7 +1009,7 @@ async function executeTool(toolName, params, context) {
       .select('id, status, booking_date, branch_id, group_booking_id, temporary_name, customers(name)').eq('id', params.booking_id).maybeSingle();
     if (!cancelledBooking) return { error: 'Không tìm thấy lịch hẹn để khôi phục. Gọi lại search_bookings với cancelled: true.' };
     if (cancelledBooking.status !== 'cancelled') return { error: 'Lịch này đang còn hiệu lực, không cần khôi phục.' };
-    const mismatch = await checkName({ params, booking: cancelledBooking, verb: 'khôi phục', own: cancelledBooking.temporary_name || cancelledBooking.customers?.name, context });
+    const mismatch = await checkName({ params, booking: cancelledBooking, tool: 'restore_booking', verb: 'khôi phục', own: cancelledBooking.temporary_name || cancelledBooking.customers?.name, context });
     if (mismatch) return mismatch;
 
     const { scope, ask } = await aiScope(params, { cancelled: true });
@@ -1444,7 +1451,7 @@ ${employeesStr}
   - Khôi phục lịch đã hủy ("khôi phục", "hủy nhầm", "lấy lại lịch vừa hủy", "hoàn tác" sau khi hủy) → search_bookings với cancelled: true → restore_booking. TUYỆT ĐỐI KHÔNG gọi create_booking để khôi phục. Nhóm: mặc định cả nhóm, 1 lần gọi. Tìm ra nhiều lịch / nhóm khác nhau → hỏi là lịch nào. Không tìm thấy → nói chưa khôi phục được. CHỈ nói "đã khôi phục" khi restore_booking trả success: true. Lưu ý "phục hồi" là tên dịch vụ (VD "Ý phục hồi"), không phải lệnh khôi phục.
   - Người dùng muốn hoàn tác việc khác (vừa tạo, vừa dời giờ, vừa check-in) → nhờ họ bấm nút Hoàn tác dưới tin nhắn đó.
   - update_booking, check_in_booking, delete_booking hoặc restore_booking trả needs_guest_choice:true → CHƯA lưu gì. Hỏi khách nào (các khách đã hiện thành nút bấm, chỉ cần hỏi 1 câu ngắn). Người dùng chọn 1 khách → gọi lại ĐÚNG tool đó với booking_id của khách được chọn, giữ các tham số khác, thêm guest_confirmed: true. Có group_option và người dùng chọn "Cả nhóm" → gọi lại với scope: "group", guest_confirmed: true, giữ các tham số khác. KHÔNG tự chọn đại.
-  - Các tool đó trả needs_booking_choice:true → CHƯA làm gì: nhiều lịch cùng khớp tên. Hỏi là lịch nào (các lịch đã hiện thành nút bấm), nêu đủ cả hai tên như "Lan (khách Chị Mai)", giờ và nhân viên. Người dùng chọn → gọi lại ĐÚNG tool đó với booking_id của lịch được chọn, giữ các tham số khác, thêm booking_confirmed: true. KHÔNG tự chọn đại.
+  - Các tool đó trả needs_booking_choice:true → CHƯA làm gì: chưa chắc là lịch nào. Hỏi là lịch nào (các lịch đã hiện thành nút bấm), nêu đủ cả hai tên như "Lan (khách Chị Mai)", giờ và nhân viên. Người dùng chọn → gọi lại ĐÚNG tool đó với booking_id của lịch được chọn, giữ các tham số khác, thêm booking_confirmed: true. KHÔNG tự chọn đại.
   - Cần nhân viên/dịch vụ của chi nhánh KHÁC → get_spa_context
   - Hỏi ai đang rảnh lúc nào → get_available_staff (danh sách đã xếp theo tour)
   - Nếu có reply_to_booking_ids → gọi thẳng update_booking, delete_booking, check_in_booking (lệnh "đến/tới") hoặc restore_booking (đang khôi phục lịch đã hủy). KHÔNG gọi get_available_staff. KHÔNG tạo lịch mới. Người dùng trả lời đúng thẻ của 1 khách và nói "chỉ khách này" → scope: "booking" + guest_confirmed: true với đúng booking_id đó.

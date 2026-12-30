@@ -91,4 +91,28 @@ function peekPending(uid, now = Date.now()) {
   return uid ? pending.get(uid) || null : null;
 }
 
-module.exports = { CONFIRM_TTL_MS, issueConfirmToken, consumeConfirmToken, rememberPending, peekPending, seenInToken };
+/** "Vẫn lưu" của đúng tool + lịch mà server vừa hỏi (không phải token bịa, token của việc khác). */
+function isPending(uid, { tool, token, bookingId, now = Date.now() }) {
+  const p = peekPending(uid, now);
+  return !!token && p?.token === token && p.tool === tool && p.args.booking_id === bookingId;
+}
+
+// Câu hỏi "lịch nào?" (bookingNames.js › otherFits) đang chờ trả lời: người dùng + tool + tên → { ids, turn, exp }
+const choices = new Map();
+const choiceKey = (uid, { tool, name }) => JSON.stringify([uid || null, tool, name]);
+
+/** turn = lượt chat đã hỏi: trong chính lượt đó người dùng chưa kịp trả lời. */
+function rememberChoice(uid, { tool, name, ids, turn, now = Date.now() }) {
+  for (const [k, c] of choices) if (c.exp <= now) choices.delete(k);
+  choices.set(choiceKey(uid, { tool, name }), { ids, turn, exp: now + CONFIRM_TTL_MS });
+}
+
+/** Model báo người dùng đã chọn lịch id: chỉ đúng khi server đã hỏi câu đó ở lượt trước, và chỉ dùng một lần. */
+function takeChoice(uid, { tool, name, id, turn, now = Date.now() }) {
+  const key = choiceKey(uid, { tool, name }), c = choices.get(key);
+  if (!c || c.exp <= now || c.turn === turn || !c.ids.includes(id)) return false;
+  choices.delete(key);
+  return true;
+}
+
+module.exports = { isPending, rememberChoice, takeChoice, CONFIRM_TTL_MS, issueConfirmToken, consumeConfirmToken, rememberPending, peekPending, seenInToken };

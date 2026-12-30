@@ -41,34 +41,53 @@ function nameMismatch(hintRaw, booking, verb, { group = [], own = booking?.tempo
   };
 }
 
-// Giờ người dùng nói ("3h", "15:30", "3 giờ 15") → [{ h: 0..11, m }]; không phân biệt sáng / chiều
-const timesIn = (text) => [...text.matchAll(/(?<![\d])(\d{1,2})\s*(?:giờ|h|g|:)\s*(\d{2})?(?!\d)/g)].map(m => ({ h: m[1] % 12, m: Number(m[2] || 0) }));
+// Giờ người dùng nói ("3h", "15:30", "3h rưỡi") → [{ h: 0..11, m }]; không phân biệt sáng / chiều.
+// Số sau các chữ này là giờ mới, độ dài hay độ trễ ("tới 4h", "trễ 1 giờ", "gói 2 giờ"), không phải giờ của lịch.
+const NOT_ITS_TIME = 'trễ|muộn|sớm|thêm|bớt|gói|trong|tới|đến|sang|qua|về|thành|lùi|dời|chuyển|đổi|kéo dài|còn';
+const TIME = new RegExp(`(?<!\\d)(?<!(?<!\\p{L})(?:${NOT_ITS_TIME})(?:\\s+(?:lúc|khoảng|lại))?\\s*)(\\d{1,2})\\s*(?:giờ|h|g|:)\\s*(\\d{2}|rưỡi)?(?![\\d\\p{L}])`, 'gu');
+const timesIn = (text) => [...text.matchAll(TIME)].map(m => ({ h: m[1] % 12, m: m[2] === 'rưỡi' ? 30 : Number(m[2] || 0) }));
 const sameTime = (b, t) => { const [h, m] = String(b.start_time || '').split(':').map(Number); return h % 12 === t.h && m === t.m; };
-const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const says = (text, word) => !!word && new RegExp(`(?<!\\p{L})${escaped(word)}(?!\\p{L})`, 'u').test(text);
+const wordOf = (word, flags) => new RegExp(`(?<!\\p{L})${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\p{L})`, flags);
+
+// Tên nhân viên chỉ tính khi nói rõ là nhân viên ("của Nhung", "nv Nhung"): tên người còn trùng tên khách, và "mai" còn là ngày mai
+const saysStaff = (text, staff) => !!staff && new RegExp(`(?<!\\p{L})(?:của|nhân viên|nv|ktv|thợ)\\s+(?:(?:nhân viên|nv|ktv|thợ|bạn|em|chị|anh)\\s+)?${wordOf(staff, 'u').source.replace('(?<!\\p{L})', '')}`, 'u').test(text);
 
 /**
- * Còn lịch khác cùng ngày cũng khớp tên trong lệnh, và lời người dùng (giờ, nhân viên) không chỉ rõ là lịch này → danh sách để hỏi.
- * @param rows    các lịch cùng ngày + chi nhánh, kèm tên khách / nhân viên
- * @param text    câu lệnh của người dùng
- * @param newTime giờ mới trong lệnh dời lịch: không phải giờ để nhận ra lịch
+ * Model quên gửi tên khách: lấy từ chính câu lệnh, khi trong đó có đủ tên của một khách trong ngày. Có tên của lịch đang chọn thì lấy tên đó
+ * ("hủy Lan và Trang"). Không có tên ai → ''. except = tên mới khách sẽ mang, không phải tên để tìm.
  */
-function otherFits({ booking, rows, hint, text, newTime }) {
+function nameInCommand({ booking, rows, text, except }) {
+  const said = String(text || '').normalize('NFC').toLowerCase().replace(/(?<!\p{L})(ngày|sáng|trưa|chiều|tối|đêm|hôm)\s+mai(?!\p{L})/gu, ' ');
+  const heard = (b) => [shown(b), profile(b)].map(bare).filter(n => n && n !== bare(except) && wordOf(n, 'u').test(said));
+  const all = [...new Set(rows.flatMap(heard))].sort((a, b) => b.length - a.length);
+  const names = all.filter((n, i) => !all.slice(0, i).some(longer => wordOf(n, 'u').test(longer))); // "Mai Anh" thì không tính thêm "Mai"
+  return heard(booking).find(n => names.includes(n)) || names[0] || '';
+}
+
+/**
+ * Lịch model chọn có chắc là lịch người dùng nói không: có lịch khác cùng ngày cũng khớp tên (hoặc chỉ lịch khác khớp),
+ * mà lời người dùng (giờ, nhân viên) không chỉ rõ là lịch này → danh sách để hỏi. Chắc, hay không lịch nào khớp tên → null.
+ * @param rows     các lịch cùng ngày + chi nhánh, kèm tên khách / nhân viên
+ * @param text     câu lệnh của người dùng
+ * @param newTimes giờ mới trong lệnh dời lịch; newStaff = lệnh có đổi nhân viên: không phải thứ để nhận ra lịch
+ */
+function otherFits({ booking, rows, hint, text, newTimes = [], newStaff = false }) {
   if (!bare(hint)) return null;
   const found = findByName(rows, hint).rows;
-  if (!found.some(b => b.id === booking.id)) return null;
+  if (!found.length) return null;
+  const mine = found.some(b => b.id === booking.id);
   let left = targetsOf(found).map(t => found.filter(b => targetOf(b) === t));
-  if (left.length < 2) return null;
-  const said = String(text || '').normalize('NFC').toLowerCase().replace(bare(hint), ' ');
-  const times = timesIn(said).filter(t => !newTime || !sameTime({ start_time: newTime }, t));
+  if (mine && left.length < 2) return null;
+  const said = String(text || '').normalize('NFC').toLowerCase().replace(wordOf(bare(hint), 'gu'), ' ');
+  const times = timesIn(said).filter(t => !newTimes.some(n => n && sameTime({ start_time: n }, t)));
   const narrow = (test) => { const some = left.filter(g => g.some(test)); if (some.length) left = some; };
   if (times.length) narrow(b => times.some(t => sameTime(b, t)));
-  narrow(b => says(said, bare(b.employees?.name)));
-  if (left.length === 1 && targetOf(left[0][0]) === targetOf(booking)) return null;
-  return targetsOf(found).map(t => found.find(b => targetOf(b) === t)).map(b => ({
-    booking_id: b.id, name: bothNames(b), therapist: b.employees?.name || 'Chưa xếp NV',
+  if (!newStaff) narrow(b => saysStaff(said, bare(b.employees?.name)));
+  if (mine && left.length === 1 && targetOf(left[0][0]) === targetOf(booking)) return null;
+  return targetsOf(found).map(t => found.filter(b => targetOf(b) === t)).map(([b, ...rest]) => ({
+    booking_id: b.id, ids: [b, ...rest].map(r => r.id), name: bothNames(b), therapist: b.employees?.name || 'Chưa xếp NV',
     start_time: String(b.start_time).slice(0, 5), service: b.services?.name || null
   }));
 }
 
-module.exports = { findByName, nameMismatch, bothNames, otherFits };
+module.exports = { findByName, nameMismatch, bothNames, otherFits, nameInCommand, plainName: bare };
