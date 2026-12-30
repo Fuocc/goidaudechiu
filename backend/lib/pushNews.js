@@ -4,6 +4,7 @@
  * Nhờ vậy hoàn tác kịp thì không gửi gì, đổi vài lần liền chỉ gửi một thông báo.
  */
 const { SERVICE_LIST_SELECT } = require('./serviceList');
+const { deviceOf } = require('./requestDevice');
 const { isExpiredHold } = require('./holds');
 const { toMinutes } = require('./timeOfDay');
 const { kindOf, pushText, placeKey, byCreated, endsAt } = require('./pushText');
@@ -13,22 +14,28 @@ const MAX_MS = 30000;
 const MAX_TTL = 28 * 24 * 3600;
 const SELECT = `*, customers(name), employees(name), branches(name), ${SERVICE_LIST_SELECT}`;
 
+// Máy này có phải chính máy đã đổi không → không báo. Chỗ duy nhất quyết định bỏ qua ai.
+// authors = các máy đã đổi những lịch trong tin (null = không biết). Từ hai máy trở lên thì máy nào cũng cần biết phần của máy kia.
+const isOwnChange = (sub, authors) => authors.size === 1 && authors.has(deviceOf(sub.endpoint));
+
 /**
  * @param send (subscription, payload, options) → promise, như webpush.sendNotification
  */
 function createPushNews({ supabase, send, clock = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
-  const waiting = new Map(); // mã nhóm hoặc mã lịch → { first: Map(mã lịch → lịch trước khi đổi | null), since, timer }
+  const waiting = new Map(); // mã nhóm hoặc mã lịch → { first: Map(mã lịch → lịch trước khi đổi | null), by: Map(mã lịch → Set(máy đã đổi)), since, timer }
 
   const read = async (query) => { const { data, error } = await query; if (error) throw error; return data || []; };
 
-  // before = lịch trước khi đổi; không có = lịch vừa tạo
-  function note(row, before) {
+  // before = lịch trước khi đổi; không có = lịch vừa tạo. device = máy vừa đổi (requestDevice.js), null = không biết
+  function note(row, before, device = null) {
     const id = row?.id || before?.id;
     if (!id) return;
     const key = before?.group_booking_id || row.group_booking_id || id;
     let item = waiting.get(key);
-    if (!item) waiting.set(key, item = { first: new Map(), since: clock() });
+    if (!item) waiting.set(key, item = { first: new Map(), by: new Map(), since: clock() });
     if (!item.first.has(id)) item.first.set(id, before || null);
+    if (!item.by.has(id)) item.by.set(id, new Set());
+    item.by.get(id).add(device || null);
     clearTimer(item.timer);
     item.timer = setTimer(() => flush(key), Math.max(0, Math.min(QUIET_MS, item.since + MAX_MS - clock())));
   }
@@ -103,6 +110,7 @@ function createPushNews({ supabase, send, clock = Date.now, setTimer = setTimeou
       const whole = bunches.size === 1 && !group.some(b => b.status !== 'cancelled' && !guests.some(g => g.id === b.id));
       const [lead] = guests;
       return {
+        ids: guests.map(g => g.id),
         payload: {
           ...pushText({ kind, guests, from, group: [...group, ...guests.filter(g => !rows.has(g.id))], whole, now, free: kind === 'cancelled' && await isFree(guests, now),
             newStaff: kind === 'moved' && guests.some(g => (old.get(g.id).employee_id || null) !== (g.employee_id || null)) }),
@@ -116,9 +124,9 @@ function createPushNews({ supabase, send, clock = Date.now, setTimer = setTimeou
     }));
   }
 
-  async function deliver({ payload, branches, ends }, subs, now) {
+  async function deliver({ payload, branches, ends, authors }, subs, now) {
     // Lọc chi nhánh đã tắt ở server: service worker nhận push là phải hiện. Dời chi nhánh: tắt cả hai mới bỏ qua
-    const to = subs.filter(s => !(branches.length && Array.isArray(s.muted_branch_ids) && branches.every(id => s.muted_branch_ids.includes(id))));
+    const to = subs.filter(s => !isOwnChange(s, authors) && !(branches.length && Array.isArray(s.muted_branch_ids) && branches.every(id => s.muted_branch_ids.includes(id))));
     const options = {
       TTL: Math.min(MAX_TTL, Math.max(60, Math.round((ends - now) / 1000) || 0)),
       topic: payload.tag.replace(/^booking-/, '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 32) // máy đang tắt: chỉ nhận bản mới nhất của mỗi lịch
@@ -141,7 +149,7 @@ function createPushNews({ supabase, send, clock = Date.now, setTimer = setTimeou
       const messages = await messagesFor(key, item.first, now);
       if (!messages.length) return;
       const subs = [...new Map((await read(supabase.from('push_subscriptions').select('*'))).map(s => [s.endpoint, s])).values()];
-      for (const m of messages) await deliver(m, subs, now);
+      for (const m of messages) await deliver({ ...m, authors: new Set(m.ids.flatMap(id => [...item.by.get(id)])) }, subs, now);
     } catch (err) {
       console.error('[push] Không gửi được thông báo:', err.message);
     }

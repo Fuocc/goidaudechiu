@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from '../components/appToast';
 import { request } from '../api';
+import { rememberPhone } from '../utils/thisPhone';
 
 // Sau khi đăng ký thất bại, không tự động thử lại trong khoảng thời gian này
 // (tránh vòng lặp subscribe → lỗi → subscribe khi backend đang ngủ hoặc trình duyệt không hỗ trợ push).
@@ -72,6 +73,7 @@ export function useWebPush() {
       const registration = await navigator.serviceWorker.ready;
       const subscription = await registration.pushManager.getSubscription();
       setIsSubscribed(!!subscription);
+      rememberPhone(subscription);
 
       // Tự động đồng bộ lại với Backend để tránh bị mất trong database (Self-healing)
       if (subscription) {
@@ -133,6 +135,8 @@ export function useWebPush() {
         if (stale) await stale.unsubscribe().catch(() => {});
         subscription = await registration.pushManager.subscribe(options).catch(() => { throw firstErr; });
       }
+
+      rememberPhone(subscription);
 
       // 4. Gửi thông tin Subscription Object lên Backend để lưu trữ vào Database
       await request('/notifications/subscribe', {

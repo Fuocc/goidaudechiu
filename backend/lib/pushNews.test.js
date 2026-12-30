@@ -3,6 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createPushNews, QUIET_MS } = require('./pushNews');
 const { changeBooking, changeStatus, restoreBookings } = require('./bookingChange');
+const express = require('express');
+const { rememberDevice, currentDevice, deviceOf } = require('./requestDevice');
 const { fakeDb } = require('./testing/fakeDb');
 
 const START = Date.parse('2026-12-30T13:00:00+07:00');
@@ -43,9 +45,9 @@ function world({ rows = [], subs = [{ id: 1, endpoint: 'a' }], fail, shift = {},
     }
     w.now = end;
   };
-  w.add = (...list) => list.forEach(b => { w.rows.set(b.id, b); w.news.note(b); });
-  w.set = (id, o) => { const before = w.rows.get(id); w.rows.set(id, { ...before, ...o }); w.news.note(w.rows.get(id), before); };
-  w.remove = (id) => { const before = w.rows.get(id); w.rows.delete(id); w.news.note({ id }, before); };
+  w.add = (...list) => list.forEach(b => { w.rows.set(b.id, b); w.news.note(b, undefined, w.device); });
+  w.set = (id, o) => { const before = w.rows.get(id); w.rows.set(id, { ...before, ...o }); w.news.note(w.rows.get(id), before, w.device); };
+  w.remove = (id) => { const before = w.rows.get(id); w.rows.delete(id); w.news.note({ id }, before, w.device); };
   w.said = () => w.sent.splice(0).map(m => [m.title, m.body]);
   return w;
 }
@@ -218,4 +220,53 @@ test('dời, hủy, hoàn tác của máy chủ đều báo kèm lịch cũ', as
   assert.deepEqual(heard.splice(0).map(h => [h[1], h[3], h[5]]), [['b1', 'cancelled', 'confirmed'], ['b2', 'cancelled', 'confirmed']]);
   await restoreBookings(db, { rows: [{ current: { ...db.row('b1') }, snapshot: { ...row } }], broadcast });
   assert.deepEqual(heard.map(h => [h[1], h[3], h[5]]), [['b1', 'confirmed', 'cancelled']]);
+});
+
+// Ai nhận (chủ 30/12: "Skip that phone"): theo máy, không theo tài khoản vì nhân viên dùng chung một tài khoản
+const PHONES = [{ id: 1, endpoint: 'https://push/mai', user_id: 'u1' }, { id: 2, endpoint: 'https://push/vy', user_id: 'u1' }];
+const MAI = deviceOf(PHONES[0].endpoint), VY = deviceOf(PHONES[1].endpoint);
+const heard = async (act) => {
+  const w = world({ rows: [bk('a')], subs: PHONES });
+  act(w, (device, ...a) => { w.device = device; w.set(...a); }); await w.wait();
+  return w.sent.map(m => m.to.slice(13));
+};
+test('hai máy chung một tài khoản: máy vừa đổi không nhận, máy kia vẫn nhận', async () => {
+  assert.deepEqual(await heard((w, by) => by(MAI, 'a', { status: 'cancelled' })), ['vy']);
+  assert.deepEqual(await heard((w, by) => { by(MAI, 'a', { start_time: '17:30:00' }); by(MAI, 'a', { start_time: '18:00:00' }); }), ['vy']);
+  assert.deepEqual(await heard((w) => { w.device = VY; w.add(bk('n')); }), ['mai']);
+  assert.deepEqual(await heard((w) => { w.device = VY; w.remove('a'); }), ['mai']);
+});
+test('không có mã máy, hoặc mã lạ: máy nào cũng nhận', async () => {
+  assert.deepEqual(await heard((w, by) => by(undefined, 'a', { status: 'cancelled' })), ['mai', 'vy']);
+  assert.deepEqual(await heard((w, by) => by(deviceOf('https://push/cũ'), 'a', { status: 'cancelled' })), ['mai', 'vy']);
+});
+test('hai máy cùng đổi một lịch trong lúc chờ: cả hai đều nhận', async () => {
+  assert.deepEqual(await heard((w, by) => { by(MAI, 'a', { start_time: '18:00:00' }); by(VY, 'a', { start_time: '19:00:00' }); }), ['mai', 'vy']);
+  assert.deepEqual(await heard((w, by) => { by(MAI, 'a', { start_time: '18:00:00' }); by(VY, 'a', { service_id: 'yvn' }); }), ['mai', 'vy']);
+  assert.deepEqual(await heard((w, by) => { w.add(bk('n')); by(MAI, 'n', { start_time: '18:00:00' }); }), ['mai', 'vy']); // khách đặt online rồi Mai dời
+});
+test('nhóm: tính theo từng tin; hoàn tác muộn là một lượt mới của máy bấm hoàn tác', async () => {
+  const g = { group_booking_id: 'g' };
+  let w = world({ rows: [bk('a', g), bk('b', { ...g, start_time: '18:00:00', end_time: '19:00:00' })], subs: PHONES });
+  w.device = MAI; w.set('a', { status: 'cancelled' }); w.device = VY; w.set('b', { status: 'cancelled' }); await w.wait();
+  assert.deepEqual(w.sent.splice(0).map(m => [m.tag, m.to]), [['booking-a', 'https://push/vy'], ['booking-b', 'https://push/mai']]);
+  w.device = MAI; w.set('b', { status: 'confirmed' }); await w.wait();
+  assert.deepEqual(w.sent.map(m => m.to), ['https://push/vy']);
+  w = world({ rows: [bk('a', g), bk('b', g)], subs: PHONES }); // cả nhóm một lần bấm
+  w.device = MAI; w.set('a', { status: 'cancelled' }); w.set('b', { status: 'cancelled' }); await w.wait();
+  assert.deepEqual(w.sent.map(m => m.to), ['https://push/vy']);
+});
+test('mã máy đi theo request tới lúc lưu xong, hai máy gọi cùng lúc không lẫn; mã sai không chặn việc lưu', async () => {
+  const app = express();
+  app.use(express.json()); app.use('/api', rememberDevice);
+  app.put('/api/x', async (req, res) => { await new Promise(go => setTimeout(go, req.body.ms)); await Promise.resolve(); res.json({ device: currentDevice() }); });
+  const server = await new Promise((go) => { const s = app.listen(0, () => go(s)); });
+  try {
+    const call = async (device, ms) => {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/api/x`, { method: 'PUT', headers: { 'content-type': 'application/json', ...(device !== undefined && { 'X-Dashboard-Source': device }) }, body: JSON.stringify({ ms }) });
+      return [res.status, (await res.json()).device];
+    };
+    assert.deepEqual(await Promise.all([call(MAI, 30), call(VY, 5), call(undefined, 15), call('dashboard', 1), call('x'.repeat(3000), 1)]), [[200, MAI], [200, VY], [200, null], [200, null], [200, null]]);
+    assert.equal(currentDevice(), null);
+  } finally { server.close(); }
 });

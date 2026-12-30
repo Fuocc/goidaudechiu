@@ -1,3 +1,5 @@
+import { phoneHeader } from './utils/thisPhone.js';
+
 export const API_BASE = import.meta.env.VITE_API_BASE;
 
 // Token lấy trực tiếp từ Clerk ở mỗi request (Clerk tự cache & làm mới token ~60s).
@@ -7,7 +9,7 @@ export function setAuthTokenGetter(getter) {
   getAuthToken = typeof getter === 'function' ? getter : async () => null;
 }
 
-async function buildHeaders(extra, forceRefresh = false) {
+async function buildHeaders({ headers: extra, method } = {}, forceRefresh = false) {
   let token = null;
   try {
     token = await getAuthToken(forceRefresh ? { skipCache: true } : undefined);
@@ -17,16 +19,17 @@ async function buildHeaders(extra, forceRefresh = false) {
   return {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...phoneHeader(method),
     ...extra
   };
 }
 
 export async function request(url, options = {}) {
-  let res = await fetch(`${API_BASE}${url}`, { ...options, headers: await buildHeaders(options.headers) });
+  let res = await fetch(`${API_BASE}${url}`, { ...options, headers: await buildHeaders(options) });
 
   // Token vừa hết hạn → lấy token mới và thử lại đúng 1 lần
   if (res.status === 401) {
-    res = await fetch(`${API_BASE}${url}`, { ...options, headers: await buildHeaders(options.headers, true) });
+    res = await fetch(`${API_BASE}${url}`, { ...options, headers: await buildHeaders(options, true) });
   }
 
   if (!res.ok) {

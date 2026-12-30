@@ -13,6 +13,8 @@ const {
   verifySseTicket
 } = require('./middleware/security');
 
+const { rememberDevice, currentDevice } = require('./lib/requestDevice');
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 
@@ -37,7 +39,7 @@ function broadcastSSE(event, data, before) {
 
   // Thông báo đẩy lên điện thoại: lịch mới, đã hủy, đã dời (lib/pushNews.js)
   if (event === 'booking.created' || before) {
-    try { require('./routes/bookings').pushNews.note(data, before); } catch (err) { console.error('❌ Web Push notify error:', err); }
+    try { require('./routes/bookings').pushNews.note(data, before, currentDevice()); } catch (err) { console.error('❌ Web Push notify error:', err); }
   }
 
   // Lịch mới → thêm thẻ vào màn Thông báo trong app
@@ -99,6 +101,7 @@ app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ limit: '100kb', extended: true }));
 app.use('/api', hideInternalErrors);
 app.use('/api', accessControl);   // xác thực + phân quyền theo bảng ACCESS_RULES
+app.use('/api', rememberDevice);  // máy nào đang gọi → không báo điện thoại cho chính máy vừa đổi lịch
 app.use('/api', globalLimiter);
 app.use('/api', auditTrail);
 
