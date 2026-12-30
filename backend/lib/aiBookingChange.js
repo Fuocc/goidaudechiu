@@ -193,6 +193,14 @@ function aiChoices(result) {
       : [];
     return [...guests, ...all];
   }
+  // Nhiều lịch cùng khớp tên khách: nút nêu cả tên trên lịch lẫn tên hồ sơ (bookingNames.js)
+  if (result.needs_booking_choice && Array.isArray(result.bookings)) {
+    return result.bookings.map(b => ({
+      label: [b.name, b.therapist, b.start_time].filter(Boolean).join(' · '),
+      command: `Lịch của ${b.name} (${[b.therapist, b.start_time].filter(Boolean).join(', ')})`,
+      reply_to_booking_ids: [b.booking_id]
+    }));
+  }
   if (result.needs_service_choice && Array.isArray(result.suggestions)) {
     return result.suggestions.map(s => ({ label: s.name, command: s.name }));
   }

@@ -93,7 +93,8 @@ Words as in `GLOSSARY.md`: **Booking** = one guest, **Group** = Bookings of gues
   - Typing the profile's own name again removes the Booking's own name. Picking another customer shows that customer's name.
   - "Cả nhóm" gives the new name to every guest and links them to the Contact, the same guests as before; "Chỉ khách này" changes one guest, who stays linked.
   - "Hoàn tác" puts back only the Booking's name. If the Booking has moved to another customer since, nothing changes.
-  - Tapping the customer row of such a Booking on the phone searches the profile's name. Chat finds and checks a Booking by its own name or the profile's name; when several fit, it asks.
+  - Tapping the customer row of such a Booking on the phone searches the profile's name. Chat finds a Booking by the name it shows or by the profile's name.
+  - **Chat never changes, cancels, checks in or restores a Booking while another one that day fits the name as well (30/12).** It asks, and says both names: "Lan (khách Chị Mai)". It doesn't ask when the command itself points out one Booking by its time or therapist, or staff tapped that Booking. In a Group, the guest who shows the name wins over guests who are only linked to that customer. The server enforces this, not only Chat's instructions.
   - Chat: a name that fits exactly one saved customer still links that customer; any other name is the Booking's own and the link stays.
   - A profile is renamed only on the Khách hàng page. On the desktop, phone, email and habits typed in the Booking still go to the profile.
   - Picking another customer on the desktop fills the form with that customer's phone, email and habits. Nothing of the first customer goes to the second one's profile; only what staff then edit does. An older desktop tab that sends a whole profile (no `only`) while changing the customer has the phone, email and habits ignored.
