@@ -1482,7 +1482,7 @@ function Bookings() {
       return true;
     } catch (err) {
       phoneToast(describeError(err));
-      if (line && !err.status) line.unsent = true; // mất mạng: màn Chỉnh lịch trả cả dòng đã gõ về ô
+      if (line && (!err.status || err.status >= 500)) line.unsent = true; // mất mạng, hoặc máy chủ lỗi (5xx): màn Chỉnh lịch trả cả dòng đã gõ về ô
       revert();
       if (needsReload(err)) await reloadNewest();
       return false;

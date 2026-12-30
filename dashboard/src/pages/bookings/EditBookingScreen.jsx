@@ -418,9 +418,14 @@ export default function EditBookingScreen({
       const to = await askSwap([customer], digits, now);
       if (!to) { done(draft); return; }
     }
+    const before = offered.current.has(digits);
     offered.current.add(digits);
     setChoices(null);
-    if (!(await onAutoSave({ customer }, contactNow.current, undefined, line))) { await keepText(); return; } // lưu lỗi → chữ còn trong ô
+    if (!(await onAutoSave({ customer }, contactNow.current, undefined, line))) { // lưu lỗi → chữ còn trong ô
+      if (!before) offered.current.delete(digits); // chưa gắn được lần nào: Enter lần nữa thì gắn, không hỏi
+      await keepText();
+      return;
+    }
     const spot = draft === null ? null : phoneInName(draft);
     if (mounted.current && draftNow.current === draft) {
       setLanded({ digits, id: customer.id });
@@ -431,6 +436,7 @@ export default function EditBookingScreen({
       }
     }
     done(draft);
+    return true;
   };
   const chooseCustomer = (c) => {
     if (c) { linkTo(c, offer.digits); return; }
@@ -442,14 +448,20 @@ export default function EditBookingScreen({
   // Rời ô khi tên có số điện thoại mới gõ. Không tìm được khách nào thì chỉ lịch chưa gắn khách mới lưu tên đã gõ
   const commitPhone = async (draft, typed, line) => {
     const link = async (customer, knew) => {
-      linking.current = { digits: typed.digits, customer };
-      try { await linkTo(customer, typed.digits, knew, undefined, line); } finally { linking.current = null; }
+      const mine = { digits: typed.digits, customer };
+      linking.current = mine;
+      mine.job = linkTo(customer, typed.digits, knew, undefined, line);
+      try { await mine.job; } finally { if (linking.current === mine) linking.current = null; }
     };
+    // Dòng chỉ có số còn đang gắn khách mà đã gõ thêm mã vào ("0361" → "0361 em"): vẫn là khách đó, đợi gắn xong rồi thôi. Chưa gắn được thì tìm lại từ đầu
+    const same = line && linking.current;
+    if (same?.digits === typed.digits && await same.job) { done(draft); return; }
     const turn = ++lookTurn.current, knew = customerOf(contactNow.current);
     const seen = found && (!line || (found.digits === typed.digits && (!found.byName || found.name === typed.name))); // dòng có mã: tên để tìm có thể vừa đổi lúc rời ô
     const list = seen ? found : await look(typed).catch(() => null);
     if (turn !== lookTurn.current || (mounted.current && draftNow.current !== draft)) return; // đã rời màn, hoặc đã gõ tiếp
     const { digits } = typed, from = customerOf(contactNow.current); // có thể vừa được gắn ở máy khác
+    if (carried.current === digits) { done(draft); return; } // gõ thêm vào dòng vừa gắn khách bằng chính số này: không phải đổi khách hay đổi tên
     const c = list ? decide(typed, list) : { kind: 'lost' };
     if (from) {
       if (c.kind === 'pick' && c.customer.id === from.id) { await link(c.customer); return; }
@@ -530,6 +542,16 @@ export default function EditBookingScreen({
   // Từ lúc Enter tới lúc lưu xong cả dòng: chữ ở các dòng dưới có đổi thì đổi êm tại chỗ, không cuộn
   const [entered, setEntered] = useState(false);
   const settle = () => setTimeout(() => { if (!sentName.current) setEntered(false); }, 100); // sau lần vẽ cuối của lần lưu này
+  // Đợi lần vẽ kế tiếp, có đủ mọi thứ vừa đổi. Màn đã rời đi, hay rời đi trong lúc đợi, thì đi tiếp luôn để không mất chữ
+  const [redraw, setRedraw] = useState(null);
+  const carried = useRef(null); // số mà dòng ngay trước đó vừa dùng để gắn khách, chỉ trong lúc lưu dòng gõ thêm
+  // Màn đóng đúng lúc vừa bắt đầu đợi thì React bỏ luôn lần vẽ đó, không chạy effect nào: phải tự xem màn còn không
+  const redrawn = async () => {
+    let drawn = !mounted.current;
+    if (!drawn) setRedraw({ go: () => { drawn = true; } });
+    while (!drawn && mounted.current) await wait(20);
+  };
+  useEffect(() => { redraw?.go(); return () => redraw?.go(); }, [redraw]);
   // Dòng có sửa cả tên đã lưu xong. Chưa gắn được khách thì chữ vừa gõ ở lại thật trong ô, Enter lần nữa là tìm lại.
   // Không có số thì tên không đổi (docs/booking-rules.md): tên cũ trở lại cùng lúc với câu báo
   const unsay = async (reading) => {
@@ -586,7 +608,7 @@ export default function EditBookingScreen({
       const ok = await place(x.codes, mine.line);
       const { unsent } = mine.line;
       if (ok !== true) sweep.stop(); // không lưu được: các dòng đó không sáng
-      else if (hushed.current) mine.light();
+      else if (hushed.current && draftNow.current === mine.draft) mine.light(); // đã gõ tiếp thì thôi
       if (ok === null || unsent) { mine.lost = true; giveBack(x, keep, unsent); }
       return ok === true;
     });
@@ -599,10 +621,22 @@ export default function EditBookingScreen({
         if (x.rest === shownName) return;
         closeOffer();
         const typed = phone || digitsOf(x.rest);
+        mine.digits = typed?.digits;
         await (typed ? commitPhone(x.rest, typed, mine.line) : saveName(x.rest, false, mine.line));
         if (changed && phone && mine.line.contact?.fields.customer_id) delete mine.line.note; // tên vừa gõ đã giúp tìm ra khách
       } finally { await unsay(reading); }
-    }).finally(() => { settle(); setFinding(null); setLineBusy(false); if (sentName.current === mine) sentName.current = null; onLineSaved?.(mine.line); if (mine.again && draftNow.current !== mine.draft) return commitNow.current(); return undefined; });
+    }).finally(async () => {
+      settle();
+      setFinding(null);
+      setLineBusy(false);
+      onLineSaved?.(mine.line);
+      const more = mine.again && draftNow.current !== mine.draft;
+      if (more) await redrawn(); // khách vừa gắn có trên màn rồi mới đọc dòng gõ thêm, nếu không thì tưởng lịch chưa có khách và gỡ khách đó ra
+      if (sentName.current === mine) sentName.current = null;
+      if (!more) return;
+      carried.current = mine.line.contact?.fields.customer_id ? mine.digits : null;
+      try { await commitNow.current(); } finally { carried.current = null; }
+    });
     return mine.job;
   };
   const commitNow = useRef(null);

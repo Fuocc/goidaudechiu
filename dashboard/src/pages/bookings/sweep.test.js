@@ -85,7 +85,68 @@ test('rời dòng hai lần trước khi màn vẽ lại: chỉ lưu một lần
   assert.deepEqual(run('Lan 0361 yvn', 'Khách 0361', { draft: 'Khách 0361', job: 'first', placed: true }), ['first', 0, false], 'màn còn cầm chữ cũ');
   assert.deepEqual(run('Khách 0361 yvv', 'Khách 0361 yvv', { draft: 'Khách 0361', job: 'first', placed: true }), ['first', 0, true], 'gõ thêm thật thì vẫn lưu tiếp sau đó');
   assert.deepEqual(run('Khách yvn', 'Khách yvn', null), ['new', 1, false]);
-  assert.match(screen, /if \(mine\.again && draftNow\.current !== mine\.draft\) return commitNow\.current\(\)/);
+  assert.match(screen, /const more = mine\.again && draftNow\.current !== mine\.draft;/);
+});
+// Phần cuối của một dòng: chạy đúng mã trong màn, ghi lại thứ tự
+const ending = async ({ again, now, mounted = true }) => {
+  const body = screen.split('}).finally(async () => {')[1].split('\n    });')[0], log = [];
+  let go;
+  const mine = { again, draft: 'Chị Huỳnh 0361', line: {} }, sentName = { current: mine };
+  const redrawn = () => { log.push('đợi vẽ'); return mounted ? new Promise((r) => { go = r; }) : Promise.resolve(); };
+  const job = new Function('mine', 'draftNow', 'sentName', 'redrawn', 'commitNow', 'settle', 'carried', 'setFinding', 'setLineBusy', 'onLineSaved', `return (async () => {${body}\n})()`)(
+    mine, { current: now }, sentName, redrawn, { current: () => log.push(`lưu tiếp, ${sentName.current ? 'còn giữ chỗ' : 'chỗ trống'}`) }, () => {}, {}, () => {}, () => {}, () => log.push('báo'));
+  await new Promise(r => setTimeout(r, 5));
+  const held = sentName.current === mine;
+  go?.();
+  await job;
+  return { log, held };
+};
+test('gõ thêm một dòng trong lúc khách đang được gắn: đợi màn vẽ khách đó rồi mới đọc dòng mới', async () => {
+  assert.deepEqual(await ending({ again: true, now: 'Chị Huỳnh 0361 em' }), { log: ['báo', 'đợi vẽ', 'lưu tiếp, chỗ trống'], held: true });
+  assert.deepEqual((await ending({ again: true, now: 'Chị Huỳnh 0361' })).log, ['báo'], 'không gõ gì mới');
+  assert.deepEqual(await ending({ again: false, now: null }), { log: ['báo'], held: false });
+  assert.deepEqual((await ending({ again: true, now: 'Chị Huỳnh 0361 em', mounted: false })).log, ['báo', 'đợi vẽ', 'lưu tiếp, chỗ trống']);
+  assert.match(screen, /useEffect\(\(\) => \{ redraw\?\.go\(\); return \(\) => redraw\?\.go\(\); \}, \[redraw\]\);/, 'rời màn giữa chừng cũng đi tiếp, không treo');
+});
+test('"Vẫn lưu" xong mà đã gõ tiếp: màu không chạy', async () => {
+  const body = screen.split('mine.placed = reading.then(async (x) => {')[1].split('\n    });')[0];
+  const run = async (now, hushed = true, ok = true) => { let lit = 0, off = 0; await new Function('x', 'place', 'mine', 'sweep', 'hushed', 'draftNow', 'giveBack', 'keep', `return (async () => {${body}\n})()`)(
+    { codes: { ids: ['s1'] } }, async () => ok, { line: {}, draft: 'Khách', light: () => { lit++; } }, { stop: () => { off++; } }, { current: hushed }, { current: now }, () => {}, () => {}); return [lit, off]; };
+  assert.deepEqual(await run('Khách'), [1, 0]);
+  assert.deepEqual(await run('Khách a'), [0, 0]);
+  assert.deepEqual(await run('Khách', false), [0, 0], 'không có câu hỏi thì màu đã chạy từ lúc Enter');
+  assert.deepEqual(await run('Khách', true, false), [0, 1]);
+});
+test('dòng gõ thêm còn đúng số vừa gắn khách: giữ khách đó, không báo "đổi tên", không lưu tên kèm số', async () => {
+  const body = screen.split('const commitPhone = async (draft, typed, line) => {')[1].split('\n  };')[0], log = [];
+  const run = async (carried) => { log.length = 0; const own = { id: 'k1', name: 'Chị Huỳnh' }, say = x => (...a) => { log.push(`${x} ${a[0]?.name || a[0]}`); };
+    const env = { linking: {}, linkTo: say('gắn'), lookTurn: { current: 0 }, customerOf: b => b.customers, contactNow: { current: { customers: own } }, found: null, look: async () => ({}), mounted: { current: true }, draftNow: { current: 'Huỳnh 0361' },
+      decide: () => ({ kind: 'ask', rows: [own] }), carried: { current: carried }, done: say('xong'), tellKept: say('báo'), askSwap: async () => null, offers: () => false, saveName: say('lưu tên'), setChoices() {}, tell: say('báo') };
+    await new Function(...Object.keys(env), 'draft', 'typed', 'line', `return (async () => {${body}\n})()`)(...Object.values(env), 'Huỳnh 0361', { digits: '0361', name: 'Huỳnh' }, {}); return [...log]; };
+  assert.deepEqual(await run('0361'), ['xong Huỳnh 0361']);
+  assert.match((await run(null))[0], /^báo Số 0361 là của Chị Huỳnh/, 'gõ một dòng riêng thì vẫn báo như trước');
+  assert.match(screen, /finally \{ carried\.current = null; \}/);
+});
+test('màn đóng đúng lúc vừa bắt đầu đợi vẽ: không treo, dòng gõ thêm vẫn được lưu', async () => {
+  const body = screen.split('const redrawn = async () => {')[1].split('\n  };')[0];
+  const run = async ({ mounted, onSet }) => { const m = { current: mounted }; let set = 0;
+    const job = new Function('mounted', 'setRedraw', 'wait', `return (async () => {${body}\n})()`)(m, (x) => { set++; onSet?.(x, m); }, ms => new Promise(r => setTimeout(r, ms)));
+    const end = await Promise.race([job.then(() => 'xong'), new Promise(r => setTimeout(() => r('treo'), 200))]); m.current = false; return [end, set]; };
+  assert.deepEqual(await run({ mounted: true, onSet: (x, m) => { m.current = false; } }), ['xong', 1], 'effect không bao giờ chạy');
+  assert.deepEqual(await run({ mounted: true, onSet: x => setTimeout(x.go, 5) }), ['xong', 1]);
+  assert.deepEqual(await run({ mounted: false }), ['xong', 0]);
+  assert.deepEqual(await run({ mounted: true }), ['treo', 1], 'màn còn đó thì đợi đúng lần vẽ, dù chậm');
+});
+test('"0361" còn đang gắn khách mà gõ thêm "em": đợi khách đó, không lưu tên, không báo "Khách của lịch này vừa đổi"', async () => {
+  const body = screen.split('const commitPhone = async (draft, typed, line) => {')[1].split('\n  };')[0];
+  const run = async (ok, line, digits = '0361') => { const log = [], say = x => () => { log.push(x); };
+    const env = { linking: { current: { digits: '0361', job: Promise.resolve(ok) } }, linkTo: async () => { log.push('gắn'); return true; }, lookTurn: { current: 0 }, customerOf: () => null, contactNow: { current: {} }, found: null, look: async () => ({}), mounted: { current: true }, draftNow: { current: 'x' },
+      decide: () => ({ kind: 'pick', customer: { id: 'k1' } }), carried: { current: null }, done: say('xong'), tellKept: say('báo'), askSwap: async () => null, offers: () => false, saveName: say('lưu tên'), setChoices() {}, tell: say('báo') };
+    await new Function(...Object.keys(env), 'draft', 'typed', 'line', `return (async () => {${body}\n})()`)(...Object.values(env), 'x', { digits }, line); return log; };
+  assert.deepEqual(await run(true, {}), ['xong']);
+  assert.deepEqual(await run(undefined, {}), ['gắn'], 'lần trước chưa gắn được: tự gắn');
+  assert.deepEqual(await run(true, {}, '1712'), ['gắn'], 'số khác');
+  assert.deepEqual(await run(true, undefined), ['gắn'], 'không có mã: như trước');
 });
 test('đang lưu dòng có sửa cả tên: ô giữ tên vừa gõ, không trở về tên cũ; chỉ các mã rời đi', () => {
   const at = (text, base = '', saved = 'Khách A', more = {}) => readCodes({ text, base, saved, services, staff, today: '2026-12-30', now: 600, viewDate: '2026-12-30', open: '08:00', close: '22:00', ...more });
@@ -114,4 +175,20 @@ test('lưu xong dòng có sửa cả tên: gắn được khách thì ô hết c
   assert.deepEqual(await run({ drawn: 'Khách A 0361', said }), { draft: 'Lan 0361', said: null, base: '' }, 'lưu lỗi: Enter lần nữa đọc lại đúng chữ đó');
   assert.deepEqual(await run({ drawn: null, said: { draft: null, text: 'Lan' } }), { draft: null, said: null, base: 'x' }, 'không có số: tên không đổi');
   assert.deepEqual(await run({ drawn: 'Lan 0361 em', said }), { draft: 'Lan 0361 em', said, base: 'x' }, 'đã gõ tiếp: không đụng tới');
+});
+test('gắn khách bị lỗi thì số đó chưa tính là đã tự chọn: Enter lần nữa gắn luôn. Đã gắn rồi "Hoàn tác" thì vẫn hỏi', async () => {
+  const body = screen.split('const linkTo = async (customer, digits, knew = customerOf(contactNow.current), still = () => true, line = undefined) => {')[1].split('\n  };\n  const chooseCustomer')[0];
+  const run = async (ok, had = []) => { const offered = { current: new Set(had) }, off = () => {};
+    const env = { draftNow: { current: 'Lan 0361' }, mounted: { current: true }, customerOf: () => null, contactNow: { current: {} }, saveName: off, tell: off, tellKept: off, onLookAgain: async () => ({}), setChoices: off, askSwap: off, offered, onAutoSave: async () => ok, phoneInName: () => null, setLanded: off, document: {}, nameRef: {}, morph: {}, seenAs: x => x, snapName: off, fadeOut: off, done: off };
+    const got = await new Function(...Object.keys(env), 'customer', 'digits', 'knew', 'still', 'line', `return (async () => {${body}\n})()`)(...Object.values(env), { id: 'k1' }, '0361', undefined, () => true, {});
+    return [got, [...offered.current]]; };
+  assert.deepEqual(await run(false), [undefined, []]);
+  assert.deepEqual(await run(true), [true, ['0361']]);
+  assert.deepEqual(await run(false, ['0361']), [undefined, ['0361']], 'đã từng gắn rồi hoàn tác');
+});
+test('lưu các mã mà mất mạng hoặc máy chủ lỗi: cả dòng trở về ô; máy chủ từ chối thì không', () => {
+  const code = /if \(line && .*?\) line\.unsent = true;/.exec(read('../Bookings.jsx'))[0];
+  const unsent = status => { const line = {}; new Function('line', 'err', code)(line, { status }); return !!line.unsent; };
+  assert.deepEqual([undefined, 0, 500, 502, 503].map(unsent), [true, true, true, true, true]);
+  assert.deepEqual([400, 403, 409].map(unsent), [false, false, false]);
 });
