@@ -103,7 +103,7 @@ export const convertYToTime = (y) => {
 
 // "HH:mm" + số phút → "HH:mm" giờ kết thúc ('--:--' nếu thiếu dữ liệu)
 export const calculateEndTime = (startTime, duration) => {
-  if (!startTime || startTime === '--:--' || !duration) return '--:--';
+  if (!/^\d{1,2}:\d{2}/.test(startTime || '') || !duration) return '--:--';
   const [h, m] = startTime.split(':').map(Number);
   const totalMinutes = h * 60 + m + duration;
   const endH = String(Math.floor(totalMinutes / 60)).padStart(2, '0');

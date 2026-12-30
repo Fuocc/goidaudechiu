@@ -134,7 +134,7 @@ test('desktop: a search result without a field never empties that field in the p
   assert.deepEqual(desktopSave(booking, { ...again, customer_habits: 'mới' }).customer_update.only, ['habits']);
   const other = onBooking({ customers: lan }, 'handleSelectSuggestion', form(lan), 'customer', thin, true);
   assert.deepEqual([other.customer_habits, desktopSave({ customers: lan }, other).customer_update], ['', undefined]);
-  assert.deepEqual(desktopSave({ customers: lan }, { ...other, customer_phone: '0977', customer_habits: 'gõ' }).customer_update.only, ['phone']);
+  assert.deepEqual(desktopSave({ customers: lan }, { ...other, customer_phone: '0977', customer_habits: 'gõ' }).customer_update.only, ['phone', 'habits']);
 });
 
 test('desktop: searching again or adding a new customer drops the last pick\'s email and habits', () => {

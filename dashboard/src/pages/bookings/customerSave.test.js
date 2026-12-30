@@ -96,3 +96,19 @@ test('thời gian đứng ở khay hỏi không tính vào giờ chờ mạng', 
   const { save } = setup({ find: () => [MIA], ask: () => new Promise(r => setTimeout(() => r('new'), 90)) });
   assert.equal((await save(LINDA)).customer.id, 'new');
 });
+
+test('rớt mạng lúc tạo: báo lỗi, nhưng nhớ là có thể đã lưu; bấm lại mà không dò được thì không tạo lần hai', async () => {
+  const s = setup({ create: () => { throw new TypeError('Failed to fetch'); } });
+  await assert.rejects(s.save(LINDA));
+  s.o.find = () => { throw new Error('x'); };
+  s.o.create = undefined;
+  assert.deepEqual(await s.save(LINDA), { unsure: true });
+  assert.equal(s.log.filter(l => l.startsWith('create')).length, 1);
+  s.o.find = () => [{ id: 'saved', name: 'Chị Linda', phone: '0968683368' }]; // thật ra đã lưu
+  assert.equal((await s.save(LINDA)).customer.id, 'saved');
+  // máy chủ từ chối rõ ràng: chưa lưu, lần sau tạo như thường dù không dò được
+  const no = setup({ find: () => { throw new Error('x'); }, create: () => { throw Object.assign(new Error('sai'), { status: 400 }); } });
+  await assert.rejects(no.save(LINDA));
+  no.o.create = undefined;
+  assert.equal((await no.save(LINDA)).customer.id, 'new');
+});

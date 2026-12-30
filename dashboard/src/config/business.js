@@ -12,7 +12,7 @@ export const WEEKDAY_MIN_OPEN_MINUTES = 10 * 60;
 export const LOGICAL_DAY_CUTOFF = { hour: 22, minute: 15 };
 
 // ---- Ô chọn giờ trong form lịch hẹn ----
-export const TIME_PICKER_MIN_HOUR = 10; // cũng là giờ mặc định khi ô giờ đang trống
+export const TIME_PICKER_MIN_HOUR = 10; // mũi tên lên / xuống ở ô trống cũng bắt đầu từ đây
 export const TIME_PICKER_MAX_HOUR = 22; // tối đa 22:00
 
 // ---- Tên dữ liệu đặc biệt (tìm theo tên) ----

@@ -81,7 +81,7 @@ export default function BookingDetailModal({
               </button>
             </div>
 
-            <div className="modal-body modal-body-clean">
+            <div className="modal-body modal-body-clean" inert={detailBusy}>
               {detailGroupSize > 1 && (
                 <div className="detail-group-banner">
                   <Users size={14} />

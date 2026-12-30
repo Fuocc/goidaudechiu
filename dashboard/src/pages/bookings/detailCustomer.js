@@ -14,10 +14,14 @@ export function newCustomer(edit) {
 }
 
 // Form sau khi đã có hồ sơ: như vừa chọn khách đó, nên bấm lưu lại không tạo khách lần nữa
-export const withCustomer = (edit, c) => ({
+const withCustomer = (edit, c) => ({
   ...edit, customer_id: c.id, customer_name: c.name, customer_phone: c.phone || '', customer_email: c.email || '', customer_habits: c.habits || '',
   customer_picked: c, customer_search: c.name
 });
+
+// Chỉ các ô khách của form, để điền vào màn đang mở mà không đè giờ, ghi chú
+export const customerFields = ({ customer_id, customer_name, customer_phone, customer_email, customer_habits, customer_picked, customer_search }) => (
+  { customer_id, customer_name, customer_phone, customer_email, customer_habits, customer_picked, customer_search });
 
 /** Tạo khách nếu cần → form để lưu, hoặc null = dừng (chưa lưu gì, đã báo lý do bằng say) */
 export async function linkNewCustomer(edit, save, say) {

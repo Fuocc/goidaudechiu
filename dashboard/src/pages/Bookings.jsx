@@ -39,7 +39,7 @@ import { forgetTry, groupDiff, mergeSaved, movedOn, seenFrom, seenOf, resendStat
 import { signedInUser } from '../authUser';
 import { within } from '../utils/timeLimit';
 import { createSaver } from './bookings/customerSave';
-import { hasTime, linkNewCustomer } from './bookings/detailCustomer';
+import { customerFields, hasTime, linkNewCustomer } from './bookings/detailCustomer';
 import { contactName, runWithPrompts, screenStatus, statusChange, staffAvailability, conflictSheet } from './bookings/editBooking';
 import { contactSave, savedPayload } from './bookings/contactSave';
 import { createSeenBase } from './bookings/seenBase';
@@ -1354,12 +1354,14 @@ function Bookings() {
       return;
     }
 
+    const stillOpen = () => latestDetailRef.current?.id === detailModal.id;
     await run('saveDetail', async () => {
       try {
         // Khách mới có số: tạo hồ sơ trước, rồi lưu lịch gắn khách đó
         const form = await linkNewCustomer(detailEdit, customerSaver(detailModal.id), text => toast.warn(text));
         if (!form) return;
-        if (form !== detailEdit) { setDetailEdit(form); setDetailCustomerView('selected'); }
+        // Trong lúc chờ có thể đã đóng, mở lịch khác: chỉ điền ô khách, và chỉ khi lịch này còn mở
+        if (form !== detailEdit && stillOpen()) { setDetailEdit(prev => ({ ...prev, ...customerFields(form) })); setDetailCustomerView('selected'); }
         const updated = await updateBookingConfirmingConflict(detailModal.id, { ...buildDetailUpdate(form), base: seenBase.list(detailModal, getGroupMembers(detailModal)) });
         if (!updated) return; // chọn không lưu khi trùng lịch → giữ modal để chỉnh tiếp
 
@@ -1369,7 +1371,7 @@ function Bookings() {
         notifySaved(updated, 'Cập nhật thành công!');
         seenBase.landed(detailModal, updated);
 
-        setDetailModal(null);
+        if (stillOpen()) setDetailModal(null);
       } catch (err) {
         toast.error(err.message);
         if (needsReload(err)) reloadNewest();
@@ -1408,7 +1410,8 @@ function Bookings() {
 
     // 2. SĐT / email / thói quen của khách đó vừa được sửa trong form → gửi kèm customer_update trong CÙNG request
     // (backend cập nhật khách + lịch, lỗi thì hoàn lại thông tin khách — không còn cập nhật nửa vời)
-    const only = cust ? ['phone', 'email', 'habits'].filter(k => cust[k] !== undefined && (form[`customer_${k}`] || '') !== (cust[k] || '')) : [];
+    // Ô mà kết quả tìm không có thì form để trống: không gõ gì là không gửi, có gõ thì gửi
+    const only = cust ? ['phone', 'email', 'habits'].filter(k => (form[`customer_${k}`] || '') !== (cust[k] || '')) : [];
     if (only.length) {
       bookingUpdate.customer_update = {
         name: cust.name, // chỉ cho máy chủ cũ, thiếu là xóa tên
@@ -2435,7 +2438,9 @@ function Bookings() {
     const updated = { ...detailEdit, [type]: newVal };
     if (type === 'start_time') {
       const duration = detailDuration(detailEdit);
-      updated.end_time = calculateEndTime(newVal, duration);
+      // Về lại đúng giờ đã lưu (xóa trống rồi rời ô) mà dịch vụ không đổi: giữ giờ kết thúc đã lưu, có thể đã kéo dài
+      const same = newVal === (detailModal.start_time || '').substring(0, 5) && sameList(detailEdit.service_ids || [], initialServiceIds(detailModal));
+      updated.end_time = same ? (detailModal.end_time || '').substring(0, 5) : calculateEndTime(newVal, duration);
     }
     setDetailEdit(updated);
     scheduleDetailAvailabilityCheck(updated, 'Nhân viên không làm việc hoặc không có ca trực vào khung giờ mới.');
