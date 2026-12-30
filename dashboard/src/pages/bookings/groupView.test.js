@@ -93,6 +93,10 @@ test('Nhóm hai khách, khách đầu được đổi tên: Lịch nhóm và Ch�
   const members = groupOrder([one, two]);
   assert.deepEqual(groupGuests(members).map(g => g.name), ['Chị Mia', 'Bạn Mia']);
   assert.equal(contactName(members), 'Chị Mia');
+  // ba khách, hai người được đổi cùng một tên: hai màn vẫn nêu cùng một khách đặt
+  const three = groupOrder([{ ...one, id: '3' }, two, one]);
+  assert.equal(contactName(three), groupGuests(three)[0].name);
+  assert.equal(contactName(three), 'Bạn Mia');
 });
 
 test('dòng khách: "Nhóm của …" mở Lịch nhóm; khách lẻ và trong Lịch nhóm thì chọn khách (chủ chốt 26/12)', () => {

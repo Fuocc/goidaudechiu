@@ -58,7 +58,9 @@ function staffChange(body = {}) {
   const cu = onlyFields(body.customer_update);
   if (cu.error) return cu;
   const result = changeOf({ ...body, customer_update: cu.value });
-  return result.error ? result : { ...result, ...(seen !== undefined && { seen }), ...(base !== undefined && { base }) };
+  // Gửi cả hồ sơ mà không nêu only = màn máy tính bản cũ: xem wholeProfile ở changeBooking
+  const wholeProfile = !!body.customer_update && body.customer_update.only === undefined;
+  return result.error ? result : { ...result, ...(wholeProfile && { wholeProfile }), ...(seen !== undefined && { seen }), ...(base !== undefined && { base }) };
 }
 
 // customer_update.only = tên các ô thật sự muốn đổi. Điện thoại gửi kèm cả hồ sơ cho máy chủ cũ (ô nào thiếu là bị xóa);
@@ -431,7 +433,7 @@ function guardUpdate(id, from, set) {
  * @returns { ok: true, booking, before, groupUpdatedIds, groupBookings, snapshot, customerChange? } | { ok: false, code: 'SCOPE_REQUIRED', groupSize }
  *        | { ok: false, code: 'BOOKING_CONFLICT', conflicts } | { ok: false, status, error }
  */
-async function changeBooking(supabase, { source, bookingId, scope, change, seen, base, confirm = false, broadcast = () => { } }) {
+async function changeBooking(supabase, { source, bookingId, scope, change, wholeProfile = false, seen, base, confirm = false, broadcast = () => { } }) {
   if (scope !== undefined && scope !== 'booking' && scope !== 'group') throw new Error(`Scope không hợp lệ: ${scope}`);
   const fail = (status, error) => ({ ok: false, status, error });
 
@@ -496,6 +498,10 @@ async function changeBooking(supabase, { source, bookingId, scope, change, seen,
     const { data: cust, error: custLoadErr } = await supabase
       .from('customers').select('id, name, phone, email, habits').eq('id', customerId).single();
     if (custLoadErr || !cust) return fail(404, 'Customer not found');
+    // Màn máy tính bản cũ (tab còn mở) gắn khách khác mà gửi kèm SĐT / email / thói quen của khách trước: bỏ, chỉ giữ tên
+    if (wholeProfile && change.customer_update && customerId !== booking.customer_id) {
+      change = { ...change, customer_update: { name: change.customer_update.name } };
+    }
     // Điện thoại chỉ gửi tên: ô nào của hồ sơ không gửi thì giữ bản đang lưu, không phải bản lúc mở màn
     const sent = Object.fromEntries(Object.entries(change.customer_update || {}).filter(([, v]) => v !== undefined));
     const { id: _id, name: _name, ...saved } = cust;

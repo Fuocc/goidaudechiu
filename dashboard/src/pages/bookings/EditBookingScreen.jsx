@@ -21,7 +21,7 @@ import StaffPickerScreen from './StaffPickerScreen';
 import TimePickerScreen from './TimePickerScreen';
 import CustomerPickerScreen from './CustomerPickerScreen';
 import CreateCustomerScreen from './CreateCustomerScreen';
-import { carryName } from './customerForm';
+import { carryName, searchStart } from './customerForm';
 import { choose, isWalkIn, manyText, newGuest, newPhone, offersNew, phoneInName, phoneParts } from './phoneMatch';
 import { guestRow } from '../home/quickSheet';
 import PhoneChoices from './PhoneChoices';
@@ -169,6 +169,7 @@ export default function EditBookingScreen({
   // Tên / khách đặt sửa ở đâu: Lịch nhóm → khách đầu (khách đặt) cho cả nhóm; Chỉnh lịch → lịch này
   const contactBooking = group ? (guests[0]?.booking || booking) : booking;
   const shownName = group ? (guests[0]?.name || contact) : name;
+  const pickerQuery = searchStart({ shownName, savedName: customerOf(contactBooking)?.name });
   const employee = employees.find(e => e.id === edit.employee_id) || (edit.employee_id && booking.employees?.id === edit.employee_id ? booking.employees : null);
   const employeeName = id => employees.find(e => e.id === id)?.name || (booking.employees?.id === id ? booking.employees.name : '');
 
@@ -908,12 +909,12 @@ export default function EditBookingScreen({
 
       <CustomerPickerScreen
         open={custPicker}
-        query={shownName === 'Khách' ? '' : shownName}
+        query={pickerQuery}
         currentId={contactBooking.temporary_name ? null : (contactBooking.customer_id || contactBooking.customers?.id || null)}
         onClose={() => setCustPicker(false)}
         onPick={pickCustomer}
         onWalkIn={pickWalkIn}
-        onNew={q => setNewCust({ open: true, query: carryName(q, { shownName, ownName: contactBooking.temporary_name }) })}
+        onNew={q => setNewCust({ open: true, query: carryName(q, { shownName, ownName: contactBooking.temporary_name, savedName: customerOf(contactBooking)?.name }) })}
         search={searchCustomers}
       />
       <CreateCustomerScreen

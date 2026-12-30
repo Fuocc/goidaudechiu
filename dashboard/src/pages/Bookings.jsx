@@ -1194,14 +1194,17 @@ function Bookings() {
         if (!isDetail) setCustomerView('creating');
         else setDetailCustomerView('creating');
       } else {
+        // Ô nào kết quả tìm không có (SĐT, email, thói quen) thì không coi là trống: cùng khách của lịch → lấy bản của lịch
+        const known = isDetail && detailModal?.customers?.id === item.id ? detailModal.customers : {};
+        const picked = { ...known, ...Object.fromEntries(Object.entries(item).filter(([, v]) => v !== undefined)) };
         setter(prev => ({
           ...prev,
           customer_id: item.id,
           customer_name: item.name,
-          customer_phone: item.phone || '',
-          customer_email: item.email || '',
-          customer_habits: item.habits || '',
-          customer_picked: item,
+          customer_phone: picked.phone || '',
+          customer_email: picked.email || '',
+          customer_habits: picked.habits || '',
+          customer_picked: picked,
           customer_search: item.name
         }));
         if (!isDetail) setCustomerView('selected');
@@ -1373,12 +1376,12 @@ function Bookings() {
 
     // Tên trong lịch chỉ là của lịch này, hồ sơ khách không đổi tên theo (chủ 30/12). Trùng tên hồ sơ → không cần tên riêng
     // cust = hồ sơ của đúng khách đang ở trong form: khách của lịch, hoặc khách vừa chọn. So với khách cũ là chép nhầm hồ sơ người này sang người kia
-    const cust = [detailModal.customers, detailEdit.customer_picked].find(c => c && c.id === bookingUpdate.customer_id);
+    const cust = [detailEdit.customer_picked, detailModal.customers].find(c => c && c.id === bookingUpdate.customer_id);
     bookingUpdate.temporary_name = (cust && detailEdit.customer_name === cust.name ? null : detailEdit.customer_name) || null;
 
     // 2. SĐT / email / thói quen của khách đó vừa được sửa trong form → gửi kèm customer_update trong CÙNG request
     // (backend cập nhật khách + lịch, lỗi thì hoàn lại thông tin khách — không còn cập nhật nửa vời)
-    const only = cust ? ['phone', 'email', 'habits'].filter(k => (detailEdit[`customer_${k}`] || '') !== (cust[k] || '')) : [];
+    const only = cust ? ['phone', 'email', 'habits'].filter(k => cust[k] !== undefined && (detailEdit[`customer_${k}`] || '') !== (cust[k] || '')) : [];
     if (only.length) {
       bookingUpdate.customer_update = {
         name: cust.name, // chỉ cho máy chủ cũ, thiếu là xóa tên

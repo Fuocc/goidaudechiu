@@ -578,7 +578,7 @@ router.get('/:id', async (req, res) => {
  */
 router.put('/:id', async (req, res) => {
   try {
-    const { change, seen, base, error } = staffChange(req.body);
+    const { change, wholeProfile, seen, base, error } = staffChange(req.body);
     if (error) return res.status(400).json({ error });
 
     const result = await changeBooking(supabase, {
@@ -586,6 +586,7 @@ router.put('/:id', async (req, res) => {
       bookingId: req.params.id,
       scope: scopeOf(req.body),
       change,
+      wholeProfile,
       seen,
       base,
       confirm: req.body.allow_conflict === true,

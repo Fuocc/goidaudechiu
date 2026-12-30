@@ -12,6 +12,7 @@ const { changeBooking, changeStatus, reassignEmployee } = require('../lib/bookin
 const { asksToRestore, toBookingChange, normalizeScope, guestChoice, matchContact, bareName, serviceGuestChoice, aiChoices, closestServices, toCreateServices, daysSeen } = require('../lib/aiBookingChange');
 const { SERVICE_LIST_SELECT, withServiceList, serviceNames } = require('../lib/serviceList');
 const { placeBookings, withMessages, summarizeConflicts } = require('../lib/bookingEngine');
+const { findByName, nameMismatch } = require('../lib/bookingNames');
 const { branchDayHours } = require('../lib/branchHours');
 const { issueConfirmToken, consumeConfirmToken, rememberPending, peekPending, seenInToken } = require('../lib/confirmToken');
 
@@ -46,18 +47,6 @@ function aiBlocked(context, tool, params, { conflicts = [], refused, days } = {}
     rememberPending(uid, { tool, args: { ...args, confirm_token: result.confirm_token }, token: result.confirm_token });
   }
   return result;
-}
-
-// Đối chiếu tên khách trong lệnh gốc với tên thật của lịch → tránh sửa / check-in / hủy nhầm khách
-function nameMismatch(hintRaw, actualRaw, verb) {
-  if (!hintRaw) return null;
-  const stripPrefix = (str) => (str || '').toLowerCase().replace(/^(chị|anh|c\.|a\.)\s+/i, '').trim();
-  const hint = stripPrefix(hintRaw);
-  const actualName = stripPrefix(actualRaw);
-  if (!hint || !actualName || actualName.includes(hint) || hint.includes(actualName)) return null;
-  return {
-    error: `Tên khách không khớp: lịch hẹn này thuộc về "${actualRaw}", không phải "${hintRaw}". Vui lòng gọi lại search_bookings để xác nhận đúng lịch trước khi ${verb}.`
-  };
 }
 
 const GUEST_SELECT = 'id, group_booking_id, temporary_name, status, start_time, customers(name), employees(name), services(name)';
@@ -639,28 +628,12 @@ async function executeTool(toolName, params, context) {
         filtered = allBookings.filter(b => b.start_time && b.start_time.startsWith(params.time));
       }
 
-      // Filter by name if provided
+      // Filter by name if provided: tên riêng của lịch hoặc tên hồ sơ khách
+      let exact = true;
       if (params.name) {
-        const stripPrefix = (str) => str
-          .toLowerCase()
-          .replace(/^(chị|anh|c\.|a\.)\s+/i, '')
-          .trim();
-
-        const searchNorm = stripPrefix(params.name);
-
-        const exactMatches = filtered.filter(b => {
-          const bName = stripPrefix(b.temporary_name || b.customers?.name || '');
-          return bName === searchNorm;
-        });
-
-        const partialMatches = exactMatches.length === 0
-          ? filtered.filter(b => {
-            const bName = stripPrefix(b.temporary_name || b.customers?.name || '');
-            return bName.includes(searchNorm);
-          })
-          : [];
-
-        filtered = exactMatches.length > 0 ? exactMatches : partialMatches;
+        const found = findByName(filtered, params.name);
+        filtered = found.rows;
+        exact = found.exact;
       }
 
       // Fetch group siblings
@@ -679,10 +652,7 @@ async function executeTool(toolName, params, context) {
 
       return {
         found: filtered.length,
-        exact: params.name ? filtered.some(b => {
-          const stripPrefix = (str) => str.toLowerCase().replace(/^(chị|anh|c\.|a\.)\s+/i, '').trim();
-          return stripPrefix(b.temporary_name || '') === stripPrefix(params.name);
-        }) : true,
+        exact,
         // Mọi dịch vụ của lịch theo thứ tự (#42), không gửi bảng booking_services thô
         bookings: filtered.map(({ booking_services: _rows, ...b }) => ({ ...b, service_names: serviceNames({ ...b, booking_services: _rows }) })),
         group_siblings: siblings
@@ -848,7 +818,7 @@ async function executeTool(toolName, params, context) {
       if (!booking || booking.status === 'cancelled') {
         return { error: 'Không tìm thấy lịch hẹn còn hiệu lực để cập nhật (có thể đã bị hủy hoặc không tồn tại). Gọi lại search_bookings.' };
       }
-      const mismatch = nameMismatch(params.customer_name_hint, booking.temporary_name, 'sửa');
+      const mismatch = nameMismatch(params.customer_name_hint, booking.temporary_name, 'sửa', booking.customers?.name);
       if (mismatch) return mismatch;
 
       // Đổi dịch vụ trên lịch nhóm → LUÔN hỏi khách nào, kèm "Cả nhóm" (owner 1/12); chưa lưu gì
@@ -935,8 +905,8 @@ async function executeTool(toolName, params, context) {
     case 'check_in_booking': {
     // Đối chiếu tên khách trong lệnh gốc để không check-in nhầm lịch (giống delete_booking)
     if (params.customer_name_hint) {
-      const { data: target } = await supabase.from('bookings').select('temporary_name').eq('id', params.booking_id).maybeSingle();
-      const mismatch = nameMismatch(params.customer_name_hint, target?.temporary_name, 'check-in');
+      const { data: target } = await supabase.from('bookings').select('temporary_name, customers(name)').eq('id', params.booking_id).maybeSingle();
+      const mismatch = nameMismatch(params.customer_name_hint, target?.temporary_name, 'check-in', target?.customers?.name);
       if (mismatch) return mismatch;
     }
     // AI: cả nhóm trừ khi người dùng chỉ ra 1 khách. Chuẩn hóa scope TRƯỚC token → gửi lại kèm scope: "group" vẫn khớp
@@ -967,7 +937,7 @@ async function executeTool(toolName, params, context) {
     // Đọc lịch để kiểm tra trước khi hủy (snapshot hoàn tác do changeStatus trả về)
     const { data: oldBooking } = await supabase
       .from('bookings')
-      .select('*')
+      .select('*, customers(name)')
       .eq('id', params.booking_id)
       .single();
 
@@ -977,7 +947,7 @@ async function executeTool(toolName, params, context) {
     // Double-check the booking actually belongs to the customer named in
     // the original command before cancelling it, so a typo'd command or a
     // loose partial match from search_bookings can't cancel the wrong record.
-    const mismatch = nameMismatch(params.customer_name_hint, oldBooking.temporary_name, 'hủy');
+    const mismatch = nameMismatch(params.customer_name_hint, oldBooking.temporary_name, 'hủy', oldBooking.customers?.name);
     if (mismatch) return mismatch;
 
     // Hủy = status cancelled qua Booking change. Mặc định cả nhóm; scope booking khi người dùng chỉ rõ 1 khách
@@ -1003,7 +973,7 @@ async function executeTool(toolName, params, context) {
       .select('id, status, temporary_name, customers(name)').eq('id', params.booking_id).maybeSingle();
     if (!cancelledBooking) return { error: 'Không tìm thấy lịch hẹn để khôi phục. Gọi lại search_bookings với cancelled: true.' };
     if (cancelledBooking.status !== 'cancelled') return { error: 'Lịch này đang còn hiệu lực, không cần khôi phục.' };
-    const mismatch = nameMismatch(params.customer_name_hint, cancelledBooking.temporary_name || cancelledBooking.customers?.name, 'khôi phục');
+    const mismatch = nameMismatch(params.customer_name_hint, cancelledBooking.temporary_name || cancelledBooking.customers?.name, 'khôi phục', cancelledBooking.customers?.name);
     if (mismatch) return mismatch;
 
     const { scope, ask } = await aiScope(params, { cancelled: true });

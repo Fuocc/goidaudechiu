@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carryName, customerPayload, formError, isTyped, phoneQuery, samePhone, savedPhone, splitCode, splitSearch } from './customerForm.js';
+import { searchStart, carryName, customerPayload, formError, isTyped, phoneQuery, samePhone, savedPhone, splitCode, splitSearch } from './customerForm.js';
 
 const F = (o = {}) => ({ name: 'Chị Linda', code: '84', phone: '0968683368', email: '', note: '', ...o });
 
@@ -106,4 +106,13 @@ test('dò khách trùng số: tìm theo đuôi số, so sánh không phụ thu�
   assert.equal(samePhone('+82 10-1234-5678', '+821012345678'), true);
   assert.equal(samePhone('0968683369', '0968683368'), false);
   assert.equal(samePhone(null, '0968683368'), false);
+});
+
+test('lịch có tên riêng mà vẫn gắn khách: tìm bằng tên hồ sơ; tạo khách mới thì mang tên riêng (30/12)', () => {
+  assert.equal(searchStart({ shownName: 'Bạn chị Hai', savedName: 'Chị Huỳnh' }), 'Chị Huỳnh');
+  assert.equal(searchStart({ shownName: 'Chị Mia' }), 'Chị Mia');
+  assert.equal(searchStart({ shownName: 'Khách' }), '');
+  const at = { shownName: 'Bạn chị Hai', ownName: 'Bạn chị Hai', savedName: 'Chị Huỳnh' };
+  assert.equal(carryName('Chị Huỳnh', at), 'Bạn chị Hai');
+  assert.equal(carryName('Linda', at), 'Linda');
 });

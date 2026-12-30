@@ -14,9 +14,9 @@ const setup = (o) => fakeDb({
   customers: [{ id: 'c1', name: 'Chị Hoa', phone: '0913', email: 'h@x.vn', habits: 'nước ấm' }, { id: 'c2', name: 'Chị Lan', phone: '0988', email: null, habits: null }], ...o
 });
 const save = (db, body) => {
-  const { change, seen, error } = staffChange(body);
+  const { change, seen, wholeProfile, error } = staffChange(body);
   assert.equal(error, undefined);
-  return changeBooking(db, { source: 'staff', bookingId: 'b1', scope: body.scope, change, seen });
+  return changeBooking(db, { source: 'staff', bookingId: 'b1', scope: body.scope, change, wholeProfile, seen });
 };
 const b1 = { id: 'b1', notes: 'cũ' }, b2 = { id: 'b2', notes: '' };
 
@@ -153,4 +153,18 @@ test('tên riêng: dọn khoảng trắng thừa, kể cả lịch không gắn 
   db.row('b1').temporary_name = 'Cũ  sẵn';
   assert.equal((await save(db, { customer_id: null, temporary_name: 'Cũ  sẵn', notes: 'x', scope: 'booking' })).ok, true);
   assert.equal(db.row('b1').temporary_name, 'Cũ  sẵn');
+});
+
+test('màn máy tính bản cũ gắn khách khác mà gửi kèm hồ sơ khách trước: bỏ SĐT / email / thói quen; có only hoặc cùng khách thì vẫn lưu', async () => {
+  const cu = { name: 'Chị Lan', phone: '0988', email: 'h@x.vn', habits: 'nước ấm' };
+  const old = setup(), lan = { ...old.customer('c2') };
+  assert.equal((await save(old, { customer_id: 'c2', temporary_name: null, customer_update: cu, scope: 'booking' })).ok, true);
+  assert.deepEqual([old.row('b1').customer_id, old.row('b1').temporary_name], ['c2', null]);
+  assert.deepEqual(old.customer('c2'), lan);
+  const now = setup();
+  assert.equal((await save(now, { customer_id: 'c2', customer_update: { ...cu, phone: '0977', only: ['phone'] }, scope: 'group' })).ok, true);
+  assert.deepEqual([now.customer('c2').phone, now.customer('c2').habits], ['0977', null]);
+  const same = setup();
+  assert.equal((await save(same, { customer_id: 'c1', customer_update: { name: 'Chị Hoa', phone: '0977', email: 'h@x.vn', habits: 'nước ấm' }, scope: 'group' })).ok, true);
+  assert.equal(same.customer('c1').phone, '0977');
 });

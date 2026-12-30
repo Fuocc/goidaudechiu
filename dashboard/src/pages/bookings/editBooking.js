@@ -66,12 +66,19 @@ export function dateLabel(dateStr, start) {
   return `${wd}, ${d} tháng ${m}${start ? `, ${hm12(start)}` : ''}`;
 }
 
-// Tên khách đặt của nhóm: khách mang đúng tên hồ sơ trước, rồi khách đặt online (tên khách gõ trên lịch, #61)
-export function contactName(members = []) {
-  const linked = members.filter(m => m.customers?.name);
-  const contact = linked.find(m => !m.temporary_name) || linked[0];
-  return contact ? contact.temporary_name || contact.customers.name : '';
+// Khách đặt của nhóm, một quy tắc cho mọi màn (thứ tự khách ở groupView.js): tên nhiều khách cùng mang, rồi tới người có hồ sơ,
+// rồi người mang đúng tên hồ sơ; vẫn bằng nhau thì theo thứ tự members (#61)
+export function groupContact(members = []) {
+  const ownName = b => b.temporary_name || b.customers?.name || '';
+  const sharing = b => members.filter(m => ownName(m) === ownName(b)).length;
+  const hasProfile = b => (b.customer_id || b.customers ? 1 : 0);
+  const plain = b => (hasProfile(b) && !b.temporary_name ? 1 : 0);
+  return [...members].sort((a, b) => sharing(b) - sharing(a) || hasProfile(b) - hasProfile(a) || plain(b) - plain(a))[0];
 }
+export const contactName = (members = []) => {
+  const c = groupContact(members);
+  return c?.temporary_name || c?.customers?.name || '';
+};
 
 // Dòng dưới tên khách: nhóm → "Nhóm của {người đặt} (n người)"; không có hồ sơ → "Khách lạ"; có hồ sơ → tên và SĐT như ở "Lịch mới" (chủ 27/12)
 export function guestLine(booking, members = []) {

@@ -1,6 +1,6 @@
 // Dữ liệu cho màn "Lịch nhóm" trên điện thoại (Figma Group View, G1 58721:901):
 // mỗi khách một khối (dịch vụ + nhân viên), tổng tiền của nhóm, nút dưới cùng cho cả nhóm.
-import { hm12, primaryAction, screenStatus, vnd } from './editBooking.js';
+import { groupContact, hm12, primaryAction, screenStatus, vnd } from './editBooking.js';
 import { waitingGuests } from '../home/checkInSteps.js';
 import { initialServiceIds, isPlaceholder, rowTimes, serviceLookup } from './serviceList.js';
 
@@ -8,15 +8,12 @@ const ownName = b => b.temporary_name || b.customers?.name || '';
 
 // Thứ tự khách trong nhóm: khách đặt trước, rồi lúc tạo, rồi id. Cả nhóm tạo cùng lúc và server chỉ xếp theo giờ bắt đầu,
 // nên sau mỗi lần lưu thứ tự trả về có thể đảo; check-in một khách cũng đổi giờ của khách đó. Khách đặt không được đổi theo (#61).
-// Khách đặt = người còn mang tên khách đặt: tên nhiều khách cùng mang, rồi tới người có hồ sơ, rồi người mang đúng tên hồ sơ (như contactName ở editBooking.js).
+// Khách đặt: xem groupContact ở editBooking.js.
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 export const byCreated = (a, b) => cmp(a.created_at || '', b.created_at || '') || cmp(String(a.id), String(b.id));
 export function groupOrder(members = []) {
   const sorted = [...members].sort(byCreated);
-  const sharing = (b) => sorted.filter(m => ownName(m) === ownName(b)).length;
-  const hasProfile = (b) => (b.customer_id || b.customers ? 1 : 0);
-  const plain = (b) => (hasProfile(b) && !b.temporary_name ? 1 : 0);
-  const contact = [...sorted].sort((a, b) => sharing(b) - sharing(a) || hasProfile(b) - hasProfile(a) || plain(b) - plain(a))[0];
+  const contact = groupContact(sorted);
   return contact ? [contact, ...sorted.filter(m => m !== contact)] : [];
 }
 

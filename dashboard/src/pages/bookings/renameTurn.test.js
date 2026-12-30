@@ -88,10 +88,11 @@ const lan = { id: 'c2', name: 'Chị Lan', phone: '0988', email: '', habits: 'th
 const form = (c, own) => ({ customer_id: c.id, customer_name: own || c.name, customer_phone: c.phone, customer_email: c.email, customer_habits: c.habits, notes: '' });
 const desktopSave = (detailModal, detailEdit) => new Function('detailModal', 'detailEdit', 'buildPlacementUpdate', `return (${bodyOf('buildDetailUpdate')})()`)(detailModal, detailEdit, () => ({}));
 // Chạy đúng handleSelectSuggestion / handleGenericSearch của Bookings.jsx trên một form
-const onForm = (name, start, ...args) => {
+const onForm = (name, start, ...args) => onBooking(null, name, start, ...args);
+const onBooking = (detailModal, name, start, ...args) => {
   let now = start;
   const set = f => { now = typeof f === 'function' ? f(now) : f; }, skip = () => {};
-  const deps = { setDetailEdit: set, setBookForm: set, detailEdit: start, bookForm: start, setCustomerView: skip, setDetailCustomerView: skip, setSearchSuggestions: skip,
+  const deps = { setDetailEdit: set, setBookForm: set, detailEdit: start, bookForm: start, detailModal, setCustomerView: skip, setDetailCustomerView: skip, setSearchSuggestions: skip,
     searchTimeoutRef: {}, searchSeqRef: {}, normalize: String, setTimeout: skip, clearTimeout: skip };
   new Function(...Object.keys(deps), `return ${bodyOf(name)}`)(...Object.values(deps))(...args);
   return now;
@@ -122,6 +123,18 @@ test('desktop: picking another customer never copies phone, email or habits from
   // lịch chưa gắn ai: chọn khách cũng vậy
   const walk = desktopSave({ customers: null }, onForm('handleSelectSuggestion', { customer_id: '', customer_name: 'Khách lạ', customer_phone: '', customer_email: '', customer_habits: '' }, 'customer', hoa, true));
   assert.deepEqual([walk.temporary_name, walk.customer_update], [null, undefined]);
+});
+
+test('desktop: a search result without a field never empties that field in the profile', () => {
+  const booking = { customers: hoa, customer_id: 'c1', temporary_name: null };
+  const thin = { id: 'c1', name: 'Chị Hoa', phone: '0913' }; // hàm tìm trong máy chủ có thể không trả email, thói quen
+  const again = onBooking(booking, 'handleSelectSuggestion', form(hoa), 'customer', thin, true);
+  assert.equal(again.customer_habits, hoa.habits);
+  assert.equal(desktopSave(booking, again).customer_update, undefined);
+  assert.deepEqual(desktopSave(booking, { ...again, customer_habits: 'mới' }).customer_update.only, ['habits']);
+  const other = onBooking({ customers: lan }, 'handleSelectSuggestion', form(lan), 'customer', thin, true);
+  assert.deepEqual([other.customer_habits, desktopSave({ customers: lan }, other).customer_update], ['', undefined]);
+  assert.deepEqual(desktopSave({ customers: lan }, { ...other, customer_phone: '0977', customer_habits: 'gõ' }).customer_update.only, ['phone']);
 });
 
 test('desktop: searching again or adding a new customer drops the last pick\'s email and habits', () => {
