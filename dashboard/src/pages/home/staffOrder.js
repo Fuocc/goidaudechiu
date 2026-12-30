@@ -22,17 +22,18 @@ export const draftOrder = (queue, bookings) => ({ queue, had: bookings.filter(b 
  * Gửi lần lượt: đang lưu mà kéo tiếp thì chỉ gửi thứ tự mới nhất.
  * base = bản (rev) đang thấy lúc nhấc lên. Từ lúc đó chính máy này đã lưu thêm thì tính theo bản vừa lưu, không phải "máy khác đổi".
  * look(job) → thứ tự đang lưu trên máy chủ: gọi khi gửi mà không biết đã lưu chưa (mất mạng, quá giờ, lỗi máy chủ).
- * Máy chủ đang giữ đúng thứ tự vừa gửi thì là đã lưu, không báo lỗi.
+ * Máy chủ giữ đúng thứ tự vừa gửi, trong một bản mới (rev khác base) → đã lưu, không báo lỗi. Cùng rev là lần lưu cũ:
+ * kéo lại đúng thứ tự đó để người vừa có lịch được giữ chỗ lần nữa thì lần này chưa lưu.
  * post(job) → { value }; job = { branch, date, order, base }. done(kết quả, job) gọi khi không còn gì chờ: { value } hoặc { err, value? }.
  */
 export function createOrderSaver({ post, look, done }) {
   let busy = false, next = null;
   const mine = new Map(); // bản cũ → bản máy này lưu đè lên nó
   const newest = ({ branch, base }) => { while (mine.has(`${branch}|${base}`)) base = mine.get(`${branch}|${base}`); return base; };
-  const seenAfter = async (job) => {
+  const seenAfter = async (job, base) => {
     try {
       const value = await look?.(job);
-      return value && { value, landed: dayOrderOf(value, job.date)?.queue.join() === job.order.join() };
+      return value && { value, landed: (value.rev ?? null) !== (base ?? null) && dayOrderOf(value, job.date)?.queue.join() === job.order.join() };
     } catch { return null; }
   };
   const run = async (job) => {
@@ -42,7 +43,7 @@ export function createOrderSaver({ post, look, done }) {
     try {
       out = { value: (await post({ ...job, base })).value };
     } catch (err) {
-      const now = err.status >= 400 && err.status < 500 ? null : await seenAfter(job); // 4xx: máy chủ đã từ chối rõ ràng
+      const now = err.status >= 400 && err.status < 500 ? null : await seenAfter(job, base); // 4xx: máy chủ đã từ chối rõ ràng
       out = now?.landed ? { value: now.value } : { err, value: err.data?.value || now?.value };
     }
     if (!out.err && out.value.rev !== base) mine.set(`${job.branch}|${base}`, out.value.rev);

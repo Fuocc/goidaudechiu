@@ -100,6 +100,18 @@ test('đã lưu nhưng mất câu trả lời: xem lại máy chủ, đúng th�
   lost.fail = false; lost.refuse = true; lost.save(job('BA')); await idle(); // máy chủ từ chối rõ: khỏi xem
   assert.deepEqual([lost.done, lost.looks], [['lỗi', 'lỗi', 'lỗi'], 2]);
 });
+test('kéo lại đúng thứ tự cũ mà mất mạng: máy chủ chỉ còn bản cũ → vẫn báo lỗi', async () => {
+  // Em đứng đầu, vừa nhận lịch nên hết chỗ; kéo Em lên đầu lần nữa thì queue giống hệt, chỉ rev và had là khác
+  const kept = rev => ({ rev, days: { d: { queue: ['E'], had: [] } } });
+  const w = world('r1'); w.fail = true; w.stored = kept('r1');
+  w.save(job('E', 'r1')); await idle();
+  assert.deepEqual(w.done, ['lỗi']);
+  w.stored = kept('r2'); w.save(job('E', 'r1')); await idle(); // cùng thứ tự nhưng là bản mới: đã lưu
+  assert.deepEqual(w.done, ['lỗi', 'r2']);
+  // Bản mang ra so là bản máy này vừa lưu (r2), không phải bản lúc nhấc lên (r1)
+  w.save(job('E', 'r1')); await idle();
+  assert.deepEqual(w.done, ['lỗi', 'r2', 'lỗi']);
+});
 test('mất mạng: báo lỗi, kéo lại được', async () => {
   const w = world(); w.fail = true;
   w.save(job('A')); await idle();
