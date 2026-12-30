@@ -8,14 +8,15 @@ const ownName = b => b.temporary_name || b.customers?.name || '';
 
 // Thứ tự khách trong nhóm: khách đặt trước, rồi lúc tạo, rồi id. Cả nhóm tạo cùng lúc và server chỉ xếp theo giờ bắt đầu,
 // nên sau mỗi lần lưu thứ tự trả về có thể đảo; check-in một khách cũng đổi giờ của khách đó. Khách đặt không được đổi theo (#61).
-// Khách đặt = người còn mang tên khách đặt: tên nhiều khách cùng mang, rồi tới người có hồ sơ; khách có tên riêng đứng sau.
+// Khách đặt = người còn mang tên khách đặt: tên nhiều khách cùng mang, rồi tới người có hồ sơ, rồi người mang đúng tên hồ sơ (như contactName ở editBooking.js).
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 export const byCreated = (a, b) => cmp(a.created_at || '', b.created_at || '') || cmp(String(a.id), String(b.id));
 export function groupOrder(members = []) {
   const sorted = [...members].sort(byCreated);
   const sharing = (b) => sorted.filter(m => ownName(m) === ownName(b)).length;
   const hasProfile = (b) => (b.customer_id || b.customers ? 1 : 0);
-  const contact = [...sorted].sort((a, b) => sharing(b) - sharing(a) || hasProfile(b) - hasProfile(a))[0];
+  const plain = (b) => (hasProfile(b) && !b.temporary_name ? 1 : 0);
+  const contact = [...sorted].sort((a, b) => sharing(b) - sharing(a) || hasProfile(b) - hasProfile(a) || plain(b) - plain(a))[0];
   return contact ? [contact, ...sorted.filter(m => m !== contact)] : [];
 }
 

@@ -20,12 +20,15 @@ const publicReply = () => ({ ok: true });
 const tidy = (name) => String(name || '').normalize('NFC').replace(/\s+/g, ' ').trim();
 function keepOwnName(booking, change, customer) {
   const linked = change.customer_id !== undefined ? change.customer_id : booking.customer_id;
-  if (!linked) return change;
   const next = { ...change };
+  // Dọn khoảng trắng thừa của tên mới gõ; tên đang lưu gửi lại y nguyên thì để yên, không tính là vừa đổi tên
+  const clean = (name) => (name && name === booking.temporary_name ? name : tidy(name) || null);
+  if (typeof next.temporary_name === 'string') next.temporary_name = clean(next.temporary_name);
+  if (!linked) return next;
   const cu = change.customer_update;
   if (cu && typeof cu === 'object') {
     const { name, ...rest } = cu;
-    if (name !== undefined) next.temporary_name = tidy(name) || null;
+    if (name !== undefined) next.temporary_name = clean(name);
     const edited = ['phone', 'email', 'habits'].some(k => rest[k] !== undefined && (rest[k] || null) !== (customer?.[k] || null));
     next.customer_update = edited ? rest : undefined;
   }

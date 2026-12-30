@@ -63,11 +63,12 @@ function kindOf(before, after, now) {
 const ownName = (b) => b.temporary_name || b.customers?.name || '';
 const byCreated = (a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || String(a.id).localeCompare(String(b.id));
 
-// Khách đặt của nhóm, như groupOrder ở dashboard: tên nhiều khách dùng chung, rồi người có hồ sơ, rồi người tạo trước
+// Khách đặt của nhóm, như groupOrder ở dashboard: tên nhiều khách dùng chung, rồi người có hồ sơ, rồi người mang đúng tên hồ sơ, rồi người tạo trước
 function contactOf(group) {
   const sorted = [...group].sort(byCreated);
   const sharing = (b) => sorted.filter(m => ownName(m) === ownName(b)).length;
-  return [...sorted].sort((a, b) => sharing(b) - sharing(a) || (b.customer_id ? 1 : 0) - (a.customer_id ? 1 : 0))[0];
+  return [...sorted].sort((a, b) => sharing(b) - sharing(a) || (b.customer_id ? 1 : 0) - (a.customer_id ? 1 : 0)
+    || (b.customer_id && !b.temporary_name ? 1 : 0) - (a.customer_id && !a.temporary_name ? 1 : 0))[0];
 }
 
 // Tên ở tiêu đề. Cả nhóm = tên khách đặt; một khách của nhóm = tên riêng, không có thì "Khách của …"

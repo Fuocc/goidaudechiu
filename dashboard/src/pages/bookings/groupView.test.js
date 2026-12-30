@@ -61,6 +61,7 @@ test('Tách khỏi nhóm: toast nêu tên khách; nhóm kết thúc thì nói th
 
 // --- Thứ tự khách trong nhóm (#61): khách đặt không đổi khi server trả về thứ tự khác hay khi check-in đổi giờ ---
 import { groupOrder } from './groupView.js';
+import { contactName } from './editBooking.js';
 
 test('Thứ tự khách: theo lúc tạo rồi id, không theo thứ tự server trả về hay giờ bắt đầu', () => {
   const at = '2026-12-23T04:49:00+00:00';
@@ -83,6 +84,15 @@ test('Khách đặt là người còn mang tên khách đặt, không phải kh�
   // Nhóm tạo qua Chat, không có hồ sơ: tên chung của nhiều khách là khách đặt
   const kl = id => ({ ...lan, id, temporary_name: 'Khách Lạ' });
   assert.deepEqual(groupGuests(groupOrder([lan, kl('2'), kl('3')])).map(g => g.name), ['Khách Lạ', 'Lan', 'Khách của Khách Lạ']);
+});
+
+test('Nhóm hai khách, khách đầu được đổi tên: Lịch nhóm và Chỉnh lịch nêu cùng một khách đặt (30/12)', () => {
+  const at = '2026-12-23T04:49:00+00:00';
+  const one = { ...lead, id: '1', created_at: at, customers: { name: 'Chị Mia' }, customer_id: 'c1', temporary_name: 'Bạn Mia' };
+  const two = { ...one, id: '2', temporary_name: null };
+  const members = groupOrder([one, two]);
+  assert.deepEqual(groupGuests(members).map(g => g.name), ['Chị Mia', 'Bạn Mia']);
+  assert.equal(contactName(members), 'Chị Mia');
 });
 
 test('dòng khách: "Nhóm của …" mở Lịch nhóm; khách lẻ và trong Lịch nhóm thì chọn khách (chủ chốt 26/12)', () => {

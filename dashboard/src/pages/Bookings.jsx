@@ -15,7 +15,6 @@ import { describeError } from '../utils/notify';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { useAppUI } from '../context/AppUIContext';
-import { copyName } from './bookings/copyName';
 import { WALK_IN_CUSTOMER_NAME, TIME_PICKER_MIN_HOUR } from '../config/business';
 import { useBusy } from '../hooks/useBusy';
 import { useIsMobile, MOBILE_BREAKPOINT } from '../hooks/useIsMobile';
@@ -985,7 +984,7 @@ function Bookings() {
       service_id: detailEdit.service_id,
       num_guests: 1,
       customer_id: detailEdit.customer_id,
-      customer_name: copyName(detailModal, detailEdit),
+      customer_name: detailEdit.customer_name, // như nhân viên đang thấy: có tên riêng thì chép tên riêng (chủ 30/12)
       customer_phone: detailEdit.customer_phone,
       customer_email: detailEdit.customer_email,
       customer_habits: detailEdit.customer_habits,
@@ -1087,7 +1086,7 @@ function Bookings() {
     setter(prev => ({
       ...prev,
       [field]: val,
-      ...(type === 'customer' ? { customer_id: '', customer_search: val, customer_phone: '' } : {})
+      ...(type === 'customer' ? { customer_id: '', customer_search: val, customer_phone: '', customer_email: '', customer_habits: '' } : {})
     }));
 
     if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
@@ -1189,7 +1188,8 @@ function Bookings() {
           ...prev,
           customer_id: '',
           customer_name: isPhone ? '' : query,
-          customer_phone: isPhone ? query : ''
+          customer_phone: isPhone ? query : '',
+          customer_email: '', customer_habits: '' // không mang của khách vừa chọn trước đó sang khách mới
         }));
         if (!isDetail) setCustomerView('creating');
         else setDetailCustomerView('creating');
@@ -1200,6 +1200,8 @@ function Bookings() {
           customer_name: item.name,
           customer_phone: item.phone || '',
           customer_email: item.email || '',
+          customer_habits: item.habits || '',
+          customer_picked: item,
           customer_search: item.name
         }));
         if (!isDetail) setCustomerView('selected');
@@ -1370,23 +1372,20 @@ function Bookings() {
     const bookingUpdate = { ...buildPlacementUpdate(), employee_id: detailEdit.employee_id || null, notes: detailEdit.notes, customer_id: detailEdit.customer_id || null };
 
     // Tên trong lịch chỉ là của lịch này, hồ sơ khách không đổi tên theo (chủ 30/12). Trùng tên hồ sơ → không cần tên riêng
-    const cust = detailModal.customers;
-    const sameCustomer = !!cust && bookingUpdate.customer_id === cust.id;
-    bookingUpdate.temporary_name = (sameCustomer && detailEdit.customer_name === cust.name ? null : detailEdit.customer_name) || null;
+    // cust = hồ sơ của đúng khách đang ở trong form: khách của lịch, hoặc khách vừa chọn. So với khách cũ là chép nhầm hồ sơ người này sang người kia
+    const cust = [detailModal.customers, detailEdit.customer_picked].find(c => c && c.id === bookingUpdate.customer_id);
+    bookingUpdate.temporary_name = (cust && detailEdit.customer_name === cust.name ? null : detailEdit.customer_name) || null;
 
-    // 2. Cùng khách nhưng SĐT / email / thói quen đổi → gửi kèm customer_update trong CÙNG request
+    // 2. SĐT / email / thói quen của khách đó vừa được sửa trong form → gửi kèm customer_update trong CÙNG request
     // (backend cập nhật khách + lịch, lỗi thì hoàn lại thông tin khách — không còn cập nhật nửa vời)
-    if (bookingUpdate.customer_id && cust && (
-      detailEdit.customer_phone !== (cust.phone || '') ||
-      detailEdit.customer_habits !== (cust.habits || '') ||
-      detailEdit.customer_email !== (cust.email || '')
-    )) {
+    const only = cust ? ['phone', 'email', 'habits'].filter(k => (detailEdit[`customer_${k}`] || '') !== (cust[k] || '')) : [];
+    if (only.length) {
       bookingUpdate.customer_update = {
-        name: sameCustomer ? cust.name : detailEdit.customer_name, // chỉ cho máy chủ cũ, thiếu là xóa tên
+        name: cust.name, // chỉ cho máy chủ cũ, thiếu là xóa tên
         phone: detailEdit.customer_phone,
         email: detailEdit.customer_email,
         habits: detailEdit.customer_habits,
-        only: ['phone', 'email', 'habits']
+        only
       };
     }
     return bookingUpdate;

@@ -143,3 +143,14 @@ test('customer_update.only: chỉ ghi các ô được nêu, phần gửi kèm (
   assert.deepEqual(staffChange({ service_id: 's1', branch_id: 'br1', start_time: '15:00', customer_update: cu }).change.customer_update, { name: 'Hoa Mai' });
   assert.deepEqual(staffChange({ customer_update: { name: 'A', phone: '1' } }).change.customer_update, { name: 'A', phone: '1' });
 });
+
+test('tên riêng: dọn khoảng trắng thừa, kể cả lịch không gắn khách; tên đang lưu gửi lại thì để yên', async () => {
+  const db = setup();
+  assert.equal((await save(db, { customer_id: 'c1', temporary_name: ' Bạn  chị   Hoa ', scope: 'booking' })).ok, true);
+  assert.equal(db.row('b1').temporary_name, 'Bạn chị Hoa');
+  assert.equal((await save(db, { customer_id: null, temporary_name: 'Bé   Na', scope: 'booking' })).ok, true);
+  assert.equal(db.row('b1').temporary_name, 'Bé Na');
+  db.row('b1').temporary_name = 'Cũ  sẵn';
+  assert.equal((await save(db, { customer_id: null, temporary_name: 'Cũ  sẵn', notes: 'x', scope: 'booking' })).ok, true);
+  assert.equal(db.row('b1').temporary_name, 'Cũ  sẵn');
+});

@@ -421,7 +421,7 @@ export default function BookingDetailModal({
                     </div>
                     <h2 className="modal-title-lg">{detailModal.temporary_name || detailModal.customers?.name || 'Khách tạm'}</h2>
                     {detailModal.customers?.id && (
-                      <p className="customer-shared-note">Sửa thông tin ở đây sẽ cập nhật hồ sơ khách hàng (áp dụng cho mọi lịch của khách này).</p>
+                      <p className="customer-shared-note">Tên chỉ đổi cho lịch này. SĐT, email và ghi chú sẽ cập nhật hồ sơ khách hàng (áp dụng cho mọi lịch của khách này).</p>
                     )}
                   </div>
 

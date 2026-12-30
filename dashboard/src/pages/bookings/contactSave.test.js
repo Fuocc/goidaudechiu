@@ -25,6 +25,7 @@ test('đổi tên khách quen → tên riêng của lịch, vẫn gắn khách, 
   assert.equal(r.payload.temporary_name, 'Chị Thúy Vy');
   assert.equal(r.payload.customer_update, undefined);
   assert.match(r.toast, /Chị Thúy Vy/);
+  assert.equal(contactSave(linked, { name: ' Chị  Thúy   Vy ' }).payload.temporary_name, 'Chị Thúy Vy');
   // gõ lại đúng tên hồ sơ → bỏ tên riêng
   const back = contactSave({ ...linked, temporary_name: 'Chị Thúy Vy' }, { name: linked.customers.name });
   assert.deepEqual([back.payload.customer_id, back.payload.temporary_name], ['c1', null]);

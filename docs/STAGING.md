@@ -16,11 +16,10 @@ The free Render plan sleeps when idle, so the first request after a while can ta
 **Backend first, dashboard second. Rolling back: dashboard first, backend second.**
 
 - Put the dashboard out only when the new backend is live and checked (`/api/health` answers and a note can be saved).
-- Why: without the guard below, a new dashboard on an old backend clears a customer's phone, email and habits on a rename, and "Hoàn tác" doesn't bring them back. An old backend also lacks the protection for newer notes.
+- Why: a dashboard from before 30/12 on an old backend clears a customer's phone, email and habits on a rename, and "Hoàn tác" doesn't bring them back. An old backend also lacks the protection for newer notes.
 - Also: from staging update 7 the phone sends the therapist only when it was changed there. An older backend (staging update 5, `b04417e`, `main` before this release) then refuses every new time or Service from the phone, with an English message ("employee_id are required"). Nothing wrong is saved, but staff can't move a booking.
 - Never roll back only the backend: that is the same broken pair.
-- Guard: a rename sends the whole profile plus `only: ['name']` (`contactSave.js`). It must be in before the live release. It is a safety net, not a reason to skip the order.
-- From 30/12 a rename in a booking no longer touches the profile: the phone sends only the booking's own name, so this guard isn't used by the new dashboard. The server still understands it for older app versions.
+- From 30/12 a rename in a booking never touches the profile, so the new dashboard no longer needs the old guard (`only: ['name']`). The server still understands it for older app versions.
 - For live: one push to `main` must never release both at once.
 
 ## Data: staging uses live

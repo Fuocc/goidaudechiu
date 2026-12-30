@@ -83,17 +83,56 @@ test('"Hoàn tác" of a rename, pressed after another customer was linked, leave
   assert.equal(undoPayload(at(a), renamed, renamed).temporary_name, null);
 });
 
+const hoa = { id: 'c1', name: 'Chị Hoa', phone: '0913', email: 'h@x.vn', habits: 'dị ứng dầu tràm' };
+const lan = { id: 'c2', name: 'Chị Lan', phone: '0988', email: '', habits: 'thích nước ấm' };
+const form = (c, own) => ({ customer_id: c.id, customer_name: own || c.name, customer_phone: c.phone, customer_email: c.email, customer_habits: c.habits, notes: '' });
+const desktopSave = (detailModal, detailEdit) => new Function('detailModal', 'detailEdit', 'buildPlacementUpdate', `return (${bodyOf('buildDetailUpdate')})()`)(detailModal, detailEdit, () => ({}));
+// Chạy đúng handleSelectSuggestion / handleGenericSearch của Bookings.jsx trên một form
+const onForm = (name, start, ...args) => {
+  let now = start;
+  const set = f => { now = typeof f === 'function' ? f(now) : f; }, skip = () => {};
+  const deps = { setDetailEdit: set, setBookForm: set, detailEdit: start, bookForm: start, setCustomerView: skip, setDetailCustomerView: skip, setSearchSuggestions: skip,
+    searchTimeoutRef: {}, searchSeqRef: {}, normalize: String, setTimeout: skip, clearTimeout: skip };
+  new Function(...Object.keys(deps), `return ${bodyOf(name)}`)(...Object.values(deps))(...args);
+  return now;
+};
+
 test('desktop: a new name is only the booking\'s own; the customer keeps hers, phone and habits still go to the profile (owner 30/12)', () => {
-  const cust = { id: 'c1', name: 'Chị Hoa', phone: '0913', email: '', habits: '' };
-  const save = (edit, own = null) => new Function('detailModal', 'detailEdit', 'buildPlacementUpdate', `return (${bodyOf('buildDetailUpdate')})()`)(
-    { customers: cust, customer_id: 'c1', temporary_name: own },
-    { customer_id: 'c1', customer_name: own || cust.name, customer_phone: '0913', customer_email: '', customer_habits: '', notes: '', ...edit }, () => ({}));
+  const save = (edit, own = null) => desktopSave({ customers: hoa, customer_id: 'c1', temporary_name: own }, { ...form(hoa, own), ...edit });
   const pick = p => [p.customer_id, p.temporary_name, p.customer_update];
   assert.deepEqual(pick(save({})), ['c1', null, undefined]);
   assert.deepEqual(pick(save({ customer_name: 'Bạn chị Hoa' })), ['c1', 'Bạn chị Hoa', undefined]);
   assert.deepEqual(pick(save({ notes: 'x' }, 'Bạn chị Hoa')), ['c1', 'Bạn chị Hoa', undefined]);
   assert.deepEqual(pick(save({ customer_name: 'Chị Hoa' }, 'Bạn chị Hoa')), ['c1', null, undefined]);
-  const p = save({ customer_name: 'Bạn chị Hoa', customer_phone: '0988' });
+  const p = save({ customer_name: 'Bạn chị Hoa', customer_phone: '0977' });
   assert.equal(p.temporary_name, 'Bạn chị Hoa');
-  assert.deepEqual(p.customer_update, { name: 'Chị Hoa', phone: '0988', email: '', habits: '', only: ['phone', 'email', 'habits'] });
+  assert.deepEqual(p.customer_update, { name: 'Chị Hoa', phone: '0977', email: 'h@x.vn', habits: 'dị ứng dầu tràm', only: ['phone'] });
+});
+
+test('desktop: picking another customer never copies phone, email or habits from one profile to the other', () => {
+  const booking = { customers: lan, customer_id: 'c2', temporary_name: null };
+  const picked = onForm('handleSelectSuggestion', form(lan), 'customer', hoa, true);
+  assert.deepEqual([picked.customer_phone, picked.customer_email, picked.customer_habits], [hoa.phone, hoa.email, hoa.habits]);
+  const p = desktopSave(booking, picked);
+  assert.deepEqual([p.customer_id, p.temporary_name, p.customer_update], ['c1', null, undefined]);
+  // sửa thật thông tin của khách vừa chọn: chỉ đúng ô đó đi vào hồ sơ của chính khách ấy
+  assert.deepEqual(desktopSave(booking, { ...picked, customer_phone: '0977' }).customer_update, { name: 'Chị Hoa', phone: '0977', email: hoa.email, habits: hoa.habits, only: ['phone'] });
+  // khách khác mà không biết hồ sơ: không gửi gì
+  assert.equal(desktopSave(booking, { ...form(lan), customer_id: 'c9' }).customer_update, undefined);
+  // lịch chưa gắn ai: chọn khách cũng vậy
+  const walk = desktopSave({ customers: null }, onForm('handleSelectSuggestion', { customer_id: '', customer_name: 'Khách lạ', customer_phone: '', customer_email: '', customer_habits: '' }, 'customer', hoa, true));
+  assert.deepEqual([walk.temporary_name, walk.customer_update], [null, undefined]);
+});
+
+test('desktop: searching again or adding a new customer drops the last pick\'s email and habits', () => {
+  for (const isDetail of [true, false]) {
+    const typed = onForm('handleGenericSearch', form(hoa), 'customer', 'Chị Mới', isDetail);
+    assert.deepEqual([typed.customer_id, typed.customer_phone, typed.customer_email, typed.customer_habits], ['', '', '', '']);
+    const fresh = onForm('handleSelectSuggestion', { ...form(hoa), customer_name: 'Chị Mới' }, 'customer', 'new', isDetail);
+    assert.deepEqual([fresh.customer_id, fresh.customer_name, fresh.customer_email, fresh.customer_habits], ['', 'Chị Mới', '', '']);
+  }
+});
+
+test('"Nhân bản" copies the name staff see, the booking\'s own name too (30/12)', () => {
+  assert.match(bodyOf('handleDuplicate'), /customer_name: detailEdit\.customer_name,/);
 });

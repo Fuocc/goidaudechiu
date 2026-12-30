@@ -38,7 +38,7 @@ export function contactSave(booking, change, { group = false, inGroup = false } 
   Object.assign(payload, { customer_id: customerId, temporary_name: booking.temporary_name || null });
 
   if (change.name !== undefined) {
-    const name = String(change.name || '').trim();
+    const name = String(change.name || '').normalize('NFC').replace(/\s+/g, ' ').trim(); // như máy chủ (keepOwnName)
     if (!name || name === shownName) return null;
     // Số điện thoại gõ kèm tên là để tìm khách; lịch của khách quen thì không lấy cả dòng đó làm tên (pm 27/12)
     if (change.digits && customerId && cust && !isWalkIn(cust.name) && !booking.temporary_name && (group || !inGroup)) return null;

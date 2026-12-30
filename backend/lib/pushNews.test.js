@@ -180,6 +180,12 @@ test('nhóm: cả nhóm một thông báo, một khách thì ghi khách đó; ta
   assert.deepEqual(w.sent.map(m => m.tag).sort().length, new Set(w.sent.map(m => m.tag)).size);
   assert.equal(w.said().length, 2);
 });
+test('nhóm hai khách, khách đầu được đổi tên: thông báo mang tên khách đặt như trên màn (30/12)', async () => {
+  const g = { group_booking_id: 'g', customer_id: 'c1' };
+  const w = world({ rows: [bk('a', { ...g, temporary_name: 'Bạn Minh' }), bk('b', { ...g, temporary_name: null })] });
+  w.set('a', { status: 'cancelled' }); w.set('b', { status: 'cancelled' }); await w.wait();
+  assert.deepEqual(w.said().map(m => m[0]), ['Đã hủy: Anh Minh · 5:10 PM hôm nay']);
+});
 test('hủy cả nhóm mà khách khác giờ, ngày hoặc chi nhánh: mỗi khách một thông báo, không cái nào che cái nào', async () => {
   const g = { group_booking_id: 'g', temporary_name: null, customer_id: 'c1' };
   for (const [o, title] of [[{ start_time: '18:10:00', end_time: '19:10:00' }, '6:10 PM hôm nay'], [{ booking_date: '2026-12-31' }, '5:10 PM ngày mai'], [{ branch_id: 'cn2' }, '5:10 PM hôm nay']]) {
