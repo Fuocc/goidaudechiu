@@ -322,7 +322,8 @@ export default function EditBookingScreen({
     ref.current.start = seenValues(group ? members : [kind === 'contact' ? contactBooking : booking], kind);
   };
   const draftNow = useRef(null);
-  draftNow.current = nameDraft;
+  const drawn = useRef(null);
+  if (drawn.current !== nameDraft) { drawn.current = nameDraft; draftNow.current = nameDraft; } // chỉ nhận chữ mới vẽ: lần vẽ chen ngang còn cầm chữ cũ không được đè chữ vừa đổi
   const sentName = useRef(null); // { draft, job } tên đang gửi: rời ô hai lần liền thì chỉ gửi một
   const done = draft => setNameDraft(now => (now === draft ? null : now)); // đã gõ tiếp → giữ chữ trong ô
   const saveName = async (draft, digits = false, line = undefined) => {
@@ -517,6 +518,9 @@ export default function EditBookingScreen({
     if (free) { setNameBase(back.base); keep(back.text, back.off); }
     if (!(free && told)) phoneToast(free ? 'Chưa lưu được, chữ vẫn còn ở dòng tên. Vui lòng thử lại' : `Chưa lưu được "${back.text.trim()}". Vui lòng thử lại`);
   };
+  // Từ lúc Enter tới lúc lưu xong cả dòng: chữ ở các dòng dưới có đổi thì đổi êm tại chỗ, không cuộn
+  const [entered, setEntered] = useState(false);
+  const settle = () => setTimeout(() => { if (!sentName.current) setEntered(false); }, 100); // sau lần vẽ cuối của lần lưu này
   const commitCodes = (draft) => {
     const mine = { draft, line: {} };
     const keep = (text, off) => { mine.draft = text; draftNow.current = text; setNameDraft(text); if (off) setNameOff(off); };
@@ -546,6 +550,7 @@ export default function EditBookingScreen({
       mine.light = () => sweep.light(rows.map(row => (hushed.current ? { ...row, fresh: false } : row)));
       if (mounted.current && draftNow.current === text && document.activeElement !== nameRef.current) fadeOut(nameRef.current, leaving(text, rest, r.lit));
       hushed.current = false;
+      if (r.ids.length || r.time || r.staffId) setSending(r); // cùng một lần vẽ với lúc mã rời dòng: các dòng dưới không trở về giá trị cũ rồi đổi lại
       mine.light();
       setNameBase(rest); // chữ còn lại là tên: lưu lỗi mà còn trong ô thì cũng không đọc lại
       setFinding(r.phone && { rest, name: r.phone.name });
@@ -571,22 +576,23 @@ export default function EditBookingScreen({
       const typed = phone || digitsOf(x.rest);
       await (typed ? commitPhone(x.rest, typed, mine.line) : saveName(x.rest, false, mine.line));
       if (changed && phone && mine.line.contact?.fields.customer_id) delete mine.line.note; // tên vừa gõ đã giúp tìm ra khách
-    }).finally(() => { setFinding(null); setLineBusy(false); if (sentName.current === mine) sentName.current = null; onLineSaved?.(mine.line); if (mine.again) return commitNow.current(); return undefined; });
+    }).finally(() => { settle(); setFinding(null); setLineBusy(false); if (sentName.current === mine) sentName.current = null; onLineSaved?.(mine.line); if (mine.again && draftNow.current !== mine.draft) return commitNow.current(); return undefined; });
     return mine.job;
   };
   const commitNow = useRef(null);
   const commitName = commitNow.current = () => {
     const draft = nameDraft;
-    if (draft !== null && sentName.current?.draft === draft) return sentName.current.job; // đang gửi: đợi đúng lần đó
+    if (draft !== null && sentName.current && [draft, draftNow.current].includes(sentName.current.draft)) return sentName.current.job; // đang gửi: đợi đúng lần đó, kể cả khi màn chưa kịp vẽ lại chữ còn lại
     if (draft === null || nameTry.current.held) return undefined;
     if (!draft.trim() || draft.trim() === shownName) { setNameDraft(null); return undefined; }
     if (sentName.current?.placed) { sentName.current.again = true; return sentName.current.job; } // dòng trước còn đang lưu: xong thì tới dòng này
     const r = group ? null : readLine(draft);
+    if (!group) setEntered(true);
     if (r?.lit.length || r?.hold) return commitCodes(draft);
     closeOffer();
     const typed = digitsOf(draft), mine = { draft };
     sentName.current = mine;
-    mine.job = (typed ? commitPhone(draft, typed) : saveName(draft)).finally(() => { if (sentName.current === mine) sentName.current = null; });
+    mine.job = (typed ? commitPhone(draft, typed) : saveName(draft)).finally(() => { settle(); if (sentName.current === mine) sentName.current = null; });
     return mine.job;
   };
   // Ghi chú: rời ô thì tự lưu kèm thông báo
@@ -621,6 +627,7 @@ export default function EditBookingScreen({
     const first = nameDraft === null;
     sweep.stop();
     setMarked(null);
+    setEntered(false);
     if (first) startTry(nameTry, 'contact');
     nameTry.current.held = false;
     const base = first ? null : nameBase;
@@ -785,13 +792,13 @@ export default function EditBookingScreen({
             <div className="eb-field tap" role="button" tabIndex={0} onClick={tapCustomerLine}
               onKeyDown={e => { if (e.key === 'Enter') tapCustomerLine(); }}>
               {group ? <Users size={20} /> : <PersonSimpleRun size={20} />}
-              <span className={!group && booking.customers?.phone ? 'copyable' : undefined}><Roll {...customerLine} /></span>
+              <span className={group ? undefined : `sweep-text${booking.customers?.phone ? ' copyable' : ''}`}><Roll {...customerLine} soft={entered} /></span>
             </div>
             <PhoneChoices offer={offer} onPick={chooseCustomer} onAgain={searchAgain} />
             <div className="eb-field tap" role="button" tabIndex={0} onClick={openDateSheet}
               onKeyDown={e => { if (e.key === 'Enter') openDateSheet(); }}>
               <CalendarDots size={20} />
-              <span><Roll text={dateText} node={timeGlow && <Sweep key={timeGlow.run} text={dateText} delay={timeGlow.delay} />} /></span>
+              <span className={group ? undefined : 'sweep-text'}><Roll text={dateText} soft={entered} node={timeGlow && <Sweep key={timeGlow.run} text={dateText} delay={timeGlow.delay} />} /></span>
             </div>
             <label className="eb-field eb-note tap" data-field>
               <NoteBlank size={20} />
@@ -839,7 +846,7 @@ export default function EditBookingScreen({
                 {employee ? (
                   <>
                     <span className="eb-av ring"><span>{getInitial(employee.name, '?', { upper: true })}</span></span>
-                    <span className="eb-staff-nm">{staffGlow ? <Sweep key={staffGlow.run} text={employee.name} delay={staffGlow.delay} /> : employee.name}</span>
+                    <span className="eb-staff-nm sweep-text">{staffGlow ? <Sweep key={staffGlow.run} text={employee.name} delay={staffGlow.delay} /> : employee.name}</span>
                     <span className="eb-staff-t">{hm12(edit.start_time)} — <b ref={endRef}>{hm12(edit.end_time)}</b></span>
                   </>
                 ) : (

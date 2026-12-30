@@ -40,7 +40,7 @@ export default function ServiceRows({ ids, byId, startTime, onChange, onTapRow, 
             <div className="se-l">
               <span className="se-sq" style={{ background: serviceColor(s) }} />
               <div>
-                <div className="se-nm">{sweep ? <Sweep key={sweep.run} text={s.name} delay={sweep.delay} /> : s.name}</div>
+                <div className={`se-nm${sweepOf ? ' sweep-text' : ''}`}>{sweep ? <Sweep key={sweep.run} text={s.name} delay={sweep.delay} /> : s.name}</div>
                 <div className="se-dt"><Roll text={detail} /></div>
               </div>
             </div>

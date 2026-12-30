@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { leaving } from './nameMorph.js';
 import { readCodes } from './nameCodes.js';
-import { LETTER, ROW, SPREAD, START, glyphs, lastsFor, letterAt } from '../../components/motion/sweepMotion.js';
+import { LETTER, ROW, SPREAD, START, endOf, glyphs, lastsFor, letterAt } from '../../components/motion/sweepMotion.js';
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 const css = read('../../components/motion/sweep.css'), screen = read('./EditBookingScreen.jsx'), morph = read('./nameMorph.js');
@@ -49,4 +49,41 @@ test('gõ lại, có câu hỏi, hoặc lưu không được thì màu tắt; "L
   assert.match(screen, /if \(ok !== true\) sweep\.stop\(\);/);
   for (const f of ['../home/QuickCreateSheet.jsx', '../home/TitleField.jsx', './GroupGuests.jsx']) assert.ok(!/weep/.test(read(f)), f);
   assert.ok(!/eb-fly/.test(morph + read('../../styles/phone-match.css')), 'mấy số không còn bay');
+});
+test('mã rời dòng và "đang lưu" vào cùng một lần vẽ: giờ, dịch vụ, nhân viên không trở về giá trị cũ rồi đổi lại', () => {
+  const step = screen.split('const reading = read().then(')[1].split('return { rest, codes: r, back };')[0];
+  assert.match(step, /if \(r\.ids\.length \|\| r\.time \|\| r\.staffId\) setSending\(r\);/);
+  assert.ok(!/await/.test(step), 'không có chỗ chờ nào giữa hai việc');
+});
+test('giá trị đổi đúng lúc Enter thì đổi êm tại chỗ, một lần, không cuộn', () => {
+  const roll = read('../../components/motion/Roll.jsx');
+  assert.match(roll, /prev: soft \? null : s\.cur/);
+  assert.match(roll, /shown\.soft && !reduced\(\)/);
+  assert.equal(screen.match(/soft=\{entered\}/g).length, 2, 'dòng khách và dòng giờ');
+});
+test('khách gắn xong sau: các dòng đang chạy màu không bị cắt ngắn', () => {
+  const codes = endOf(0, 1000, 4); // yvn yvv 19h vy
+  assert.equal(codes, 1000 + lastsFor(4));
+  assert.equal(endOf(codes, 1200, 1), codes);
+  assert.equal(endOf(codes, 2500, 1), 2500 + lastsFor(1));
+  assert.match(read('../../hooks/useSweep.js'), /end\.current = endOf\(end\.current, now, rows\.length\)/);
+});
+test('chữ có thể sáng luôn tắt kerning, nên tách chữ cái không làm rộng ra', () => {
+  assert.match(css, /\.sweep-text \{ font-kerning: none; font-variant-ligatures: none; \}/);
+  assert.equal(screen.match(/sweep-text/g).length, 3, 'khách, giờ, nhân viên');
+  assert.match(read('./ServiceRows.jsx'), /se-nm\$\{sweepOf \? ' sweep-text' : ''\}/, 'Lịch nhóm giữ như cũ');
+});
+test('tên lúc khép lại vẽ đúng chỗ thật, không làm tròn 0.5px', () => {
+  const ghost = morph.split('function ghost(')[1].split('\n}')[0];
+  assert.match(ghost, /getBoundingClientRect\(\)/);
+  assert.ok(!/style, \{[^}]*offset(Top|Left)/.test(ghost));
+});
+test('rời dòng hai lần trước khi màn vẽ lại: chỉ lưu một lần, không lưu lại tên kèm số sau khi đã gắn khách', () => {
+  const body = screen.split('const commitName = commitNow.current = () => ')[1].split('\n  };')[0];
+  const run = (nameDraft, now, sent) => { let again = 0; const out = new Function('nameDraft', 'draftNow', 'sentName', 'nameTry', 'shownName', 'setNameDraft', 'readLine', 'commitCodes', 'group', 'setEntered', `return (() => ${body}\n  })()`)(
+    nameDraft, { current: now }, { current: sent }, { current: {} }, 'Khách', () => {}, () => ({ lit: [1] }), () => { again++; return 'new'; }, false, () => {}); return [out, again, !!sent?.again]; };
+  assert.deepEqual(run('Lan 0361 yvn', 'Khách 0361', { draft: 'Khách 0361', job: 'first', placed: true }), ['first', 0, false], 'màn còn cầm chữ cũ');
+  assert.deepEqual(run('Khách 0361 yvv', 'Khách 0361 yvv', { draft: 'Khách 0361', job: 'first', placed: true }), ['first', 0, true], 'gõ thêm thật thì vẫn lưu tiếp sau đó');
+  assert.deepEqual(run('Khách yvn', 'Khách yvn', null), ['new', 1, false]);
+  assert.match(screen, /if \(mine\.again && draftNow\.current !== mine\.draft\) return commitNow\.current\(\)/);
 });

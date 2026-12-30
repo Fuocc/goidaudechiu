@@ -9,3 +9,5 @@ export const glyphs = text => String(text).match(/\P{M}(?:\p{M}|\p{Emoji_Modifie
 export const letterAt = (i, n, delay) => Math.round(delay + (n > 1 ? i / (n - 1) : 0) * SPREAD);
 // Bao lâu thì dòng cuối cùng tắt hẳn
 export const lastsFor = rows => START + (rows - 1) * ROW + SPREAD + LETTER;
+// Thêm một lượt bắt đầu lúc now trong khi lượt trước còn chạy tới end: tắt chung ở lúc muộn hơn
+export const endOf = (end, now, rows) => Math.max(end, now + lastsFor(rows));

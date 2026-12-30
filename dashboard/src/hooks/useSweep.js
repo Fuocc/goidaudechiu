@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ROW, START, calm, lastsFor } from '../components/motion/sweepMotion';
+import { ROW, START, calm, endOf } from '../components/motion/sweepMotion';
 
 /**
  * Những chỗ đang có màu chạy qua (Sweep.jsx).
@@ -8,15 +8,17 @@ import { ROW, START, calm, lastsFor } from '../components/motion/sweepMotion';
  */
 export function useSweep() {
   const [on, setOn] = useState({});
-  const timer = useRef(0), run = useRef(0);
+  const timer = useRef(0), run = useRef(0), end = useRef(0); // end: lúc dòng cuối cùng tắt hẳn
   useEffect(() => () => clearTimeout(timer.current), []);
-  const stop = () => { clearTimeout(timer.current); setOn(now => (Object.keys(now).length ? {} : now)); };
+  const stop = () => { clearTimeout(timer.current); end.current = 0; setOn(now => (Object.keys(now).length ? {} : now)); };
   const light = (rows) => {
     if (calm() || !rows.length) return false;
     const id = ++run.current;
     setOn(now => ({ ...now, ...Object.fromEntries(rows.map((r, i) => [r.key, { ...r, run: id, delay: START + i * ROW }])) }));
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setOn({}), lastsFor(rows.length) + 80);
+    const now = performance.now();
+    end.current = endOf(end.current, now, rows.length); // khách gắn xong sau thì không cắt ngắn mấy dòng đang chạy
+    timer.current = setTimeout(() => setOn({}), end.current - now + 80);
     return true;
   };
   return { light, stop, of: (key, value) => (on[key]?.value === value ? on[key] : null) };

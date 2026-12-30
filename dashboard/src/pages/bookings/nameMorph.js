@@ -75,7 +75,9 @@ function ghost(field, text) {
   box.className = 'eb-name-ghost';
   box.setAttribute('aria-hidden', 'true');
   const area = field.closest('.qc-name') || field; // Chỉnh lịch: ô nhập nằm trong khung của TitleField
-  Object.assign(box.style, { left: `${area.offsetLeft}px`, top: `${area.offsetTop}px`, width: `${area.offsetWidth}px` });
+  // Đo thật, không dùng offsetTop: đệm trên 4.5px bị làm tròn thì chữ thấp hơn 0.5px trong lúc tên khép lại
+  const a = area.getBoundingClientRect(), h = field.closest('.eb-name').getBoundingClientRect();
+  Object.assign(box.style, { left: `${a.left - h.left}px`, top: `${a.top - h.top}px`, width: `${a.width}px` });
   const words = [];
   for (const part of text.match(/\s+|\S+/g) || []) {
     if (!part.trim()) { box.append(part); continue; }

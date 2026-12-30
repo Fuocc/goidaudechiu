@@ -5,14 +5,16 @@ const APP = 'cubic-bezier(.3,.75,.1,1)';
 const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // node: cùng chữ đó nhưng có phần tô màu (số điện thoại vừa khớp); chữ cũ cuộn đi thì là chữ thường
-export default function Roll({ text, node, className = '' }) {
+// soft: đổi êm ngay tại chỗ thay vì cuộn (chữ đổi vì vừa Enter ở dòng tên của Chỉnh lịch)
+export default function Roll({ text, node, className = '', soft = false }) {
   const [shown, setShown] = useState({ cur: text, prev: null, key: 0 });
   const curRef = useRef(null);
   const prevRef = useRef(null);
 
-  if (text !== shown.cur) setShown(s => ({ cur: text, prev: s.cur, key: s.key + 1 }));
+  if (text !== shown.cur) setShown(s => ({ cur: text, prev: soft ? null : s.cur, soft, key: s.key + 1 }));
 
   useLayoutEffect(() => {
+    if (shown.soft && !reduced()) curRef.current?.animate?.({ opacity: [0.35, 1] }, { duration: 450, easing: 'ease-out' });
     if (shown.prev == null || reduced()) return;
     curRef.current?.animate([{ transform: 'translateY(100%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 500, easing: APP });
     const out = prevRef.current?.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-100%)', opacity: 0 }], { duration: 400, easing: APP, fill: 'forwards' });
