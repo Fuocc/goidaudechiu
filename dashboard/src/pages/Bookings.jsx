@@ -2086,6 +2086,7 @@ function Bookings() {
   };
   const [sendStaffOrder] = useState(() => createOrderSaver({
     post: ({ branch, date, order, base }) => within(8000, signal => saveStaffOrder({ branch_id: branch, date, order, base }, { signal })),
+    look: ({ branch }) => within(5000, async () => (await getSettings())[orderKey(branch)]),
     done: (...args) => staffSaved.current(...args)
   }));
   const moveStaff = ({ date, base, queue, had }) => {

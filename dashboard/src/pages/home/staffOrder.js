@@ -21,20 +21,31 @@ export const draftOrder = (queue, bookings) => ({ queue, had: bookings.filter(b 
 /**
  * Gửi lần lượt: đang lưu mà kéo tiếp thì chỉ gửi thứ tự mới nhất.
  * base = bản (rev) đang thấy lúc nhấc lên. Từ lúc đó chính máy này đã lưu thêm thì tính theo bản vừa lưu, không phải "máy khác đổi".
+ * look(job) → thứ tự đang lưu trên máy chủ: gọi khi gửi mà không biết đã lưu chưa (mất mạng, quá giờ, lỗi máy chủ).
+ * Máy chủ đang giữ đúng thứ tự vừa gửi thì là đã lưu, không báo lỗi.
  * post(job) → { value }; job = { branch, date, order, base }. done(kết quả, job) gọi khi không còn gì chờ: { value } hoặc { err, value? }.
  */
-export function createOrderSaver({ post, done }) {
+export function createOrderSaver({ post, look, done }) {
   let busy = false, next = null;
   const mine = new Map(); // bản cũ → bản máy này lưu đè lên nó
   const newest = ({ branch, base }) => { while (mine.has(`${branch}|${base}`)) base = mine.get(`${branch}|${base}`); return base; };
+  const seenAfter = async (job) => {
+    try {
+      const value = await look?.(job);
+      return value && { value, landed: dayOrderOf(value, job.date)?.queue.join() === job.order.join() };
+    } catch { return null; }
+  };
   const run = async (job) => {
     busy = true;
     let out;
     const base = newest(job);
     try {
       out = { value: (await post({ ...job, base })).value };
-      if (out.value.rev !== base) mine.set(`${job.branch}|${base}`, out.value.rev);
-    } catch (err) { out = { err, value: err.data?.value }; }
+    } catch (err) {
+      const now = err.status >= 400 && err.status < 500 ? null : await seenAfter(job); // 4xx: máy chủ đã từ chối rõ ràng
+      out = now?.landed ? { value: now.value } : { err, value: err.data?.value || now?.value };
+    }
+    if (!out.err && out.value.rev !== base) mine.set(`${job.branch}|${base}`, out.value.rev);
     busy = false;
     const after = next;
     next = null;

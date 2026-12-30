@@ -61,11 +61,13 @@ const world = (rev = null) => {
     w.posts.push(job.order.join(''));
     await w.gate;
     if (w.fail) throw new Error('mạng');
+    if (w.refuse) throw Object.assign(new Error('x'), { status: 400 });
     if (job.base !== w.rev) throw Object.assign(new Error('x'), { data: { code: 'ORDER_CHANGED', value: { rev: w.rev } } });
     w.rev = `r${++w.n}`;
     return { value: { rev: w.rev } };
   };
-  w.save = createOrderSaver({ post: w.post, done: (out) => w.done.push(out.err ? out.err.data?.code || 'lỗi' : out.value.rev) });
+  w.look = async () => { w.looks = (w.looks || 0) + 1; if (w.offline) throw new Error('mạng'); return w.stored; };
+  w.save = createOrderSaver({ post: w.post, look: w.look, done: (out) => w.done.push(out.err ? out.err.data?.code || 'lỗi' : out.value.rev) });
   return w;
 };
 const job = (order, base = null, branch = 'br') => ({ branch, date: 'd', order: [...order], base });
@@ -83,6 +85,20 @@ test('máy khác vừa đổi: không đè, lần kéo đang chờ cũng bỏ', 
   const w = world('other');
   w.save(job('A', 'old')); w.save(job('B', 'old')); await idle();
   assert.deepEqual([w.posts, w.done, w.rev], [['A'], ['ORDER_CHANGED'], 'other']);
+});
+test('đã lưu nhưng mất câu trả lời: xem lại máy chủ, đúng thứ tự vừa gửi thì không báo lỗi', async () => {
+  const stored = queue => ({ rev: 'r9', days: { d: { queue: [...queue], had: [] } } });
+  const w = world(); w.fail = true; w.stored = stored('BA');
+  w.save(job('BA')); await idle();
+  assert.deepEqual(w.done, ['r9']);
+  w.fail = false; w.rev = 'r9'; w.save(job('C')); await idle(); // lần kéo sau tính theo bản đó, không thành "máy khác đổi"
+  assert.deepEqual(w.done, ['r9', 'r1']);
+
+  const lost = world(); lost.fail = true; lost.stored = stored('AB'); // máy chủ giữ thứ tự khác: đúng là chưa lưu
+  lost.save(job('BA')); await idle();
+  lost.offline = true; lost.save(job('BA')); await idle(); // không xem lại được
+  lost.fail = false; lost.refuse = true; lost.save(job('BA')); await idle(); // máy chủ từ chối rõ: khỏi xem
+  assert.deepEqual([lost.done, lost.looks], [['lỗi', 'lỗi', 'lỗi'], 2]);
 });
 test('mất mạng: báo lỗi, kéo lại được', async () => {
   const w = world(); w.fail = true;
