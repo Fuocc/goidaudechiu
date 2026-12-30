@@ -1,11 +1,11 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CaretDown, Check, Pencil, User } from '@phosphor-icons/react';
 import SelectScreen from './SelectScreen';
 import EditSheet from './EditSheet';
 import { COUNTRY_CODES, customerPayload, formError, formStart, isTyped, splitCode } from './customerForm';
 import { createSaver } from './customerSave';
 import { useConfirm } from '../../components/ConfirmDialog';
-import { phoneToast } from '../../components/phoneToast';
+import { holdUndoToasts, phoneToast } from '../../components/phoneToast';
 import { useBackClose } from '../../hooks/useBackClose';
 import { LEVEL } from '../../utils/backLayers';
 import { createCustomer, findCustomers } from '../../api';
@@ -47,6 +47,8 @@ export default function CreateCustomerScreen({ open, query = '', onClose, onSave
     });
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => (open ? holdUndoToasts() : undefined), [open]);
 
   const set = patch => setForm(f => ({ ...f, ...patch }));
   const field = key => ({ name: key, value: form[key], disabled: saving, autoComplete: 'off', onChange: e => set({ [key]: e.target.value }) });

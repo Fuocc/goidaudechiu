@@ -53,11 +53,14 @@ export function undoPayload(before, after, current, { scope } = {}) {
     p.temporary_name = before.temporary_name || null;
     changed = true;
   } else if (customerOf(before) && before.customers && after.customers && before.customers.name !== after.customers.name) {
-    p.customer_id = customerOf(current);
-    p.temporary_name = current.temporary_name || null;
-    // Đã đổi tên hồ sơ khách → đổi lại tên cũ; các ô khác của hồ sơ không gửi nên máy chủ giữ nguyên
-    p.customer_update = renameProfile(current.customers || before.customers, before.customers.name);
-    changed = true;
+    // Lịch đã sang khách khác từ lúc đó: trả tên cũ lại là đổi nhầm hồ sơ của người kia
+    if (customerOf(current) === customerOf(after)) {
+      p.customer_id = customerOf(current);
+      p.temporary_name = current.temporary_name || null;
+      // Đã đổi tên hồ sơ khách → đổi lại tên cũ; các ô khác của hồ sơ không gửi nên máy chủ giữ nguyên
+      p.customer_update = renameProfile(current.customers || before.customers, before.customers.name);
+      changed = true;
+    }
   }
 
   if (!changed) return null;
@@ -83,6 +86,22 @@ export function savedChange(before, after, saved) {
     after: { ...after, employee_id: saved.employee_id || null, employees: null }
   };
 }
+
+// Một dòng gõ "0361 yvn yvv" thành hai lần lưu (phần đặt lịch, rồi khách) → một thông báo, một "Hoàn tác" trả lại cả hai.
+// placed = { before, after, scope, text, already }; contact = { before, fields, scope, rows, text, already }. Chỉ một bên lưu được, hoặc một bên đã lưu từ trước → null
+const contactOf = ({ customer_id, customers, temporary_name }) => ({ customer_id: customer_id || customers?.id || null, customers: customers || null, temporary_name: temporary_name || null });
+export function joinSaves(placed, contact) {
+  if (!placed || !contact || placed.already || contact.already) return null;
+  return {
+    text: `${contact.text}, ${placed.text.charAt(0).toLowerCase()}${placed.text.slice(1)}`,
+    before: { ...placed.before, ...contactOf(contact.before) },
+    after: { ...placed.after, ...contact.fields },
+    scope: placed.scope || contact.scope,
+    was: { kind: 'contact', rows: contact.rows }
+  };
+}
+// Bản lần lưu dịch vụ để lại (seenBase) chưa có khách vừa gắn sau đó: ghi khách đó vào, để máy chủ không tưởng là máy khác đổi
+export const undoBase = (left, after) => { const { customer_id, temporary_name } = contactOf(after); return { ...left, customer_id, temporary_name }; };
 
 // Câu thông báo sau khi tự lưu phần đặt lịch. before = lịch đã lưu; after = lịch (hoặc ô đang sửa) vừa lưu.
 export function placementToast(before, after, { lookup = () => null, employeeName = () => '' } = {}) {

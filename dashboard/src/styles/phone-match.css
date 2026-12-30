@@ -18,6 +18,7 @@
 .eb-name-under, .eb-name-ghost { position: absolute; font-size: 24px; font-weight: 500; line-height: 29px; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; }
 .eb-name-under { left: 12px; right: 12px; top: 9.5px; color: transparent; }
 .eb-name-under mark { border-radius: 10px; background: #e7efe6; box-shadow: 0 0 0 2px #e7efe6; color: transparent; animation: pm-lit .3s cubic-bezier(.3, .75, .1, 1); }
+.eb-name-under mark.vague { background: var(--warning-bg, #fef3e2); box-shadow: 0 0 0 2px var(--warning-bg, #fef3e2); }
 .eb .eb-name .eb-name-in { position: relative; }
 .eb .eb-name .eb-name-in.ghosted { color: transparent; -webkit-text-fill-color: transparent; }
 .eb-name-ghost > span { display: inline-block; }

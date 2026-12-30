@@ -8,6 +8,12 @@ export const sameValue = (a, b) => a.every((v, i) => v === b[i]);
 // Giá trị của từng lịch (cả nhóm: mọi khách) trước lần gửi đầu → Map(id → giá trị)
 export const seenValues = (bookings, kind) => new Map(bookings.map(b => [b.id, valueOf(kind, b)]));
 
+// Tên gõ tay là cho khách đang hiện lúc bắt đầu gõ (start; không có thì from = lịch lúc gửi). Tới lượt lưu mà lịch bk đã là của khách khác → true
+export function movedOn(start, from, bk) {
+  const now = valueOf('contact', bk)[0];
+  return !!now && now !== (start?.get(bk.id) || valueOf('contact', from))[0];
+}
+
 // Cũng giá trị đó, gửi kèm lệnh lưu để máy chủ so ngay trước khi ghi (409 FIELD_CHANGED)
 export const seenOf = (seen, kind) => [...seen].map(([id, [a, temporary_name, customer_name]]) => (
   kind === 'notes' ? { id, notes: a } : { id, customer_id: a, temporary_name, customer_name }));

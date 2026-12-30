@@ -4,7 +4,7 @@ import { normalize } from '../bookings/serviceList.js';
 import { digitRun, isPhoneWord, nameWords } from '../bookings/phoneMatch.js';
 
 export const MAX_GUESTS = 10; // như máy chủ (backend/routes/bookings.js)
-const HONORIFIC = new Set(['anh', 'chi', 'em', 'co', 'chu', 'bac', 'ba', 'ong', 'be', 'di', 'cau', 'a', 'c', 'e', 'ms', 'mr', 'mrs']);
+export const HONORIFIC = new Set(['anh', 'chi', 'em', 'co', 'chu', 'bac', 'ba', 'ong', 'be', 'di', 'cau', 'a', 'c', 'e', 'ms', 'mr', 'mrs']);
 const DAY_NAMES = { hai: 1, ba: 2, tu: 3, nam: 4, sau: 5, bay: 6, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 7: 6 };
 const PART_KINDS = new Set(['am', 'noon', 'pm']);
 const PARTS = { sang: 'am', trua: 'noon', chieu: 'pm', toi: 'pm' };
@@ -814,7 +814,7 @@ export function readTitle(text, services = [], staff = [], opts = {}) {
   // Một dòng một ngày, một giờ: chữ gõ trước. Chữ gõ sau không tự thay (chủ 26/12), chỗ khác nhau thì đã hỏi ở dayAsk / timeAsk
   const said = hits.filter(h => !(h.lone && counted) && !(h.type === 'date' && h !== theDay) && !(h.type === 'time' && h !== theHour) && !(h.type === 'part' && partsLeft.includes(h)));
   const chips = mergeChips([], said.filter(h => !['unclear', 'note', 'stray', 'dup', 'part'].includes(h.type)).flatMap(h => (h.type === 'service' ? h.value.map(value => ({ ...h, value })) : [h])).map(({ n, at: i, type, value, part, was }) => ({ type, value: type === 'time' && !value.part && ownHour ? { ...value, part: hourPart, own: true } : value, ...(part ? { part } : {}), ...(was ? { was } : {}), text: typed.slice(i, i + n).join(' ') })));
-  const marks = hits.map(h => ({ type: h.type, value: h.value, start: h.span ? h.span[0] : at[h.at].start, end: h.span ? h.span[1] : at[h.at + h.n - 1].end, ...(booked.includes(h.at - 1) ? { lead: at[h.at - 1].start } : {}),
+  const marks = hits.map(h => ({ type: h.type, value: h.value, start: h.span ? h.span[0] : at[h.at].start, end: h.span ? h.span[1] : at[h.at + h.n - 1].end, ...(booked.includes(h.at - 1) ? { lead: at[h.at - 1].start } : {}), ...(h.type === 'service' && h.count ? { count: h.count } : {}),
     ...(h.vague || h.either || (h.type === 'date' && dayAsk) || (['time', 'part'].includes(h.type) && timeAsk) || ['unclear', 'stray', 'dup'].includes(h.type) ? { vague: true } : {}), ...(h.as || (h.type === 'date' && !dayAsk) || h.type === 'staff' ? { as: h.as || { type: h.type, value: h.value, ...(h.part ? { part: h.part } : {}), ...(h.was ? { was: h.was } : {}), ...(h.team ? { team: h.team } : {}) } } : {}), old: h.type === 'guests' && said.includes(h) && said.findLast(x => x.type === h.type) !== h }));
   const looks = at.findIndex((p, i) => named(i) && !noted[i] && !isOff(p) && (bad?.from === i || strange.some(x => x.at === i && x.type === 'time') || (/^\d+$/.test(p.core) && isWord(w[i + 1], 'giờ'))));
   const wrong = bad && bad.from <= looks ? bad : { from: looks, to: /^\d+$/.test(typed[looks]) ? looks + 1 : looks };

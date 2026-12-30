@@ -3,6 +3,7 @@ import { toast, cssTransition } from 'react-toastify';
 import { ArrowUDownLeft } from '@phosphor-icons/react';
 import { toastDuration } from '../pages/bookings/autoSave';
 import { dragOffset, lockAxis, noticeTap, swipeEnd } from './toastSwipe';
+import { createHold } from './toastHold';
 import { restack, watchStack } from './toastStack';
 
 const slide = cssTransition({ enter: 'b2-enter', exit: 'b2-exit', collapseDuration: 300 });
@@ -132,4 +133,8 @@ phoneToast.update = (id, text, options) => {
   toast.update(id, { render, ...rest, delay: undefined });
 };
 
-export const undoToast = (text, onUndo) => phoneToast(text, { onAction: onUndo });
+// Thông báo có "Hoàn tác" không nằm đè lên form "Thêm khách hàng mới": form mở thì cất đi, đóng thì hiện lại (toastHold.js)
+const hold = createHold({ show: (text, onUndo, onClose) => phoneToast(text, { onAction: onUndo, onClose }), hide: id => toast.dismiss(id) });
+export const undoToast = hold.show;
+export const holdUndoToasts = hold.start; // → hàm thôi cất
+export const dropHeldUndo = hold.drop;

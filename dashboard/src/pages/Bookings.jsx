@@ -36,13 +36,13 @@ import { holdScreen, dropHeldScreen } from './bookings/holdScreen';
 import { createSaveQueue } from './bookings/saveQueue';
 import { autoSaveChanged, autoSaveGroupChanged, autoSaveNewer, autoSaveProblem, undoProblem } from './bookings/autoSaveProblem';
 import { createOwnSaves } from './bookings/ownSaves';
-import { forgetTry, groupDiff, mergeSaved, seenFrom, seenOf, resendState, seenList, seenValues, undoSeen } from './bookings/resend';
+import { forgetTry, groupDiff, mergeSaved, movedOn, seenFrom, seenOf, resendState, seenList, seenValues, undoSeen } from './bookings/resend';
 import { signedInUser } from '../authUser';
 import { within } from '../utils/timeLimit';
 import { contactName, runWithPrompts, screenStatus, statusChange, staffAvailability, conflictSheet } from './bookings/editBooking';
 import { contactSave, savedPayload } from './bookings/contactSave';
 import { createSeenBase } from './bookings/seenBase';
-import { placementOnto, placementToast, savedChange, statusToast, undoneToast, undoPayload } from './bookings/autoSave';
+import { placementOnto, placementToast, savedChange, statusToast, undoneToast, joinSaves, undoBase, undoPayload } from './bookings/autoSave';
 import { phoneToast, undoToast } from '../components/phoneToast';
 import { dayHours } from './bookings/timeOptions';
 import { pickNewServices } from './bookings/createServices';
@@ -1336,18 +1336,18 @@ function Bookings() {
 
   // Phần đặt lịch (giờ, dịch vụ, nhân viên, chi nhánh) của lịch đang sửa. Điện thoại chỉ gửi phần này: ghi chú và khách tự lưu riêng,
   // gửi kèm bản trên màn sẽ đè ghi chú mới hơn của máy khác (có thể là dị ứng)
-  const buildPlacementUpdate = () => ({
-    service_id: detailEdit.service_id,
+  const buildPlacementUpdate = (edit = detailEdit) => ({
+    service_id: edit.service_id,
     // Danh sách dịch vụ sửa ở điện thoại (#38): gửi service_ids theo thứ tự khi đã đổi
-    ...(detailEdit.service_ids?.length && detailEdit.service_ids[0] === detailEdit.service_id &&
-      !sameList(detailEdit.service_ids, initialServiceIds(detailModal))
-      ? { service_ids: detailEdit.service_ids } : {}),
-    branch_id: detailEdit.branch_id,
-    start_time: detailEdit.start_time,
-    booking_date: detailEdit.booking_date,
-    end_time: detailEdit.end_time,
+    ...(edit.service_ids?.length && edit.service_ids[0] === edit.service_id &&
+      !sameList(edit.service_ids, initialServiceIds(detailModal))
+      ? { service_ids: edit.service_ids } : {}),
+    branch_id: edit.branch_id,
+    start_time: edit.start_time,
+    booking_date: edit.booking_date,
+    end_time: edit.end_time,
     // Chỉ gửi nhân viên khi vừa đổi trên màn này: máy khác vừa đổi người thì giữ
-    ...((detailEdit.employee_id || '') !== (detailModal.employee_id || detailModal.employees?.id || '') ? { employee_id: detailEdit.employee_id || null } : {}),
+    ...((edit.employee_id || '') !== (detailModal.employee_id || detailModal.employees?.id || '') ? { employee_id: edit.employee_id || null } : {}),
     // Mở chi tiết từ thẻ nhóm (đã chọn cả nhóm) → gửi luôn scope 'group', không hỏi lại.
     // Còn lại: lịch thuộc nhóm đổi ngày / giờ thì backend báo SCOPE_REQUIRED → hỏi (updateBookingConfirmingConflict)
     ...(detailGroupMode && getGroupMembers(detailModal).length > 1 ? { scope: 'group' } : {})
@@ -1386,10 +1386,15 @@ function Bookings() {
   // --- Chỉnh lịch trên điện thoại (EditBookingScreen): hỏi bằng khay của màn hình (ask.scope / ask.conflict) ---
   // Tự lưu sau mỗi lần chọn (giờ, nhân viên, dịch vụ). Trả true khi đã lưu. Không lưu (chọn không lưu khi vướng,
   // hoặc lỗi) → màn trở về lịch đã lưu. Lưu xong: thông báo kèm "Hoàn tác".
-  const handlePhoneSave = (ask) => run('saveDetailFlow', async () => {
+  // change(phần đang sửa) → phần mới: mã gõ trên dòng tên (nameCodes.js), lưu ngay không đợi vẽ lại. line: gom kết quả để báo một lần (finishPhoneLine)
+  const handlePhoneSave = (ask, { change, line } = {}) => run('saveDetailFlow', async () => {
     if (!detailModal || !detailEdit) return false;
     const before = detailModal;
-    const edited = detailEdit;
+    const edited = change ? change(detailEditRef.current || detailEdit) : detailEdit;
+    if (change) {
+      if (edited === detailEditRef.current) return true; // mọi thứ vừa gõ đã có sẵn
+      setDetailEdit(edited);
+    }
     // Trở về lịch đã lưu (có thể vừa có ghi chú mới lưu xong), chữ đang gõ dở vẫn ở trong ô
     const revert = () => handleOpenDetail(latestDetailRef.current?.id === before.id ? latestDetailRef.current : before, { groupMode: detailGroupMode, keepTyped: true });
     if (!edited.service_id || !edited.branch_id || !edited.start_time) {
@@ -1399,7 +1404,7 @@ function Bookings() {
     }
     try {
       let usedScope;
-      const saved = await runWithPrompts(p => { usedScope = p.scope; return updateBooking(before.id, p); }, { ...buildPlacementUpdate(), base: seenBase.list(before, getGroupMembers(before)) }, ask);
+      const saved = await runWithPrompts(p => { usedScope = p.scope; return updateBooking(before.id, p); }, { ...buildPlacementUpdate(edited), base: seenBase.list(before, getGroupMembers(before)) }, ask);
       if (!saved) { revert(); return false; }
       seenBase.landed(before, saved);
       loadBookings();
@@ -1411,23 +1416,36 @@ function Bookings() {
         employee_id: edited.employee_id || null, service_id: edited.service_id,
         service_list: (edited.service_ids || []).map(id => ({ service_id: id }))
       };
-      const change = savedChange(before, after, saved);
+      const did = savedChange(before, after, saved);
       const moved = saved?.group_updated_ids?.length || 0;
       const text = moved > 0 ? `Đã cập nhật cả nhóm ${moved + 1} khách!`
-        : placementToast(change.before, change.after, { lookup: detailLookup, employeeName: id => employees.find(e => e.id === id)?.name || '' });
-      if (saved.already) phoneToast(text); // lần gửi trước đã lưu: không có gì đáng tin để hoàn tác
-      else undoToast(text, () => undoAutoSave(change.before, change.after, usedScope, saved?.undo));
+        : placementToast(did.before, did.after, { lookup: detailLookup, employeeName: id => employees.find(e => e.id === id)?.name || '' });
+      const undo = () => undoAutoSave(did.before, did.after, usedScope, saved?.undo);
+      if (line) line.placed = { ...did, scope: usedScope, text, undo, already: !!saved.already };
+      else if (saved.already) phoneToast(text); // lần gửi trước đã lưu: không có gì đáng tin để hoàn tác
+      else undoToast(text, undo);
       if (saved?.group_failed_count > 0) {
         phoneToast(`Có ${saved.group_failed_count} lịch trong nhóm chưa cập nhật được, vui lòng kiểm tra lại.`);
       }
       return true;
     } catch (err) {
       phoneToast(describeError(err));
+      if (line && !err.status) line.unsent = true; // mất mạng: màn Chỉnh lịch trả cả dòng đã gõ về ô
       revert();
       if (needsReload(err)) await reloadNewest();
       return false;
     }
   });
+
+  // Xong một dòng gõ tắt trên màn Chỉnh lịch: phần đặt lịch và khách lưu hai lần nhưng báo một câu, "Hoàn tác" trả lại cả hai
+  // note: 'Không hiểu "yvm"', đi cùng câu báo đã lưu
+  const finishPhoneLine = ({ placed, contact, note }) => {
+    const both = joinSaves(placed, contact), saved = [placed, contact].filter(Boolean);
+    const say = (text, last) => (note && last ? `${text}. ${note}` : text);
+    if (note && !saved.length) { phoneToast(note); return; }
+    if (both) { undoToast(say(both.text, true), () => undoAutoSave(both.before, both.after, both.scope, undefined, both.was)); return; }
+    saved.forEach((x, i) => { const text = say(x.text, i === saved.length - 1); if (x.already) phoneToast(text); else undoToast(text, x.undo); });
+  };
 
   // Nút "Hoàn tác" trên thông báo tự lưu: chỉ trả lại phần lần lưu đó đã đổi, giữ phạm vi đã dùng khi lưu.
   // Không hỏi lại: giờ cũ đã có lịch khác thì báo lỗi, không đè lên.
@@ -1453,13 +1471,13 @@ function Bookings() {
     const open = latestDetailRef.current;
     const current = open?.id === before.id ? open : bookingsRef.current.find(b => b.id === before.id) || after;
     const payload = undoPayload(before, after, current, { scope });
-    if (!payload) return;
+    if (!payload) { phoneToast('Khách của lịch này đã đổi, chưa hoàn tác'); return; }
     try {
       // Máy khác đã sửa ô này sau lần lưu mà màn chưa thấy → máy chủ từ chối, không trả bản cũ đè lên
       const saved = await updateBooking(before.id, {
         ...payload,
         ...(was && scope !== 'group' ? { seen: undoSeen(after, current, was.kind, ownSaves) } : {}),
-        ...(payload.start_time ? { base: [seenBase.leftBy(before.id, after)] } : {})
+        ...(payload.start_time ? { base: [was ? undoBase(seenBase.leftBy(before.id, after), after) : seenBase.leftBy(before.id, after)] } : {})
       });
       if (payload.start_time) { seenBase.landed(current, saved); takeSaved(saved); }
       if (was) ownSaves.landed(was.rows, old);
@@ -1574,7 +1592,8 @@ function Bookings() {
   // Chỉ gửi phần đó. Lần trước còn đang lưu thì lần này xếp hàng, lưu ngay sau đó (saveQueue).
   // typed.attempt: lần lưu chưa thành trước đó của đúng ô này (seen = giá trị lúc bắt đầu gõ) → gửi lại thì xem máy chủ trước.
   // typed.kept(): chữ vừa gõ còn nằm trong ô của màn đang mở không (EditBookingScreen).
-  const handlePhoneAutoSave = async (change, target, typed) => {
+  // line: tên / khách này đi cùng mã gõ trên một dòng → không báo riêng, finishPhoneLine báo chung
+  const handlePhoneAutoSave = async (change, target, typed, line) => {
     const from = target || detailModal;
     if (!from) return false;
     const opts = { group: detailGroupMode, inGroup: getGroupMembers(from).length > 1 };
@@ -1590,12 +1609,18 @@ function Bookings() {
         // Đã rời màn đó → thông báo giữ chữ, nằm lại tới khi chạm hoặc vuốt đi.
         const lost = !!typed && !typed.kept() && !autoSaves.newer(n, what);
         phoneToast(autoSaveProblem(err, change, from.temporary_name || from.customers?.name, { lost }), lost ? { autoClose: false, copy: true } : undefined);
-      });
+      }, line);
     }, what);
   };
-  const autoSaveContact = async (from, change, opts, n, sameUser, typed, failed) => {
+  const autoSaveContact = async (from, change, opts, n, sameUser, typed, failed, line) => {
     const attempt = typed?.attempt;
     const bk = autoSaves.latest(from);
+    // Chính máy này vừa gắn khách khác trong lúc tên còn chờ: lưu nữa là đổi nhầm hồ sơ của người kia
+    if (change.name !== undefined && movedOn(attempt?.start, from, bk)) {
+      forgetTry(attempt);
+      phoneToast(`Khách của lịch này vừa đổi, chưa lưu tên "${change.name}"`, { copy: true });
+      return 'other_customer';
+    }
     const r = contactSave(bk, change, opts);
     if (!r) {
       forgetTry(attempt);
@@ -1660,8 +1685,10 @@ function Bookings() {
         } : prev));
       }
       if (sameUser()) {
-        if (already) phoneToast(r.toast); // lần gửi trước đã lưu: không có gì đáng tin để hoàn tác
-        else undoToast(r.toast, () => undoAutoSave(bk, { ...bk, ...fields }, p.scope, saved?.undo, { kind, rows: was }));
+        const undo = () => undoAutoSave(bk, { ...bk, ...fields }, p.scope, saved?.undo, { kind, rows: was });
+        if (line) line.contact = { before: bk, fields, scope: p.scope, rows: was, text: r.toast, undo, already };
+        else if (already) phoneToast(r.toast); // lần gửi trước đã lưu: không có gì đáng tin để hoàn tác
+        else undoToast(r.toast, undo);
       }
       loadBookings();
       return true;
@@ -1674,7 +1701,7 @@ function Bookings() {
         if (rows && !typed.again && resendState({ kind, seen, sent: ours, rows, payload: r.payload, own: ownSaves }) !== 'changed') {
           // Chính bản mình gửi trước đó vừa tới máy chủ → gửi tiếp, một lần
           if (attempt) Object.assign(attempt, { seen, sent: ours });
-          return autoSaveContact(from, change, opts, n, sameUser, { ...typed, again: true }, failed);
+          return autoSaveContact(from, change, opts, n, sameUser, { ...typed, again: true }, failed, line);
         }
         if (rows) return refuseResend({ kind, rows, change, from, typed, seen, sent: ours, payload: r.payload });
       }
@@ -2646,6 +2673,8 @@ function Bookings() {
           loadedDate={toDateStr(currentDate)}
           isModified={isPhoneModified}
           onAutoSave={handlePhoneAutoSave}
+          onLineSaved={finishPhoneLine}
+          hoursOf={d => dayHours(branches.find(b => b.id === detailEdit.branch_id)?.opening_hours, d)}
           onLookAgain={lookAgain}
           onGuestServices={handleGuestServices}
           onGuestStaff={handleGuestStaff}
