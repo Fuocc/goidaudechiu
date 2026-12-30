@@ -157,6 +157,10 @@
 .ph-sep { display: flex; align-items: center; height: 34px; padding: 0 16px; }
 .ph-sep i { flex: 1; height: 2px; background: linear-gradient(90deg, var(--ph-s200) 2px, transparent 2px) 0 0 / 9.91px 2px repeat-x; }
 
+/* Ngoài giờ làm, Nghỉ: tên và chữ stone-500 (vẫn đủ đậm để đọc), ảnh mất màu */
+.ph-grey :is(.ph-pname, .ph-pright) { color: var(--ph-s500); }
+.ph-grey .ph-av { filter: grayscale(1); opacity: .6; }
+
 /* Ảnh nhân viên 24, bo 8, viền 2px Teal BG; vòng tiến độ vẽ đè lên đúng dải viền đó */
 .ph-av { position: relative; flex: none; width: 24px; height: 24px; }
 .ph-av-face { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 8px; font-size: 11px; font-weight: 600; }

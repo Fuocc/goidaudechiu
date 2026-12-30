@@ -88,9 +88,10 @@ export function homeSections({ bookings = [], employees = [], schedules = [], no
   // Hai khách cùng chờ một nhân viên: lấy người bắt đầu trước
   const waitingFor = new Map(arrived.filter(onlyHold).sort(byStart).reverse().map(b => [b.employee_id, guestName.get(b.id)]));
   const shiftOf = new Map(schedules.map(s => [s.employee_id, s]));
+  const works = s => !!s && !s.is_day_off && !!s.start_time && !!s.end_time;
   const free = employees.filter(e => {
     const s = shiftOf.get(e.id);
-    if (!s || s.is_day_off || !s.start_time || !s.end_time) return false;
+    if (!works(s)) return false;
     if (!now) return true;
     return hm(s.start_time) <= now && now < hm(s.end_time) && !busy.has(e.id);
   }).map(e => {
@@ -102,11 +103,23 @@ export function homeSections({ bookings = [], employees = [], schedules = [], no
     return { employee: e, until: next ? hm12(hm(next.start_time)) : null, ...(left > 0 && left < longest ? { left } : {}), ...(waitingFor.has(e.id) ? { guest: waitingFor.get(e.id) } : {}) };
   });
 
+  // Hôm nay, những người còn lại (không đang làm, không rảnh) vẫn hiện, màu xám (chủ 30/12):
+  // away = có ca nhưng lúc này ngoài ca, sắp vào ca đứng trước; off = nghỉ hoặc chưa xếp ca. Sau giờ chốt ngày now là '00:00' → ai có ca cũng ở away
+  const shown = new Set([...busy, ...free.map(f => f.employee.id)]);
+  const rest = now ? employees.filter(e => !shown.has(e.id)).map(e => ({ employee: e, shift: shiftOf.get(e.id) })) : [];
+  const away = rest.filter(r => works(r.shift)).map(({ employee, shift }) => {
+    const early = now < hm(shift.start_time), time = hm(early ? shift.start_time : shift.end_time);
+    return { employee, early, time, label: `${early ? 'Vào' : 'Hết'} ca lúc ${hm12(time)}` };
+  }).sort((a, b) => b.early - a.early || a.time.localeCompare(b.time));
+  const off = rest.filter(r => !works(r.shift)).map(({ employee, shift }) => ({ employee, label: shift ? 'Nghỉ' : 'Chưa xếp ca' }));
+
   return {
     upcoming: bookingRows(live.filter(b => ['pending', 'confirmed'].includes(b.status)), contactName),
     unassigned,
     serving,
     free,
+    away,
+    off,
     finished: bookingRows([...live.filter(b => b.status === 'completed'), ...overdue], contactName)
       .map(r => ({ ...r, unpaid: r.members.some(m => m.status === 'arrived') }))
   };

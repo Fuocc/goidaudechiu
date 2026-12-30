@@ -159,8 +159,26 @@ function BookingList({ rows, done, onOpen, onCheckIn, onHold, checkingIn = {} })
 // Khóa của một nhóm khách trong mục: không đổi khi có thêm khách của nhóm đó tới
 const groupKey = (g) => g.rows[0].booking.group_booking_id || g.rows[0].booking.id;
 
+// Người ngoài giờ làm hoặc nghỉ: cả nhóm màu xám, bấm vẫn mở "Lịch mới" cho người đó
+const GreyStaff = ({ id, title, rows, first, onCreate }) => rows.length > 0 && (
+  <>
+    {!first && <div className="ph-sep" data-m={`sep:${id}`} aria-hidden="true"><i /></div>}
+    <div className="ph-group ph-grey" data-m={id}>
+      <div className="ph-cust">{title}</div>
+      {rows.map(r => (
+        <div key={r.employee.id} className="ph-prow tap" data-m={`f:${r.employee.id}`} {...tapProps(() => onCreate(r.employee), `Tạo lịch cho ${r.employee.name}, ${r.label}`)}>
+          <Avatar employee={r.employee} />
+          <span className="ph-pname">{r.employee.name}</span>
+          <span className="ph-pright">{r.label}</span>
+        </div>
+      ))}
+    </div>
+  </>
+);
+
 function StaffBody({ sections, today, onOpen, onCreate, onHold }) {
-  const { serving, free } = sections;
+  const { serving, free, away, off } = sections;
+  const working = serving.length + free.length;
   return (
     <>
       {serving.map(g => (
@@ -189,6 +207,8 @@ function StaffBody({ sections, today, onOpen, onCreate, onHold }) {
           ))}
         </div>
       )}
+      <GreyStaff id="away" title="Ngoài giờ làm" rows={away} first={!working} onCreate={onCreate} />
+      <GreyStaff id="off" title="Nghỉ" rows={off} first={!working && !away.length} onCreate={onCreate} />
     </>
   );
 }
