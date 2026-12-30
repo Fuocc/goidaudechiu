@@ -3,6 +3,10 @@
 const FRESH_MS = 60000; // lần bấm cũ hơn thì thôi
 const SAME_MS = 5000;   // cùng một lần bấm tới bằng hai đường
 
+// Chỉ nói "đã bị xóa" khi máy chủ trả lời là không có lịch đó (404)
+export const cannotOpen = (status) => (status === 404 ? 'Không mở được lịch này, có thể lịch đã bị xóa'
+  : status ? 'Không mở được lịch, thử lại nhé' : 'Không mở được lịch, kiểm tra mạng rồi thử lại nhé');
+
 export function createPushOpen({ win = window, now = Date.now } = {}) {
   let listener = null, waiting = null, last = { id: null, at: -1e12 };
 

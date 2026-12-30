@@ -554,6 +554,7 @@ router.get('/:id', async (req, res) => {
       .eq('id', req.params.id)
       .single();
 
+    if (error?.code === 'PGRST116') return res.status(404).json({ error: 'Không tìm thấy lịch hẹn' }); // không có dòng nào
     if (error) throw error;
     res.json(withServiceList(data));
   } catch (err) {

@@ -159,6 +159,16 @@ test('nhóm: cả nhóm một thông báo, một khách thì ghi khách đó; ta
   assert.deepEqual(w.sent.map(m => m.tag).sort().length, new Set(w.sent.map(m => m.tag)).size);
   assert.equal(w.said().length, 2);
 });
+test('hủy cả nhóm mà khách khác giờ, ngày hoặc chi nhánh: mỗi khách một thông báo, không cái nào che cái nào', async () => {
+  const g = { group_booking_id: 'g', temporary_name: null, customer_id: 'c1' };
+  for (const [o, title] of [[{ start_time: '18:10:00', end_time: '19:10:00' }, '6:10 PM hôm nay'], [{ booking_date: '2026-12-31' }, '5:10 PM ngày mai'], [{ branch_id: 'cn2' }, '5:10 PM hôm nay']]) {
+    const w = world({ rows: [bk('a', { ...g, employee_id: 'chi' }), bk('b', { ...g, employee_id: 'ti', ...o })] });
+    w.set('a', { status: 'cancelled' }); w.set('b', { status: 'cancelled' }); await w.wait();
+    assert.deepEqual(w.sent.map(m => m.tag), ['booking-a', 'booking-b']);
+    assert.equal(new Set(w.sent.map(m => m.options.topic)).size, 2);
+    assert.deepEqual(w.said().map(m => m[0]), ['Đã hủy: Anh Minh · 5:10 PM hôm nay', `Đã hủy: Khách của Anh Minh · ${title}`]);
+  }
+});
 test('chi nhánh đã tắt: không gửi; dời chi nhánh thì chỉ bỏ máy tắt cả hai', async () => {
   const subs = [{ id: 1, endpoint: 'all' }, { id: 2, endpoint: 'no1', muted_branch_ids: ['cn1'] }, { id: 3, endpoint: 'no2', muted_branch_ids: ['cn2'] }, { id: 4, endpoint: 'none', muted_branch_ids: ['cn1', 'cn2'] }, { id: 5, endpoint: 'all' }];
   const to = async (act) => { const w = world({ rows: [bk('a')], subs }); act(w); await w.wait(); return w.sent.map(m => m.to); };

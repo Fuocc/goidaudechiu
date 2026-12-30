@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { createPushOpen } from './pushOpen.js';
+import { cannotOpen, createPushOpen } from './pushOpen.js';
 
 const SW = readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8');
 const ORIGIN = 'https://spa.test';
@@ -78,4 +78,8 @@ test('không có Cache, không đưa app lên trước được, địa chỉ l�
   const w = page(p.caches, `${ORIGIN}/?booking=b7`); w.listen(); await tick(); assert.deepEqual(w.got, ['b7']);
   const q = phone(); await q.click('https://evil.test/?booking=1'); assert.deepEqual(q.opened, [ORIGIN]);
   const r = phone({ pages: 1 }); await r.click('/'); assert.deepEqual(r.heard, [['focus', 0]]);
+});
+test('không mở được lịch: chỉ nói "đã bị xóa" khi máy chủ báo không có lịch', () => {
+  assert.deepEqual([404, 500, 503, undefined].map(s => /đã bị xóa/.test(cannotOpen(s))), [true, false, false, false]);
+  assert.match(cannotOpen(undefined), /kiểm tra mạng/);
 });

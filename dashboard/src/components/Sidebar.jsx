@@ -25,7 +25,7 @@ import NotificationPanel from './sidebar/NotificationPanel';
 import NotificationScreen from './sidebar/NotificationScreen';
 import { createWrites } from './sidebar/notifWrites';
 import { phoneToast } from './phoneToast';
-import { onPushOpen } from '../utils/pushOpen';
+import { cannotOpen, onPushOpen } from '../utils/pushOpen';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { serviceNames } from '../pages/bookings/serviceList';
 
@@ -468,7 +468,7 @@ function Sidebar({ user, onLogout }) {
       gotoBooking({ bookingId: b.id, bookingDate: b.booking_date, branchId: b.branch_id, groupId: b.group_booking_id, pushed: true });
       if (location.pathname !== '/') navigate('/');
     } catch (err) {
-      phoneToast(err.status ? 'Không mở được lịch này, có thể lịch đã bị xóa' : 'Không mở được lịch, kiểm tra mạng rồi thử lại nhé', { toastId: 'push-open' });
+      phoneToast(cannotOpen(err.status), { toastId: `push-open-${err.status || 0}` });
     }
   };
   useEffect(() => onPushOpen(id => openPushed.current(id)), []);

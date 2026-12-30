@@ -98,8 +98,9 @@ function createPushNews({ supabase, send, clock = Date.now, setTimer = setTimeou
     const inGroup = mine.some(b => b.group_booking_id === key) || changes.some(c => c.before?.group_booking_id === key);
     return Promise.all([...bunches.values()].map(async ({ kind, guests, from }) => {
       guests.sort(byCreated);
-      // Cả nhóm = không còn khách chưa hủy nào nằm ngoài thay đổi này
-      const whole = !group.some(b => b.status !== 'cancelled' && !guests.some(g => g.id === b.id));
+      // Cả nhóm = một thông báo nói hết, không còn khách chưa hủy nào nằm ngoài thay đổi này.
+      // Khách khác giờ / ngày / chi nhánh thành nhiều thông báo: mỗi cái theo lịch của mình, để cái sau không che cái trước
+      const whole = bunches.size === 1 && !group.some(b => b.status !== 'cancelled' && !guests.some(g => g.id === b.id));
       const [lead] = guests;
       return {
         payload: {

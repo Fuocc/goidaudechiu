@@ -44,6 +44,7 @@ import { contactSave, savedPayload } from './bookings/contactSave';
 import { createSeenBase } from './bookings/seenBase';
 import { placementOnto, placementToast, savedChange, statusToast, undoneToast, joinSaves, undoBase, undoPayload } from './bookings/autoSave';
 import { phoneToast, undoToast } from '../components/phoneToast';
+import { cannotOpen } from '../utils/pushOpen';
 import { dayHours } from './bookings/timeOptions';
 import { pickNewServices } from './bookings/createServices';
 import CreateBookingModal from './bookings/CreateBookingModal';
@@ -299,10 +300,10 @@ function Bookings() {
     let target = bookings.find(b => b.id === bookingId) || (groupId && bookings.find(b => b.group_booking_id === groupId));
     if (!target) {
       const [day, branchId] = key.split('|');
-      try { target = (await getBookingsRange(day, day, branchId || undefined)).find(b => b.id === bookingId); } catch { /* báo bên dưới */ }
+      try { target = (await getBookingsRange(day, day, branchId || undefined)).find(b => b.id === bookingId); } catch (err) { phoneToast(cannotOpen(err.status)); return; }
     }
     if (target) openDetail(target, !!target.group_booking_id);
-    else phoneToast('Không mở được lịch này, có thể lịch đã bị xóa');
+    else phoneToast(cannotOpen(404));
   };
 
   // Bước 2: dữ liệu của đúng ngày/chi nhánh đã tải và hiển thị → cuộn tới lịch + tô sáng 3 giây
