@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { ClerkProvider } from '@clerk/clerk-react';
 import { viVN } from '@clerk/localizations';
 import App from './App';
+import './utils/pushOpen'; // đọc địa chỉ và nghe service worker trước khi app vẽ
 import './index.css';
 import { Provider } from "./components/ui/provider";
 import { IconContext } from '@phosphor-icons/react';

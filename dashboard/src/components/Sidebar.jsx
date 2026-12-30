@@ -11,7 +11,7 @@ import logo from '../assets/logo.svg';
 import { Tooltip } from '../components/ui/tooltip';
 import geminiLogo from '../assets/gemini-logo.svg';
 import AIChatPanel from './AIChatPanel';
-import { getDashboardNotifications, markNotificationRead, markAllNotificationsRead, deleteNotification, updateNotificationPreferences } from '../api';
+import { getBooking, getDashboardNotifications, markNotificationRead, markAllNotificationsRead, deleteNotification, updateNotificationPreferences } from '../api';
 import { isHoldBooking } from '../utils/booking';
 import { shortBranchName } from '../utils/format';
 import { clickableProps } from '../utils/a11y';
@@ -25,6 +25,7 @@ import NotificationPanel from './sidebar/NotificationPanel';
 import NotificationScreen from './sidebar/NotificationScreen';
 import { createWrites } from './sidebar/notifWrites';
 import { phoneToast } from './phoneToast';
+import { onPushOpen } from '../utils/pushOpen';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { serviceNames } from '../pages/bookings/serviceList';
 
@@ -455,6 +456,22 @@ function Sidebar({ user, onLogout }) {
       }
     }
   };
+
+  // Bấm thông báo của điện thoại: đọc lại lịch để biết ngày, chi nhánh lúc này (có thể đã dời từ khi báo) rồi mở
+  const openPushed = useRef(null);
+  openPushed.current = async (id) => {
+    document.activeElement?.blur?.(); // ghi chú đang gõ được lưu như khi rời ô
+    closePanel();
+    setAiChatOpen(false);
+    try {
+      const b = await getBooking(id);
+      gotoBooking({ bookingId: b.id, bookingDate: b.booking_date, branchId: b.branch_id, groupId: b.group_booking_id, pushed: true });
+      if (location.pathname !== '/') navigate('/');
+    } catch (err) {
+      phoneToast(err.status ? 'Không mở được lịch này, có thể lịch đã bị xóa' : 'Không mở được lịch, kiểm tra mạng rồi thử lại nhé', { toastId: 'push-open' });
+    }
+  };
+  useEffect(() => onPushOpen(id => openPushed.current(id)), []);
 
   // Lịch mới → phát chuông + tải lại thông báo. Dùng kết nối SSE chung đã xác thực
   // (bỏ Supabase Realtime: dashboard không còn truy cập thẳng database bằng anon key).

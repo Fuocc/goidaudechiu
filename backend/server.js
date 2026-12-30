@@ -24,7 +24,8 @@ app.disable('x-powered-by');
 const sseClients = new Set();
 const MAX_SSE_CLIENTS = 100;
 
-function broadcastSSE(event, data) {
+// before = lịch trước khi đổi / xóa, chỉ dùng cho thông báo điện thoại, không gửi ra trình duyệt
+function broadcastSSE(event, data, before) {
   const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   for (const res of [...sseClients]) {
     try {
@@ -34,7 +35,12 @@ function broadcastSSE(event, data) {
     }
   }
 
-  // Tự động gửi Web Push thông báo khi có sự kiện đặt lịch mới thành công (booking.created)
+  // Thông báo đẩy lên điện thoại: lịch mới, đã hủy, đã dời (lib/pushNews.js)
+  if (event === 'booking.created' || before) {
+    try { require('./routes/bookings').pushNews.note(data, before); } catch (err) { console.error('❌ Web Push notify error:', err); }
+  }
+
+  // Lịch mới → thêm thẻ vào màn Thông báo trong app
   if (event === 'booking.created') {
     try {
       const bookingsRouter = require('./routes/bookings');

@@ -657,7 +657,8 @@ async function changeBooking(supabase, { source, bookingId, scope, change, seen,
   const { data: updatedRow, error: selErr } = await supabase.from('bookings').select(UPDATED_SELECT).eq('id', booking.id).single();
   if (selErr) throw selErr;
   const updated = withServiceList(updatedRow);
-  broadcast('booking.updated', updated);
+  // Tham số thứ ba = lịch trước khi đổi: thông báo điện thoại cần để biết đã dời / hủy (lib/pushNews.js)
+  broadcast('booking.updated', updated, booking);
 
   const groupUpdatedIds = siblings.map(s => s.id);
   let groupBookings = [];
@@ -665,7 +666,7 @@ async function changeBooking(supabase, { source, bookingId, scope, change, seen,
     const { data: moved, error: movedErr } = await supabase.from('bookings').select(UPDATED_SELECT).in('id', groupUpdatedIds);
     if (movedErr) throw movedErr;
     groupBookings = (moved || []).map(withServiceList);
-    groupBookings.forEach(m => broadcast('booking.updated', m));
+    groupBookings.forEach(m => broadcast('booking.updated', m, siblings.find(s => s.id === m.id)?.from));
   }
 
   // snapshot = mọi dòng trong lệnh trước khi đổi — để AI hoàn tác
@@ -836,7 +837,7 @@ async function changeStatus(supabase, { source, bookingId, scope, status, base, 
   const { data: rawRows, error: selErr } = await supabase.from('bookings').select(UPDATED_SELECT).in('id', ids);
   if (selErr) throw selErr;
   const rows = (rawRows || []).map(withServiceList);
-  rows.forEach(r => broadcast('booking.updated', r));
+  rows.forEach(r => broadcast('booking.updated', r, targets.find(t => t.id === r.id)?.from));
 
   return {
     ok: true,
@@ -907,7 +908,7 @@ async function restoreBookings(supabase, { rows, broadcast = () => { } }) {
   if (restoredIds.length) {
     const { data: restored, error } = await supabase.from('bookings').select(UPDATED_SELECT).in('id', restoredIds);
     if (error) throw error;
-    (restored || []).forEach(r => broadcast('booking.updated', withServiceList(r)));
+    (restored || []).forEach(r => broadcast('booking.updated', withServiceList(r), rows.find(({ current }) => current.id === r.id)?.current));
   }
   return { restoredIds, failedIds, clashes };
 }

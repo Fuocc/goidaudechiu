@@ -275,6 +275,8 @@ function Bookings() {
       clearGotoTarget();
       return;
     }
+    // Bấm thông báo của điện thoại lúc đang mở khay "Lịch mới": cất nháp rồi mới mở lịch
+    if (gotoTarget.pushed && quickNew.open) closeQuickNew(liveDraft.current);
     let targetBranchId = gotoTarget.branchId;
     if (!targetBranchId && gotoTarget.branchName) {
       if (branches.length === 0) return; // chờ tải danh sách chi nhánh để dò theo tên

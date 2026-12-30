@@ -20,6 +20,7 @@ const { validBase, parseStatuses } = require('../lib/seenBooking');
 const { SERVICE_LIST_SELECT, withServiceList, serviceNames } = require('../lib/serviceList');
 const { planGuestChoices, namedFirst, arrivedProblem } = require('../lib/guestChoices');
 const { endTime } = require('../lib/timeOfDay');
+const { createPushNews } = require('../lib/pushNews');
 
 // ---- Kiểm tra dữ liệu đầu vào (dùng cho request từ landing page / chưa đăng nhập) ----
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -52,39 +53,7 @@ webpush.setVapidDetails(
   process.env.VAPID_PRIVATE_KEY
 );
 
-function getRelativeDateLabel(dateStr) {
-  if (!dateStr) return '';
-  const bookingDate = new Date(dateStr + 'T00:00:00');
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const tomorrow = new Date(today);
-  tomorrow.setDate(today.getDate() + 1);
-
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-
-  const bookingTime = bookingDate.getTime();
-  const todayTime = today.getTime();
-  const tomorrowTime = tomorrow.getTime();
-  const yesterdayTime = yesterday.getTime();
-
-  if (bookingTime === todayTime) {
-    return 'hôm nay';
-  } else if (bookingTime === tomorrowTime) {
-    return 'ngày mai';
-  } else if (bookingTime === yesterdayTime) {
-    return 'hôm qua';
-  } else {
-    const day = String(bookingDate.getDate()).padStart(2, '0');
-    const month = String(bookingDate.getMonth() + 1).padStart(2, '0');
-    return `ngày ${day}/${month}`;
-  }
-}
-
-
-
-// Cache to deduplicate recent Web Push notifications (prevent multiple alerts for group bookings)
+// Cache to deduplicate recent notifications in the in-app list (one card per group)
 const recentPushCache = new Map();
 
 // Clean up recent push cache every 5 minutes
@@ -97,6 +66,7 @@ setInterval(() => {
   }
 }, 5 * 60 * 1000);
 
+// Thẻ "Lịch hẹn mới" trong màn Thông báo của app. Thông báo đẩy lên điện thoại: lib/pushNews.js
 async function notifyNewBooking(bookingData) {
   try {
     // 1) --- Deduplicate group booking push notifications ---
@@ -130,7 +100,8 @@ async function notifyNewBooking(bookingData) {
 
     const { data: subscriptions, error: fetchErr } = await supabase
       .from('push_subscriptions')
-      .select('*');
+      .select('id')
+      .limit(1);
 
     if (fetchErr) {
       console.error('[push] Không đọc được push_subscriptions:', fetchErr.message);
@@ -141,26 +112,6 @@ async function notifyNewBooking(bookingData) {
       return;
     }
 
-    // Deduplicate by endpoint: keep only the latest subscription per endpoint
-    const uniqueByEndpoint = new Map();
-    for (const sub of subscriptions) {
-      uniqueByEndpoint.set(sub.endpoint, sub);
-    }
-    const uniqueSubs = Array.from(uniqueByEndpoint.values());
-    const keepIds = new Set(uniqueSubs.map(s => s.id));
-
-    // If duplicates were found, clean them up in the background
-    if (uniqueSubs.length < subscriptions.length) {
-      const duplicateIds = subscriptions
-        .filter(sub => !keepIds.has(sub.id))
-        .map(sub => sub.id);
-      if (duplicateIds.length > 0) {
-        supabase.from('push_subscriptions').delete().in('id', duplicateIds)
-          .then(({ error }) => {
-            if (error) console.error('[push] Không xóa được subscription trùng:', error.message);
-          });
-      }
-    }
     // Phân tích dữ liệu khách hàng, dịch vụ và chi nhánh đồng bộ với Dashboard
     let customerName = bookingData.temporary_name || bookingData.customers?.name || bookingData.customer_name || '';
     // Lịch nhiều dịch vụ (#41): ghi đủ tên, theo thứ tự
@@ -226,45 +177,8 @@ async function notifyNewBooking(bookingData) {
     } catch (dbEx) {
       console.error('[push] Lỗi khi lưu thông báo dashboard:', dbEx.message);
     }
-
-    const relativeDate = getRelativeDateLabel(bookingData.booking_date);
-    const datePhrase = relativeDate ? ` vào ${relativeDate}` : '';
-    const guestsPhrase = (bookingData.num_guests && bookingData.num_guests > 1) ? ` — ${bookingData.num_guests} người` : '';
-
-    const payload = JSON.stringify({
-      title: 'Ý Ơi! Có lịch mới nè 🌸',
-      body: `${customerName} vừa đặt lịch ${serviceName} tại ${branchName} lúc ${startTime.substring(0, 5)}${datePhrase}${guestsPhrase}`,
-      url: '/',
-      branch_id: bookingData.branch_id
-    });
-
-    // Bỏ các thiết bị đã tắt thông báo của chi nhánh này (cột muted_branch_ids; chưa có cột → gửi hết như cũ).
-    // Lọc ở server chứ không ở service worker: SW đăng ký userVisibleOnly nên nhận push là phải hiện thông báo.
-    const recipients = uniqueSubs.filter(sub =>
-      !(bookingData.branch_id && Array.isArray(sub.muted_branch_ids) && sub.muted_branch_ids.includes(bookingData.branch_id))
-    );
-
-    recipients.forEach(sub => {
-      const pushConfig = {
-        endpoint: sub.endpoint,
-        keys: {
-          p256dh: sub.p256dh,
-          auth: sub.auth
-        }
-      };
-
-      webpush.sendNotification(pushConfig, payload)
-        .catch(async (err) => {
-          if (err.statusCode === 410 || err.statusCode === 404) {
-            // Thiết bị đã hủy đăng ký → xóa subscription (bình thường, không cần log)
-            await supabase.from('push_subscriptions').delete().eq('id', sub.id);
-          } else {
-            console.error('[push] Gửi Web Push thất bại:', err.statusCode || '', err.message);
-          }
-        });
-    });
   } catch (err) {
-    console.error('[push] Lỗi không mong muốn khi gửi thông báo lịch mới:', err.message);
+    console.error('[push] Lỗi không mong muốn khi lưu thông báo lịch mới:', err.message);
   }
 }
 
@@ -594,7 +508,7 @@ router.post('/undo', async (req, res) => {
         if (deletable.length > 0) {
           const { error: delErr } = await supabase.from('bookings').delete().in('id', deletable);
           if (delErr) throw delErr;
-          deletable.forEach(id => broadcast('booking.deleted', { id }));
+          deletable.forEach(id => broadcast('booking.deleted', { id }, currentById.get(id)));
           deleted.push(...deletable);
         }
       } else if (['update', 'check_in', 'cancel', 'restore'].includes(action.type)) {
@@ -1250,4 +1164,5 @@ async function fireWebhooks(event, bookings) {
 }
 
 router.notifyNewBooking = notifyNewBooking;
+router.pushNews = createPushNews({ supabase, send: (...args) => webpush.sendNotification(...args) });
 module.exports = router;
