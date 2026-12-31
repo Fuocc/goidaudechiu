@@ -150,7 +150,7 @@ test('"Lan 1yvn 1mat", Sen vừa xong: nút ghi "Lan, Sen" thì Lan nhận, nói
 });
 
 // Chia theo thứ tự khách mà gửi muộn: nhóm đổi trong lúc đợi thì không tự gửi, Enter mới gửi
-async function sendLate(lines, { fail = false, swap = false, employees = [] } = {}) {
+async function sendLate(lines, { fail = false, flip = false, swap = false, employees = [] } = {}) {
   const w = dom.window, box = w.document.body.appendChild(w.document.createElement('div')), jobs = [];
   let members = [guest('a', 'Lan'), guest('b', 'Sen', { status: off }), guest('c', 'Tú')], end;
   const root = createRoot(box, { onUncaughtError: e => { throw e; } });
@@ -169,13 +169,18 @@ async function sendLate(lines, { fail = false, swap = false, employees = [] } = 
   const enter = async () => { const f = box.querySelector('.eb-name textarea'); f.focus(); f.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await tick(120); };
   draw();
   await tick(60);
-  for (const line of lines) { await type(line); await enter(); }
-  members = members.map(b => ({ ...b, status: b.id === 'b' ? on : swap && b.id === 'c' ? off : on }));
+  const swapped = () => members.map(b => ({ ...b, status: { b: off, c: on }[b.id] === b.status ? { b: on, c: off }[b.id] : { b: off, c: on }[b.id] || b.status }));
+  for (const line of lines) {
+    if (flip && jobs.length) { members = swapped(); draw(); await tick(60); } // nhóm đổi giữa hai dòng, rồi đổi lại như lúc đầu
+    await type(line);
+    await enter();
+  }
+  members = flip ? swapped() : members.map(b => ({ ...b, status: b.id === 'b' ? on : swap && b.id === 'c' ? off : on }));
   draw();
   await tick(60);
   end();
   await tick(200);
-  if (fail) { box.querySelector('.eb-back').click(); await tick(150); }
+  if (fail && lines.length === 1) { box.querySelector('.eb-back').click(); await tick(150); }
   const early = jobs.length, field = box.querySelector('.eb-name textarea').value;
   await enter();
   root.unmount();
@@ -191,4 +196,16 @@ test('nhân viên theo thứ tự khách: lưu lỗi, nhóm đổi, bấm quay l
   const r = await sendLate(['Lan yvn vy nhung'], { fail: true, employees });
   assert.deepEqual([r.early, r.field], [1, 'Lan yvn vy nhung']);
   assert.deepEqual(r.jobs, [[['Lan', 'e1'], ['Tú', 'e2']], [['Lan', 'e1'], ['Sen', 'e2'], ['Tú', 'yvn']]]);
+});
+test('dòng trước lưu lỗi đúng lúc Tú hủy và Sen được khôi phục: dòng sau không tự gửi theo thứ tự mới', async () => {
+  const r = await sendLate(['Lan yvn', 'Lan 1yvn 1mat'], { fail: true, swap: true });
+  assert.deepEqual([r.early, r.field], [1, 'Lan 1yvn 1mat']);
+  assert.deepEqual(r.jobs.at(-1), [['Lan', 'yvn'], ['Sen', 'mat']]);
+});
+test('hai dòng giống hệt nhau, dòng trước lưu lỗi: vẫn theo khách lúc Enter dòng sau', async () => {
+  const same = 'Lan 1yvn 1mat', r = await sendLate([same, same], { fail: true, swap: true });
+  assert.deepEqual([r.early, r.field], [1, same]);
+  // dòng trước: Lan, Tú. Dòng sau: Lan, Sen. Lúc gửi nhóm lại là Lan, Tú: không được gửi phần của Sen cho Tú
+  const back = await sendLate([same, same], { fail: true, flip: true });
+  assert.deepEqual([back.jobs[0], back.early, back.field], [[['Lan', 'yvn'], ['Tú', 'mat']], 1, same]);
 });

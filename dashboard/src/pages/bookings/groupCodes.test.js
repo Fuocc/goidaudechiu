@@ -157,3 +157,10 @@ test('không trả được khách nào: không nói "Đã hoàn tác"', () => {
   const kept = ['a', 'b'].map(name => ({ guest: { name, before: { id: name } }, err: { status: 409, data: { code: 'BOOKING_CHANGED' } } }));
   assert.equal(guestsUndone({ kept }), 'Không hoàn tác được. a và b đã được sửa sau đó');
 });
+test('có khách vừa bị xóa khỏi lịch: không nói "cả nhóm"; các khách khác đã có sẵn thì vẫn nói tên khách đó', async () => {
+  const yvn = ['a', 'b', 'c'].map(id => ({ id, name: id, codes: { ids: ['yvn'], time: null, staffId: null } }));
+  const p = phone(trio().slice(0, 2)), r = await p.save(yvn);
+  assert.deepEqual([r.ok, r.line.placed.text], [true, 'Đã đổi giờ cho 2 khách. Chưa lưu cho c (không còn trong lịch)']);
+  const again = await p.save(yvn);
+  assert.deepEqual([again.ok, again.line.placed, p.toasts], [true, undefined, ['Chưa lưu cho c (không còn trong lịch)']]);
+});

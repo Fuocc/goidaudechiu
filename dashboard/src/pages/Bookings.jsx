@@ -1651,6 +1651,7 @@ function Bookings() {
       if (!done.length) phoneToast(missed);
       return false;
     }
+    if (!failed && missed && !done.length) phoneToast(missed); // các khách còn lại đã có sẵn, không có câu báo nào khác để nói tên khách này
     if (!failed) return done.length > 0 || !refused.length;
     phoneToast(describeError(failed));
     if (line && (done.length || !failed.status || failed.status >= 500)) line.unsent = true;

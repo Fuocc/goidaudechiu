@@ -568,6 +568,7 @@ export default function EditBookingScreen({
     sayAs(null);
     if (free) { setNameBase(back.base); keep(back.text, back.off); }
     if (!(free && told)) phoneToast(free ? 'Chưa lưu được, chữ vẫn còn ở dòng tên. Vui lòng thử lại' : `Chưa lưu được "${back.text.trim()}". Vui lòng thử lại`);
+    return free;
   };
   // Từ lúc Enter tới lúc lưu xong cả dòng: chữ ở các dòng dưới có đổi thì đổi êm tại chỗ, không cuộn
   const [entered, setEntered] = useState(false);
@@ -663,7 +664,7 @@ export default function EditBookingScreen({
       const { unsent } = mine.line;
       if (ok !== true) sweep.stop(); // không lưu được: các dòng đó không sáng
       else if (hushed.current && draftNow.current === mine.draft) mine.light(); // đã gõ tiếp thì thôi
-      if (ok === null || unsent) { mine.lost = true; giveBack(x, keep, unsent); lineCrew.current = { text: x.back.text, ids: idsOf(open) }; }
+      if (ok === null || unsent) { mine.lost = true; if (giveBack(x, keep, unsent)) lineCrew.current = { text: x.back.text, ids: idsOf(open) }; } // chữ không về ô được: ô đang là dòng khác, giữ các khách của dòng đó
       return ok === true;
     });
     mine.job = mine.placed.then(async () => {

@@ -88,8 +88,8 @@ export const joinText = (placed, contact) => `${contact.text}, ${placed.text.cha
 // Mã gõ ở Lịch nhóm: texts = câu báo của từng khách đã lưu, total = số khách của nhóm, kể cả đã xong và đã hủy.
 // refused = tên khách đã chọn không lưu; stuck = các khách này chưa trả lại được sau "Chọn giờ khác"; missed = câu nói các khách vừa xong hay vừa hủy
 export const guestsToast = (texts, names, total, { refused = [], stuck = false, missed = '' } = {}) => {
-  const text = texts.length === 1 && total > 1 ? `${texts[0]} cho ${names[0]}`
-    : texts.every(t => t === texts[0]) ? `${texts[0]} cho ${texts.length === total ? 'cả nhóm' : `${texts.length} khách`}` : `Đã lưu thay đổi cho ${texts.length} khách`;
+  const text = texts.length === 1 && (total > 1 || missed) ? `${texts[0]} cho ${names[0]}`
+    : texts.every(t => t === texts[0]) ? `${texts[0]} cho ${texts.length === total && !missed ? 'cả nhóm' : `${texts.length} khách`}` : `Đã lưu thay đổi cho ${texts.length} khách`;
   const all = stuck ? `Chưa trả lại được ${names.join(', ')}: ${text}` : refused.length ? `${text}, trừ ${refused.join(', ')}` : text;
   return missed ? `${all}. ${missed}` : all;
 };
