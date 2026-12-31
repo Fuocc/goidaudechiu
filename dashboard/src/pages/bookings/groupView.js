@@ -84,3 +84,16 @@ export const shareChoices = (parts, names) => [
 export const shareActions = (parts, guests) => shareChoices(parts, guests.map(g => g.name)).map(a => (typeof a.key === 'number' ? { ...a, key: `guest:${guests[a.key].id}` } : a));
 // Trả lời → share của readCodes, theo đúng danh sách khách mà dòng được đọc
 export const shareOf = (key, ids) => (String(key).startsWith('guest:') ? ids.indexOf(ids.find(id => `guest:${id}` === key)) : key);
+
+// Phần của dòng gõ ở Lịch nhóm chưa lưu, nói theo từng khách để gõ lại cho ai mình muốn. list = [{ name, codes, status, unsure }]
+export function missedText(list, { services, staff, hour }) {
+  const what = ({ ids, staffId, time }) => [...ids.map(id => services.find(s => s.id === id)?.name), staffId && `nhân viên ${staff.find(e => e.id === staffId)?.name}`, time && `giờ ${hour(time)}`].filter(Boolean).join(', ');
+  const why = { completed: ' (đã xong)', cancelled: ' (đã hủy)', none: ' (không còn trong lịch)' };
+  const say = (lead, rows) => (rows.length ? `${lead} ${rows.map(x => `${x.name}${why[x.status] || ''}: ${what(x.codes)}`).join('; ')}` : '');
+  return [say('Chưa lưu cho', list.filter(x => !x.unsure)), say('Chưa chắc đã lưu cho', list.filter(x => x.unsure))].filter(Boolean).join('. ');
+}
+// Lần chia mới có giao một phần riêng đã gửi (có thể đã lưu) cho khách khác không. sent, jobs = [{ id, codes }]
+export function givenElsewhere(sent, jobs) {
+  const own = j => (j.codes.own ? [...j.codes.ids, ...(j.codes.staffId ? [`nv:${j.codes.staffId}`] : [])] : []);
+  return jobs.some(j => own(j).some(key => sent.some(o => o.id !== j.id && own(o).includes(key)) && !sent.some(o => o.id === j.id && own(o).includes(key))));
+}

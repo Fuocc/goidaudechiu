@@ -86,16 +86,15 @@ export function savedChange(before, after, saved) {
 const contactOf = ({ customer_id, customers, temporary_name }) => ({ customer_id: customer_id || customers?.id || null, customers: customers || null, temporary_name: temporary_name || null });
 export const joinText = (placed, contact) => `${contact.text}, ${placed.text.charAt(0).toLowerCase()}${placed.text.slice(1)}`;
 // Mã gõ ở Lịch nhóm: texts = câu báo của từng khách đã lưu, total = số khách của nhóm, kể cả đã xong và đã hủy.
-// refused = tên khách đã chọn không lưu; stuck = các khách này chưa trả lại được sau "Chọn giờ khác"; missed = câu nói các khách vừa xong hay vừa hủy
-export const guestsToast = (texts, names, total, { refused = [], stuck = false, missed = '' } = {}) => {
+// refused = tên khách đã chọn không lưu; stuck = các khách này chưa trả lại được sau "Chọn giờ khác"; missed = có khách vừa xong hay vừa hủy nên không phải cả nhóm (missedText nói tên họ)
+export const guestsToast = (texts, names, total, { refused = [], stuck = false, missed = false } = {}) => {
   const text = texts.length === 1 && (total > 1 || missed) ? `${texts[0]} cho ${names[0]}`
     : texts.every(t => t === texts[0]) ? `${texts[0]} cho ${texts.length === total && !missed ? 'cả nhóm' : `${texts.length} khách`}` : `Đã lưu thay đổi cho ${texts.length} khách`;
-  const all = stuck ? `Chưa trả lại được ${names.join(', ')}: ${text}` : refused.length ? `${text}, trừ ${refused.join(', ')}` : text;
-  return missed ? `${all}. ${missed}` : all;
+  return stuck ? `Chưa trả lại được ${names.join(', ')}: ${text}` : refused.length ? `${text}, trừ ${refused.join(', ')}` : text;
 };
 // Gửi lại dòng vừa đứt giữa chừng: first, next = kết quả hai lần lưu ({ done, total, refused }) → một câu báo, một "Hoàn tác" cho cả hai
 export const againGuests = (first, next) => {
-  const now = next?.done || [], refused = next?.refused || [], missed = next?.missed || '', { total } = first;
+  const now = next?.done || [], refused = next?.refused || [], missed = !!next?.missed, { total } = first;
   const done = [...first.done.filter(x => !now.some(y => y.before.id === x.before.id)), ...now];
   return { done, total, refused, missed, guests: done.filter(x => !x.already), text: guestsToast(done.map(x => x.text), done.map(x => x.name), total, { refused, missed }) };
 };

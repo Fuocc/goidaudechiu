@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { openGuests, readCodes, withCodes } from './nameCodes.js';
-import { shareChoices } from './groupView.js';
+import { missedText, shareChoices } from './groupView.js';
 import { guestsToast, savedChange } from './autoSave.js';
 import { savedPayload } from './contactSave.js';
 import { initialServiceIds, sameList } from './serviceList.js';
@@ -160,7 +160,13 @@ test('không trả được khách nào: không nói "Đã hoàn tác"', () => {
 test('có khách vừa bị xóa khỏi lịch: không nói "cả nhóm"; các khách khác đã có sẵn thì vẫn nói tên khách đó', async () => {
   const yvn = ['a', 'b', 'c'].map(id => ({ id, name: id, codes: { ids: ['yvn'], time: null, staffId: null } }));
   const p = phone(trio().slice(0, 2)), r = await p.save(yvn);
-  assert.deepEqual([r.ok, r.line.placed.text], [true, 'Đã đổi giờ cho 2 khách. Chưa lưu cho c (không còn trong lịch)']);
+  assert.deepEqual([r.ok, r.line.placed.text], [true, 'Đã đổi giờ cho 2 khách']);
   const again = await p.save(yvn);
-  assert.deepEqual([again.ok, again.line.placed, p.toasts], [true, undefined, ['Chưa lưu cho c (không còn trong lịch)']]);
+  assert.deepEqual([again.ok, again.line.placed, again.line.unsaved.map(x => [x.name, x.status])], [true, undefined, [['c', 'none']]]);
+});
+test('câu nói phần chưa lưu: theo từng khách, lý do, và chỗ chưa chắc', () => {
+  const row = (name, codes, more = {}) => ({ name, codes: { ids: [], time: null, staffId: null, ...codes }, ...more });
+  const list = [row('Sen', { ids: ['yn1g'] }, { status: 'completed' }), row('Tí', { staffId: 'e1', time: '18:30' }), row('Lan', { ids: ['yn1g'] }, { unsure: true })];
+  assert.equal(missedText(list, { services: [{ id: 'yn1g', name: 'Gội' }], staff: [{ id: 'e1', name: 'Vy' }], hour: t => t }),
+    'Chưa lưu cho Sen (đã xong): Gội; Tí: nhân viên Vy, giờ 18:30. Chưa chắc đã lưu cho Lan: Gội');
 });

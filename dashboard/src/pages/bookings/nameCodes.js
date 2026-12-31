@@ -125,7 +125,6 @@ export function readCodes({ text, base = '', saved = base, linked = false, servi
     staffId: has('staff') ? r.staffId : null,
     lit, each,
     rest, extra, changed, growing,
-    bare: cut(text, cuts), // cả dòng trừ các mã đã hiểu
     typed: changed && keepsName ? cut(text, cuts) || rest : rest,
     hold: keepsName && (extra.length > 0 || changed || (!!ahead && !typing && !typed && !chosen.length)), // chỉ thêm dấu câu ("Chị Huỳnh. ") cũng không đổi tên
     phone: typed && keepsName && !changed ? { ...typed, name: saved } : typed,
