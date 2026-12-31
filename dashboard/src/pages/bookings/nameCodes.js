@@ -1,8 +1,8 @@
 // Gõ tắt ngay trên dòng tên của "Chỉnh lịch" ("Chị Huỳnh 0361 yvn yvv"), cùng một cách đọc với "Lịch mới" (home/quickTitle.js).
 // Logic thuần, không đụng trang. Luật: docs/booking-rules.md › "Quick add codes in the name line"
-import { clearCode, HONORIFIC, moveOff, readTitle } from '../home/quickTitle.js';
+import { clearCode, HONORIFIC, moveOff, readTitle, shareServices } from '../home/quickTitle.js';
 import { isPhoneWord, isWalkIn, newPhone } from './phoneMatch.js';
-import { isPlaceholder, normalize, sameList, summarize } from './serviceList.js';
+import { initialServiceIds, isPlaceholder, normalize, sameList, serviceLookup, summarize } from './serviceList.js';
 
 const NAME = { type: 'name' };
 const wordsOf = text => [...text.matchAll(/\S+/g)].map(m => ({ word: m[0], start: m.index, end: m.index + m[0].length }));
@@ -56,14 +56,17 @@ function nameAhead(text, saved) {
 /**
  * linked = lịch đã gắn khách: chữ gõ thêm sau tên không tự đổi tên hồ sơ, và đọc như chữ sau khách đã chọn ở "Lịch mới".
  * saved = tên đang lưu. base = phần của dòng không đọc như gõ tắt, thường là tên đang lưu ('' khi đã xóa hết tên cũ rồi gõ lại); off = chữ đã bấm để tắt hoặc đã trả lời; caret = chỗ con trỏ khi đang gõ, bỏ trống khi đã gõ xong.
+ * guests = số khách của Lịch nhóm: mã không kèm số là của mọi khách, "1ydc 1yvn" chia theo thứ tự khách như "Lịch mới" (chủ 31/12), nhân viên cũng theo thứ tự khách.
+ * share = câu trả lời khi số phần không khớp số khách: 'all', 'order', hoặc số thứ tự của một khách.
  * → { ids, time, staffId: phần đã rõ, lit [{ start, end, vague }]: chữ sáng trong ô, rest: tên khách sẽ lưu (còn cả số điện thoại),
  *     extra [{ start, end, word }]: chữ không hiểu đứng cùng mã hoặc số: không lưu vào tên; changed: tên cũng bị sửa trong dòng đó; hold = tên giữ như đang lưu,
  *     typed: chữ còn thấy trong ô lúc đang lưu. Khác rest khi tên cũng bị sửa: tên vừa gõ đứng yên, không trở về tên cũ,
  *     phone { digits, name, start, end }: số để tìm khách,
  *     fills [{ type, value }]: từng mã đã rõ điền vào đâu, theo thứ tự trên dòng,
+ *     each [{ ids, staffId }]: phần của từng khách, chỉ khi có guests; null = chưa rõ chia thế nào,
  *     growing: đoạn cuối có thể là mã đang gõ dở, ask: chỗ phải hỏi (chỉ khi đã gõ xong), hoặc null }
  */
-export function readCodes({ text, base = '', saved = base, linked = false, services = [], staff = [], off = [], caret, ...clock }) {
+export function readCodes({ text, base = '', saved = base, linked = false, services = [], staff = [], off = [], caret, guests, share, ...clock }) {
   const ahead = linked && !nameless(saved) ? nameAhead(text, saved) : null;
   const kept = [...(ahead ? [ahead] : []), ...savedWords(text, base).filter(s => !off.some(o => o.start < s.end && s.start < o.end)), ...off];
   const r = readTitle(text, services, staff, { ...clock, off: kept, caret, ...(ahead ? { customer: text.slice(ahead.start, ahead.end) } : {}) });
@@ -73,11 +76,12 @@ export function readCodes({ text, base = '', saved = base, linked = false, servi
   // Xong = đã có dấu cách hoặc chữ khác theo sau, và không thể gõ tiếp thành mã dài hơn
   const done = m => !typing || (m.end < text.length && !(m === r.marks.at(-1) && !text.slice(m.end).trim() && m.type === 'service' && longer(m.start)));
   const person = m => staff.filter(e => normalize(e.name) === normalize(text.slice(m.start, m.end)));
-  const mine = r.marks.filter(m => (m.type === 'service' && !m.count) || m.type === 'time' || m.type === 'staff' || m.type === 'dup' || (m.type === 'part' && r.time));
+  const team = guests && r.team?.length <= guests ? null : r.team; // Lịch nhóm: đủ khách cho từng người thì khỏi hỏi
+  const mine = r.marks.filter(m => (m.type === 'service' && (!m.count || guests)) || m.type === 'time' || m.type === 'staff' || m.type === 'dup' || (m.type === 'part' && r.time));
 
   // Chỗ chưa rõ: hỏi, theo thứ tự trên dòng
-  const maybe = r.marks.filter(m => (m.type === 'date' && person(m).length === 1) || (m.type === 'unclear' && (r.unclear?.staffId || r.unclear?.team)) || (m.type === 'staff' && r.team));
-  const people = m => (m.type === 'date' ? person(m).map(e => e.id) : m.type === 'unclear' ? r.unclear.team || [r.unclear.staffId] : r.team);
+  const maybe = r.marks.filter(m => (m.type === 'date' && person(m).length === 1) || (m.type === 'unclear' && (r.unclear?.staffId || r.unclear?.team)) || (m.type === 'staff' && team));
+  const people = m => (m.type === 'date' ? person(m).map(e => e.id) : m.type === 'unclear' ? r.unclear.team || [r.unclear.staffId] : team);
   // "Chị Huỳnh chị Nhung": hỏi cả cụm "chị Nhung", để chữ "chị" không sót lại
   const titled = (m) => { const t = ahead && /(\p{L}+)\s+$/u.exec(text.slice(ahead.end, m.start)); return t && HONORIFIC.has(normalize(t[1])) ? ahead.end + t.index : m.start; };
   const nameOf = id => staff.find(e => e.id === id)?.name || '';
@@ -87,14 +91,23 @@ export function readCodes({ text, base = '', saved = base, linked = false, servi
     ...(r.timeAsk && hours.length ? [{ kind: 'time', start: hours[0].start, end: hours.at(-1).end, spans: hours, options: r.timeAsk.options.map(o => ({ key: o.value, span: o.off[0] })) }] : []),
     ...maybe.map(m => ({ kind: 'staff', start: m.lead ?? titled(m), end: m.end, options: people(m).map(id => ({ key: id, label: nameOf(id) })) }))
   ].sort((a, b) => a.start - b.start);
+  const sure = mine.filter(m => done(m) && !(m.type === 'staff' && team));
+  const has = type => sure.some(m => m.type === type);
+  // Lịch nhóm: phần của từng khách
+  const served = sure.filter(m => m.type === 'service'), lots = guests ? served.filter(m => m.count) : [], loose = served.filter(m => !m.count).flatMap(m => m.value);
+  const parts = lots.reduce((n, m) => n + m.count, 0), split = lots.length ? shareServices(lots, loose, guests) : null;
+  const uneven = !!split && (parts > guests || (parts < guests && !loose.length)); // số phần không khớp số khách
+  if (uneven && share === undefined && !typing) asks.push({ kind: 'share', start: lots[0].start, end: lots.at(-1).end, parts, options: [] });
+  const crew = has('staff') ? r.team || [r.staffId] : [];
+  const every = [...new Set(served.flatMap(m => m.value))];
+  const partOf = i => (!split || share === 'all' ? every : uneven && typeof share === 'number' ? (i === share ? every : []) : (split.perGuest ? split.perGuest[i] : split.serviceIds) || []);
+  const each = !guests || (uneven && share === undefined) ? null : Array.from({ length: guests }, (_, i) => ({ ids: partOf(i), staffId: crew[i] || null }));
   const ask = asks[0] ? { ...asks[0], word: text.slice(asks[0].start, asks[0].end) } : null;
 
-  const sure = mine.filter(m => done(m) && !(m.type === 'staff' && r.team));
-  const has = type => sure.some(m => m.type === type);
   const lit = [...mine, ...maybe.filter(m => !mine.includes(m))].map(m => ({ start: m.start, end: m.end, vague: !!m.vague || maybe.includes(m) })).sort((a, b) => a.start - b.start);
   const tail = typing && caret === text.length ? /\S+$/.exec(text) : null;
   const growing = tail && longer(tail.index) && !kept.some(k => k.end > tail.index) ? { start: tail.index, end: text.length } : null;
-  const cuts = mine.filter(m => m.type !== 'staff' || !r.team).map(m => ({ start: m.lead ?? m.start, end: m.end }));
+  const cuts = mine.filter(m => m.type !== 'staff' || !team).map(m => ({ start: m.lead ?? m.start, end: m.end }));
 
   // Có mã hoặc số trong dòng thì chữ thừa không đụng tới tên đang lưu: gõ sai một mã không được đổi tên khách
   const old = ahead ? [ahead] : savedWords(text, saved), changed = !ahead && old.length !== wordsOf(saved).length;
@@ -109,7 +122,7 @@ export function readCodes({ text, base = '', saved = base, linked = false, servi
     ids: [...new Set(sure.filter(m => m.type === 'service').flatMap(m => m.value))],
     time: has('time') && !r.timeAsk ? r.time : null,
     staffId: has('staff') ? r.staffId : null,
-    lit,
+    lit, each,
     rest, extra, changed, growing,
     typed: changed && keepsName ? cut(text, cuts) || rest : rest,
     hold: keepsName && (extra.length > 0 || changed || (!!ahead && !typing && !typed && !chosen.length)), // chỉ thêm dấu câu ("Chị Huỳnh. ") cũng không đổi tên
@@ -158,6 +171,21 @@ export function applyCodes(edit, { ids, time, staffId }, { lookup, staff }) {
     ...(other ? { employee_id: staffId, employee_search: staff.find(e => e.id === staffId)?.name || '' } : {})
   };
 }
+
+/** Một lịch + mã của khách đó → lịch như sau khi lưu (Lịch nhóm: hiện trước trong lúc gõ, và phần sẽ gửi đi); không đổi gì thì trả lại đúng lịch cũ */
+export function withCodes(b, codes, { services, staff }) {
+  const t = x => String(x || '').slice(0, 5);
+  const was = { service_ids: initialServiceIds(b), start_time: t(b.start_time), end_time: t(b.end_time), employee_id: b.employee_id || b.employees?.id || '' };
+  const now = applyCodes(was, codes, { lookup: serviceLookup(services, b), staff });
+  if (now === was) return b;
+  return {
+    ...b, start_time: now.start_time, end_time: now.end_time,
+    ...(now.service_ids === was.service_ids ? {} : { service_id: now.service_ids[0], service_list: now.service_ids.map(id => (b.service_list || []).find(s => s.service_id === id) || { service_id: id }) }),
+    ...(now.employee_id === was.employee_id ? {} : { employee_id: now.employee_id, employees: staff.find(e => e.id === now.employee_id) || null })
+  };
+}
+// Khách còn nhận mã gõ ở Lịch nhóm: đã hủy hay đã xong thì giữ nguyên
+export const openGuests = (members = []) => members.filter(b => !['cancelled', 'completed'].includes(b.status));
 
 // Câu báo cho các chữ không hiểu. Chỉ xóa bớt tên thì không có chữ nào để kể
 export const extraText = ({ extra, changed }) => (extra.length ? `Không hiểu ${extra.map(x => `"${x.word}"`).join(', ')}` : changed ? 'Chưa đổi tên khách' : '');

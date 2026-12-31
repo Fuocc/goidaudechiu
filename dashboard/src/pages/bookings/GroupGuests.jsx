@@ -6,6 +6,7 @@ import {
 import { ActionsChevron, AddPlus, OpenCaret, StaffStar } from './figmaIcons';
 import EditSheet from './EditSheet';
 import Collapse from '../../components/motion/Collapse';
+import Sweep from '../../components/motion/Sweep';
 import { getInitial } from '../../utils/format';
 import { primaryAction, screenStatus, staffTone, vnd } from './editBooking';
 import { bottomAction, menuAtOpen } from './serviceEnd';
@@ -19,7 +20,8 @@ import '../../styles/service-editor.css';
 // Bấm tên / nhân viên → mở lịch của khách đó (E3); bấm một dịch vụ → mở thẳng Chọn dịch vụ của khách đó, cuộn tới
 // dịch vụ ấy; ⋮ → khay thao tác nhanh (B4). Kéo đổi thứ tự dịch vụ dùng đúng danh sách của Chỉnh lịch (ServiceRows, #39):
 // thứ tự mới hiện ngay trong lúc lưu (onSaveServices), lưu xong (hay không lưu) thì theo dữ liệu thật.
-function GuestBlock({ guest, onOpen, onMenu, onSaveServices }) {
+// sweepOf(khóa, giá trị): chỗ vừa được điền bằng gõ tắt, màu chạy qua như Chỉnh lịch (useSweep).
+function GuestBlock({ guest, onOpen, onMenu, onSaveServices, sweepOf }) {
   const [open, setOpen] = useState(true);
   const [order, setOrder] = useState(null);
   const bodyId = useId();
@@ -30,7 +32,7 @@ function GuestBlock({ guest, onOpen, onMenu, onSaveServices }) {
     Promise.resolve(onSaveServices?.(guest.booking, next)).finally(() => setOrder(null));
   };
   const toggle = () => setOpen(o => !o);
-  const { staff } = guest;
+  const { staff } = guest, staffGlow = sweepOf(`${guest.id}:staff`, guest.booking.employee_id);
   return (
     <div className="eb-sec eb-guest" data-guest={guest.id}>
       <div className="se-head tap" role="button" tabIndex={0} aria-expanded={open} aria-controls={bodyId}
@@ -48,7 +50,7 @@ function GuestBlock({ guest, onOpen, onMenu, onSaveServices }) {
       </div>
       <Collapse id={bodyId} open={open} innerClass="eb-guest-body">
         <ServiceRows ids={ids} byId={byId} startTime={String(guest.booking.start_time || '').slice(0, 5)}
-          onChange={reorderTo} onTapRow={id => onOpen('service', id)} showTimes />
+          onChange={reorderTo} onTapRow={id => onOpen('service', id)} showTimes sweepOf={id => sweepOf(`${guest.id}:service:${id}`, id)} />
         <div className="eb-gstaff tap" role="button" tabIndex={0} onClick={() => onOpen('staff')}
           onKeyDown={e => { if (e.key === 'Enter') onOpen('staff'); }}>
           {staff.name ? (
@@ -56,7 +58,7 @@ function GuestBlock({ guest, onOpen, onMenu, onSaveServices }) {
               <span className="eb-av ring" style={{ background: staffTone(guest.booking.employee_id || staff.name).bg, color: staffTone(guest.booking.employee_id || staff.name).fg }}>
                 <span>{getInitial(staff.name, '?', { upper: true })}</span>
               </span>
-              <span className="eb-staff-nm">{staff.name}</span>
+              <span className="eb-staff-nm sweep-text">{staffGlow ? <Sweep key={staffGlow.run} text={staff.name} delay={staffGlow.delay} /> : staff.name}</span>
               <span className="eb-staff-t">{staff.start} — <b>{staff.end}</b></span>
             </>
           ) : (
@@ -75,7 +77,7 @@ function GuestBlock({ guest, onOpen, onMenu, onSaveServices }) {
 // Phần thân "Lịch nhóm": các khối khách, "Tổng tiền của nhóm", "Thêm vào nhóm".
 // Kéo đổi thứ tự dịch vụ trong từng khách (ServiceRows, như Chỉnh lịch), lưu ngay qua onSaveServices.
 // Không kéo sang khách khác (bỏ 30/11); chép / dán dịch vụ giữa các khách dùng menu ⋮ (B4).
-export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices, onPickStaff, onSaveServices, onLeaveGroup }) {
+export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices, onPickStaff, onSaveServices, onLeaveGroup, sweepOf }) {
   const [menu, setMenu] = useState(null); // khách đang mở khay B4, kèm ended chốt lúc mở
   const [menuOpen, setMenuOpen] = useState(false);
   const [clip, setClip] = useState(null); // dịch vụ đã chép (B4), còn khi Lịch nhóm còn mở
@@ -113,7 +115,7 @@ export function GroupSections({ guests, onOpenGuest, onAddGuest, onPickServices,
     <>
       {guests.map(g => (
         <GuestBlock key={g.id} guest={g} onOpen={(intent, focusId) => open(g.booking, intent, focusId)}
-          onMenu={() => openMenu(g)} onSaveServices={onSaveServices} />
+          onMenu={() => openMenu(g)} onSaveServices={onSaveServices} sweepOf={sweepOf} />
       ))}
       <div className="eb-total">
         <span className="eb-total-l">Tổng tiền của nhóm</span>

@@ -74,3 +74,9 @@ export const customerLineTap = (group, members = []) => (!group && members.lengt
 export const leaveToast = (name, dissolved) => (dissolved
   ? `Đã tách ${name} khỏi nhóm. Nhóm chỉ còn 1 khách nên thành lịch riêng`
   : `Đã tách ${name} khỏi nhóm`);
+
+// Gõ "1ydc" cho nhóm 2 khách: số phần không khớp số khách → các câu trả lời (readCodes › share). Gõ thừa thì chỉ còn "mỗi khách đều có"
+export const shareChoices = (parts, names) => [
+  ...(parts === 1 ? names.map((name, i) => ({ key: i, label: name })) : parts < names.length ? [{ key: 'order', label: `Lần lượt: ${names.slice(0, parts).join(', ')}` }] : []),
+  { key: 'all', label: 'Mỗi khách đều có' }
+];

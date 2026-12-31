@@ -13,13 +13,8 @@
 .eb-choice-nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .eb-choice-say { margin: 0; padding: 4px 16px 4px 12px; color: #57534e; font-size: 14px; }
 .eb-choice-ph { flex: none; color: #57534e; font-size: 14px; font-weight: 400; }
-/* Ô tên chung của Lịch nhóm: mấy số khớp sáng lên ngay dưới chữ đang gõ. Phông và cách dòng phải giống .eb-name-in. Chỉnh lịch thì dùng TitleField */
 .eb-name { position: relative; }
-.eb-name-under, .eb-name-ghost { position: absolute; font-size: 24px; font-weight: 500; line-height: 29px; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; }
-.eb-name-under { left: 12px; right: 12px; top: 9.5px; color: transparent; }
-.eb-name-under mark { border-radius: 10px; background: #e7efe6; box-shadow: 0 0 0 2px #e7efe6; color: transparent; animation: pm-lit .3s cubic-bezier(.3, .75, .1, 1); }
-.eb .eb-name .eb-name-in { position: relative; }
-.eb .eb-name.ghosted .eb-name-in { color: transparent; -webkit-text-fill-color: transparent; }
+.eb-name-ghost { position: absolute; font-size: 24px; font-weight: 500; line-height: 29px; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; }
 .eb-name.ghosted :is(.qc-under, .qc-pills) { opacity: 0; }
 .eb-name.line > .eb-name-ghost { line-height: 39px; font-kerning: none; font-variant-ligatures: none; overflow-wrap: anywhere; }
 .eb-name-ghost > span { display: inline-block; }
@@ -29,11 +24,10 @@
 /* Dòng khách đang có màu chạy qua (Sweep.jsx): nền của mấy số tắt dần */
 .pm-hit.land { animation: pm-ink .5s linear .38s forwards; }
 .pm-hit.land::before { animation: pm-fade .5s linear .38s forwards; }
-@keyframes pm-lit { from { opacity: 0; } }
 @keyframes pm-ink { to { color: inherit; } }
 @keyframes pm-fade { to { opacity: 0; } }
 .eb-choice { animation: pm-row .28s cubic-bezier(.3, .75, .1, 1) both; }
 .eb-choice:nth-child(2) { animation-delay: 60ms; }
 .eb-choice:nth-child(n + 3) { animation-delay: 120ms; }
 @keyframes pm-row { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .eb-name-under mark, .eb-choice { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .eb-choice { animation: none; } }

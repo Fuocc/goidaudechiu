@@ -40,10 +40,7 @@
 .eb-details { position: relative; display: flex; flex-direction: column; padding: 24px 12px 12px; } /* Figma: dưới "Thêm ghi chú" còn 12 */
 /* Ô tên khách: cao tối thiểu 48, chữ lùi vào 12 mỗi bên; tên dài xuống dòng (không cắt, không gạch chân) */
 .eb-name { display: flex; align-items: center; min-height: 48px; margin-bottom: 24px; padding: 9.5px 12px; font-size: 24px; font-weight: 500; line-height: 29px; border-radius: 12px; cursor: text; }
-.eb .eb-name-in { display: block; flex: 1; min-width: 0; height: 29px; padding: 0; border: 0; outline: 0; background: none; font: inherit; color: inherit;
-  resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
-.eb .eb-name .eb-name-in { font-size: 24px !important; font-weight: 500; line-height: 29px; }
-/* Chỉnh lịch: cùng ô với "Lịch mới" (titleField.css), dòng cao 39. Đệm 4.5 giữ cả khung 48 và chữ đúng chỗ cũ khi tên có một dòng */
+/* Chỉnh lịch và Lịch nhóm: cùng ô với "Lịch mới" (titleField.css), dòng cao 39. Đệm 4.5 giữ cả khung 48 và chữ đúng chỗ cũ khi tên có một dòng */
 .eb-name.line { align-items: flex-start; padding-block: 4.5px; } /* tên từ hai dòng về một: chiều cao đổi êm, chữ đứng yên ở trên */
 .eb-name.line > .qc-name { flex: 1; min-width: 0; margin: 0; }
 .eb-field { display: flex; align-items: flex-start; gap: 8px; padding: 24px 12px; border-radius: 12px; position: relative; font-size: 16px; line-height: 22px; color: var(--eb-900); }

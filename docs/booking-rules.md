@@ -231,7 +231,11 @@ Words as in `GLOSSARY.md`: **Booking** = one guest, **Group** = Bookings of gues
   - **A question that was closed** leaves the text in the line with nothing saved. "Thanh toán", "Khách đã tới" and the status list then ask it again first, and pay or check in nobody until it is answered and saved (29/12).
   - **Another save holds the screen for more than 12 seconds:** nothing is saved, the typed text goes back into the line and a message says so. The same when there is no network or the server fails (5xx): codes and phone number both stay in the line.
   - A message with "Hoàn tác" never lies over "Thêm khách hàng mới": it waits and shows when that form closes without saving. Once the form has saved a customer the waiting messages are dropped, since their undo would take the new customer off the Booking.
-  - Not in the shared name line of "Lịch nhóm" yet. One guest opened from the Group: that guest only.
+  - **"Lịch nhóm" (owner 31/12: "I'd like them to be the same"):** the same field, codes, questions and color as "Chỉnh lịch". One guest opened from the Group: that guest only.
+    - A code goes to **every guest**, added to each guest's own list. With counts ("1ydc 1yvn" for two guests) each guest gets their own, in the order they are listed, shared out as in "Lịch mới". Counts that don't match the number of guests: ask whose it is, save nothing until answered.
+    - A time moves every guest. Therapists go to guests in the order listed, as in "Lịch mới".
+    - Guests who are cancelled or done get no codes and don't count.
+    - The guests are saved one after another. If one fails, those already saved stay, a message says who, and the line comes back; sending it again adds nothing twice. One toast and one "Hoàn tác" for the customer, the name and every guest.
 - **Customer row in "Chỉnh lịch" (owner 27/12):** "name · number" as in "Lịch mới", and "Lan · Không có SĐT" for a saved customer without a number.
 - **Time words** the app understands never stay in the guest's name: "bây giờ" (today, now), "sáng / trưa / chiều / tối nay", and those words before a time or a date ("tối 7h", "tối thứ 7"). "11h trưa" is 11:00. "Chị Sáng", "Sang" stay names.
   - **One line has one day and one hour, the first ones typed** (26/12). A second, different day or hour never wins by itself: ask which one ("Đặt cho ngày nào?", "Đặt lúc mấy giờ?") with both as the first choices; the one not picked goes to the note with the words next to it ("Lan ydc 5h mai 7h phải về"). Two ways to say one day ("thứ 7 ngày 2/1") are no question.

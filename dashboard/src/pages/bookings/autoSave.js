@@ -84,10 +84,14 @@ export function savedChange(before, after, saved) {
 // Một dòng gõ "0361 yvn yvv" thành hai lần lưu (phần đặt lịch, rồi khách) → một thông báo, một "Hoàn tác" trả lại cả hai.
 // placed = { before, after, scope, text, already }; contact = { before, fields, scope, rows, text, already }. Chỉ một bên lưu được, hoặc một bên đã lưu từ trước → null
 const contactOf = ({ customer_id, customers, temporary_name }) => ({ customer_id: customer_id || customers?.id || null, customers: customers || null, temporary_name: temporary_name || null });
+export const joinText = (placed, contact) => `${contact.text}, ${placed.text.charAt(0).toLowerCase()}${placed.text.slice(1)}`;
+// Mã gõ ở Lịch nhóm: texts = câu báo của từng khách đã lưu, total = số khách của lần lưu đó
+export const guestsToast = (texts, names, total) => (texts.length === 1 && total > 1 ? `${texts[0]} cho ${names[0]}`
+  : texts.every(t => t === texts[0]) ? `${texts[0]} cho ${texts.length === total ? 'cả nhóm' : `${texts.length} khách`}` : `Đã lưu thay đổi cho ${texts.length} khách`);
 export function joinSaves(placed, contact) {
   if (!placed || !contact || placed.already || contact.already) return null;
   return {
-    text: `${contact.text}, ${placed.text.charAt(0).toLowerCase()}${placed.text.slice(1)}`,
+    text: joinText(placed, contact),
     before: { ...placed.before, ...contactOf(contact.before) },
     after: { ...placed.after, ...contact.fields },
     scope: placed.scope || contact.scope,

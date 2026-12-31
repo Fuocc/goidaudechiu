@@ -43,11 +43,11 @@ test('fills: mỗi mã điền vào đâu, theo thứ tự trên dòng; chữ kh
   assert.deepEqual(five.fills, [{ type: 'time', value: five.time }, { type: 'service', value: ['s1'] }]);
   assert.deepEqual(line('Chị Huỳnh xyz').fills, []);
 });
-test('gõ lại, có câu hỏi, hoặc lưu không được thì màu tắt; "Lịch mới" và Lịch nhóm không có hiệu ứng này', () => {
+test('gõ lại, có câu hỏi, hoặc lưu không được thì màu tắt; "Lịch mới" không có hiệu ứng này', () => {
   assert.match(screen.split('const typeName = ')[1].split('\n  };')[0], /sweep\.stop\(\)/);
   assert.match(screen.split('const ask = (type')[1].split('\n  });')[0], /sweep\.stop\(\)/);
   assert.match(screen, /if \(ok !== true\) sweep\.stop\(\);/);
-  for (const f of ['../home/QuickCreateSheet.jsx', '../home/TitleField.jsx', './GroupGuests.jsx']) assert.ok(!/weep/.test(read(f)), f);
+  for (const f of ['../home/QuickCreateSheet.jsx', '../home/TitleField.jsx']) assert.ok(!/weep/.test(read(f)), f);
   assert.ok(!/eb-fly/.test(morph + read('../../styles/phone-match.css')), 'mấy số không còn bay');
 });
 test('mã rời dòng và "đang lưu" vào cùng một lần vẽ: giờ, dịch vụ, nhân viên không trở về giá trị cũ rồi đổi lại', () => {
@@ -71,7 +71,7 @@ test('khách gắn xong sau: các dòng đang chạy màu không bị cắt ng�
 test('chữ có thể sáng luôn tắt kerning, nên tách chữ cái không làm rộng ra', () => {
   assert.match(css, /\.sweep-text \{ font-kerning: none; font-variant-ligatures: none; \}/);
   assert.equal(screen.match(/sweep-text/g).length, 3, 'khách, giờ, nhân viên');
-  assert.match(read('./ServiceRows.jsx'), /se-nm\$\{sweepOf \? ' sweep-text' : ''\}/, 'Lịch nhóm giữ như cũ');
+  assert.match(read('./ServiceRows.jsx'), /se-nm\$\{sweepOf \? ' sweep-text' : ''\}/);
 });
 test('tên lúc khép lại vẽ đúng chỗ thật, không làm tròn 0.5px', () => {
   const ghost = morph.split('function ghost(')[1].split('\n}')[0];

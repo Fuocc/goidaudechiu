@@ -10,16 +10,11 @@ const css = read('../home/titleField.css'), eb = read('../../styles/edit-booking
 const rule = (text, sel) => text.split('\n').find(l => l.startsWith(`${sel} {`)) || '';
 const px = (text, sel, prop) => Number(new RegExp(`[ {;]${prop}: (-?[\\d.]+)px`).exec(rule(text, sel))?.[1]);
 
-test('hai nơi cùng dùng TitleField; Chỉnh lịch không tự vẽ chữ sáng nữa', () => {
+test('"Lịch mới", Chỉnh lịch và Lịch nhóm cùng dùng TitleField; không màn nào tự vẽ chữ sáng', () => {
   for (const jsx of [screen, quick]) assert.equal(jsx.match(/<TitleField /g).length, 1);
-  const own = screen.split('<div className="eb-name line tap"')[1].split('</div>\n            )}')[0];
-  assert.ok(!/<mark|<textarea/.test(own));
-  assert.ok(!/mark\.vague/.test(phone));
-});
-test('Lịch nhóm giữ dòng tên thường như cũ', () => {
-  const group = screen.split('{group ? (\n              <label className="eb-name tap"')[1].split('</label>')[0];
-  assert.match(group, /className="eb-name-in"/);
-  assert.ok(!/TitleField/.test(group));
+  assert.equal(screen.match(/className="eb-name line tap"/g).length, 1, 'một ô tên cho cả Chỉnh lịch và Lịch nhóm (chủ 31/12)');
+  assert.ok(!/<mark|eb-name-in|eb-name-under/.test(screen + phone + eb));
+  assert.ok(!/group \? null : readLine|if \(!group\) setEntered/.test(screen), 'Lịch nhóm cũng đọc mã');
 });
 test('kiểu chữ và viên sáng nằm một chỗ, ô nhập trong suốt ở cả hai màn', () => {
   assert.match(field, /import '\.\/titleField\.css';/);
@@ -29,7 +24,7 @@ test('kiểu chữ và viên sáng nằm một chỗ, ô nhập trong suốt ở
   assert.equal(px(css, '.qc-name', 'line-height'), LINE);
   assert.equal(px(css, '.qc-under .first', 'margin-left'), ROOM);
 });
-test('tên một dòng: khung vẫn cao 48 và chữ vẫn ở giữa, nên không nhảy so với trước và so với Lịch nhóm', () => {
+test('tên một dòng: khung vẫn cao 48 và chữ vẫn ở giữa, nên không nhảy so với trước', () => {
   const pad = px(eb, '.eb-name.line', 'padding-block');
   assert.equal(LINE + 2 * pad, px(eb, '.eb-name', 'min-height'));
   assert.equal(pad + LINE / 2, 9.5 + 29 / 2);
