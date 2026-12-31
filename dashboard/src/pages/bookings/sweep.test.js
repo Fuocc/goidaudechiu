@@ -192,3 +192,26 @@ test('lưu các mã mà mất mạng hoặc máy chủ lỗi: cả dòng trở v
   assert.deepEqual([undefined, 0, 500, 502, 503].map(unsent), [true, true, true, true, true]);
   assert.deepEqual([400, 403, 409].map(unsent), [false, false, false]);
 });
+test('bấm một khách trong danh sách khi trên dòng còn mã: lưu cả dòng rồi gắn khách đó, mã không mất (chủ 31/12)', async () => {
+  const body = screen.split('const pickOffered = async (c) => {')[1].split('\n  };')[0], mai = { id: 'k6' };
+  const run = async ({ codes, saving, after = {}, c = mai }) => { const log = [], chosen = { current: { digits: 'cũ' } }, draftNow = { current: 'Chi Mai 5091 yvv' }, contactNow = { current: {} }, sentName = { current: null };
+    const line = { get job() { if (!saving && !codes) return undefined; return Promise.resolve().then(() => { log.push(`lưu dòng, khách ${chosen.current?.customer.id}`); draftNow.current = after.draft ?? null; contactNow.current = { customers: after.linked || null }; if (after.linked) chosen.current = null; }); } };
+    if (saving) sentName.current = line;
+    const env = { chosen, sentName, draftNow, contactNow, codesNow: codes ? { lit: [{}] } : { lit: [] }, offer: { digits: '5091' }, chooseCustomer: x => log.push(`như trước ${x?.id}`), document: { activeElement: null }, nameRef: {}, commitNow: { current: () => { sentName.current = line; } }, redrawn: async () => {}, mounted: { current: true }, customerOf: b => b.customers, linkTo: x => log.push(`gắn ${x.id}`) };
+    await new Function(...Object.keys(env), 'c', `return (async () => {${body}\n})()`)(...Object.values(env), c); return [log, chosen.current?.customer?.id ?? null]; };
+  assert.deepEqual(await run({ codes: true, after: { linked: mai } }), [['lưu dòng, khách k6'], null]);
+  assert.deepEqual(await run({ saving: true, after: { linked: mai } }), [['lưu dòng, khách k6'], null], 'dòng đang lưu: không gắn hai lần');
+  assert.deepEqual(await run({ saving: true }), [['lưu dòng, khách k6', 'gắn k6'], null], 'dòng lưu xong trước khi kịp bấm');
+  assert.deepEqual(await run({ codes: true, after: { draft: 'Chi Mai 5091 yvv' } }), [['lưu dòng, khách k6'], 'k6'], 'chưa lưu được: chữ còn đó, Enter lần nữa gắn khách này');
+  assert.deepEqual((await run({ codes: false }))[0], ['như trước k6']);
+  assert.deepEqual((await run({ codes: true, c: null }))[0], ['như trước undefined'], '"Khách mới"');
+  assert.match(screen, /onPick=\{pickOffered\}/);
+  assert.match(screen.split('const decide = (typed, list) => {')[1].split('\n  };')[0], /if \(chosen\.current\?\.digits === typed\.digits\) return \{ kind: 'pick', customer: chosen\.current\.customer \};/);
+});
+test('chọn khách từ màn Chọn khách khi mã còn trong ô: chỉ bỏ số, mã ở lại', () => {
+  const body = screen.split('const dropDigits = () => {')[1].split('\n  };')[0];
+  const run = (lit, saving = null) => { let text = 'Chi Mai 5091 tbc'; new Function('closeOffer', 'chosen', 'typedPhone', 'codesNow', 'sentName', 'nameDraft', 'nameOff', 'moveOff', 'setNameOff', 'setNameDraft', body)(() => {}, {}, { start: 8, end: 12 }, { lit }, { current: saving }, text, [], () => [], () => {}, (v) => { text = v; }); return text; };
+  assert.equal(run([{}]).replace(/\s+/g, ' '), 'Chi Mai tbc');
+  assert.equal(run([]), null);
+  assert.equal(run([{}], {}), null, 'mã đang lưu rồi');
+});

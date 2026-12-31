@@ -355,8 +355,10 @@ export default function EditBookingScreen({
   const [choices, setChoices] = useState(null); // danh sách khách còn lại dưới dòng khách sau khi rời ô: { digits, rows, say, again }
   const offered = useRef(new Set()); // số đã tự chọn: "Hoàn tác" rồi gõ lại thì hỏi, không tự chọn nữa
   const refused = useRef(new Set()); // số đã trả lời "Khách mới"
+  const chosen = useRef(null); // { digits, customer } vừa bấm trong danh sách mà dòng còn mã chưa lưu: lưu cả dòng, rồi gắn đúng khách đó
   const decide = (typed, list) => {
     const owned = customerOf(contactNow.current);
+    if (chosen.current?.digits === typed.digits) return { kind: 'pick', customer: chosen.current.customer };
     if (!owned && refused.current.has(typed.digits)) return { kind: 'none' };
     const c = choose(typed, list);
     if (c.kind !== 'pick' || owned || !offered.current.has(typed.digits)) return c;
@@ -444,6 +446,18 @@ export default function EditBookingScreen({
     closeOffer();
     setNewCust({ open: true, query: newGuest(offer.typed) }); // mở form với tên và số đã gõ (chủ 29/12). Quay lại không lưu thì lịch giữ tên như đã gõ
     nameRef.current?.blur();
+  };
+  // Trên dòng còn mã, hoặc dòng đó đang lưu: bấm khách cũng như bấm Enter, nếu không thì mã mất theo chữ trong ô
+  const pickOffered = async (c) => {
+    chosen.current = null;
+    if (!c || (!sentName.current && !(codesNow?.lit.length || codesNow?.growing))) { chooseCustomer(c); return; }
+    const mine = chosen.current = { digits: offer.digits, customer: c };
+    if (!sentName.current) { if (document.activeElement === nameRef.current) nameRef.current.blur(); else commitNow.current(); }
+    await sentName.current?.job;
+    await redrawn();
+    if (chosen.current !== mine || !mounted.current || draftNow.current !== null) return; // đã gắn; hoặc dòng chưa lưu được, Enter lần nữa thì gắn khách này
+    chosen.current = null;
+    if (customerOf(contactNow.current)?.id !== c.id) linkTo(c, mine.digits); // dòng lưu xong trước khi kịp bấm
   };
   // Rời ô khi tên có số điện thoại mới gõ. Không tìm được khách nào thì chỉ lịch chưa gắn khách mới lưu tên đã gõ
   const commitPhone = async (draft, typed, line) => {
@@ -623,6 +637,7 @@ export default function EditBookingScreen({
         const typed = phone || digitsOf(x.rest);
         mine.digits = typed?.digits;
         await (typed ? commitPhone(x.rest, typed, mine.line) : saveName(x.rest, false, mine.line));
+        if (mine.line.contact?.fields.customer_id) chosen.current = null;
         if (changed && phone && mine.line.contact?.fields.customer_id) delete mine.line.note; // tên vừa gõ đã giúp tìm ra khách
       } finally { await unsay(reading); }
     }).finally(async () => {
@@ -679,7 +694,16 @@ export default function EditBookingScreen({
   const openCustPicker = () => { if (!busy) setCustPicker(true); };
   // "Nhóm của …" → Lịch nhóm của nhóm đó; chữ đang gõ và thay đổi còn sót được lưu trước như khi quay lại
   const tapCustomerLine = () => (customerLineTap(group, members) === 'group' ? leave(() => onOpenGroup?.()) : openCustPicker());
-  const dropDigits = () => { closeOffer(); if (typedPhone) setNameDraft(null); }; // chọn khách khác rồi: chữ kèm số còn trong ô không còn dùng
+  // Chọn khách khác rồi: chữ kèm số còn trong ô không còn dùng. Còn mã chưa lưu (đã đóng câu hỏi) thì chỉ bỏ số, mã ở lại
+  const dropDigits = () => {
+    closeOffer();
+    chosen.current = null;
+    if (!typedPhone) return;
+    if (!codesNow?.lit.length || sentName.current) { setNameDraft(null); return; }
+    const text = nameDraft.slice(0, typedPhone.start) + nameDraft.slice(typedPhone.end);
+    setNameOff(moveOff(nameOff, nameDraft, text));
+    setNameDraft(text);
+  };
   const pickCustomer = (c) => { setCustPicker(false); dropDigits(); onAutoSave({ customer: c }, contactBooking); };
   const pickWalkIn = () => { setCustPicker(false); dropDigits(); onAutoSave({ walkIn: true }, contactBooking); };
 
@@ -856,7 +880,7 @@ export default function EditBookingScreen({
               {group ? <Users size={20} /> : <PersonSimpleRun size={20} />}
               <span className={group ? undefined : `sweep-text${booking.customers?.phone ? ' copyable' : ''}`}><Roll {...customerLine} soft={entered} /></span>
             </div>
-            <PhoneChoices offer={offer} onPick={chooseCustomer} onAgain={searchAgain} />
+            <PhoneChoices offer={offer} onPick={pickOffered} onAgain={searchAgain} />
             <div className="eb-field tap" role="button" tabIndex={0} onClick={openDateSheet}
               onKeyDown={e => { if (e.key === 'Enter') openDateSheet(); }}>
               <CalendarDots size={20} />
