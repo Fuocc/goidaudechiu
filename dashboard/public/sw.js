@@ -8,9 +8,11 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(clients.claim());
 });
 
-// Android: thiếu icon thì Chrome tự vẽ một ô chữ cái, nên gửi hình trong suốt để không có logo thứ hai.
-// Máy tính cần logo; iPhone bỏ qua icon và badge
+// Android: thiếu icon, hoặc tải icon không được, thì Chrome tự vẽ một ô chữ cái ("G" của tên miền).
+// Nên hình trong suốt 96x96 nằm ngay đây, không phải tải lúc thông báo tới. Máy tính cần logo; iPhone bỏ qua icon và badge
+// File notification-empty.png chỉ còn cho máy đang giữ sw.js cũ: bản phát hành sau bản này thì xóa được
 const ANDROID = /Android/i.test(self.navigator?.userAgent || '');
+const EMPTY = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAAO0lEQVR42u3BMQEAAADCoPVPbQhfoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgNcAkGAAAXyEu2cAAAAASUVORK5CYII=';
 
 // Lắng nghe sự kiện đẩy (Push Event) từ Server gửi tới.
 // Lọc theo chi nhánh đã được làm ở server (push_subscriptions.muted_branch_ids): đăng ký với userVisibleOnly
@@ -23,7 +25,7 @@ self.addEventListener('push', function (event) {
   }
   event.waitUntil(self.registration.showNotification(data.title, {
     body: data.body,
-    icon: ANDROID ? '/notification-empty.png' : '/favicon-256x256.png',
+    icon: ANDROID ? EMPTY : '/favicon-256x256.png',
     badge: '/notification-badge.png', // một màu: Android chỉ dùng phần không trong suốt
     vibrate: [100, 50, 100],
     // Mỗi lịch một tag: lịch khác nhau thì xếp chồng, tin mới của cùng lịch thì thay tin cũ. Server cũ không gửi tag → luôn xếp chồng

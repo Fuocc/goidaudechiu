@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
+import { inflateSync } from 'node:zlib';
 import { cannotOpen, createPushOpen } from './pushOpen.js';
 
 const SW = readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8');
@@ -34,11 +35,23 @@ test('thông báo: lịch khác nhau xếp chồng, cùng lịch thì thay; mộ
   await p.push({ title: 'cũ', body: 'server cũ', url: '/' }); await p.push({ title: 'cũ', body: 'server cũ', url: '/' });
   await p.push('không phải json');
   assert.equal(new Set(p.shown.map(n => n.tag)).size, 4);
-  assert.deepEqual([p.shown[0].tag, p.shown[0].renotify, p.shown[0].badge, p.shown[0].icon], ['booking-1', true, '/notification-badge.png', '/notification-empty.png']);
+  assert.deepEqual([p.shown[0].tag, p.shown[0].renotify, p.shown[0].badge], ['booking-1', true, '/notification-badge.png']);
   assert.equal(JSON.stringify(p.shown[0].actions), '[{"action":"open","title":"Xem lịch"}]');
   assert.equal(p.shown[3].body, 'không phải json');
   const pc = phone({ ua: 'Windows' }); await pc.push({ title: 'A' });
   assert.equal(pc.shown[0].icon, '/favicon-256x256.png');
+});
+test('Android: hình trong suốt nằm sẵn trong service worker, không phải tải (tải hỏng thì Chrome vẽ chữ "G")', async () => {
+  const p = phone(); await p.push({ title: 'A' });
+  const [head, body] = p.shown[0].icon.split(',');
+  assert.equal(head, 'data:image/png;base64');
+  const png = Buffer.from(body, 'base64');
+  assert.equal(png.toString('latin1', 1, 4), 'PNG');
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20), png[24], png[25]], [96, 96, 8, 6]); // rộng, cao, 8 bit, có độ trong suốt
+  const at = png.indexOf('IDAT'); // giải nén: mọi điểm ảnh đều trong suốt
+  const raw = inflateSync(png.subarray(at + 4, at + 4 + png.readUInt32BE(at - 4)));
+  assert.equal(raw.length, 96 * (96 * 4 + 1));
+  assert.ok(raw.every(b => b === 0));
 });
 test('app đang đóng: mở đúng địa chỉ; trang mở lịch một lần và bỏ địa chỉ để tải lại không mở nữa', async () => {
   const p = phone(); await p.click('/?booking=b7');
