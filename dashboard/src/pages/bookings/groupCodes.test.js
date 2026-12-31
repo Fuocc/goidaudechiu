@@ -72,3 +72,75 @@ test('một câu báo cho cả dòng', () => {
   assert.equal(guestsToast(['Đã thêm dịch vụ: X', 'Đã thêm dịch vụ: X'], ['Na', 'Tí'], 2), 'Đã thêm dịch vụ: X cho cả nhóm');
   assert.equal(guestsToast(['Đã thêm dịch vụ: X', 'Đã thêm dịch vụ: Y'], ['Na', 'Tí'], 2), 'Đã lưu thay đổi cho 2 khách');
 });
+
+// Chạy đúng handleGuestCodes / undoGuestCodes trong Bookings.jsx với máy chủ giả. answers = câu trả lời khi vướng giờ của từng khách; down = lỗi khi gửi cho khách đó
+import { againGuests, undoPayload, placementOnto } from './autoSave.js';
+import { guestsUndone, undoProblem } from './autoSaveProblem.js';
+import { createSeenBase } from './seenBase.js';
+import { runWithPrompts } from './editBooking.js';
+const phone = (rows, { answers = {}, down = {} } = {}) => {
+  const jsx = fs.readFileSync(new URL('../Bookings.jsx', import.meta.url), 'utf8');
+  const src = jsx.slice(jsx.indexOf('  const handleGuestCodes ='), jsx.indexOf('  // Lịch nhóm (B4)'));
+  const db = new Map(rows.map(r => [r.id, structuredClone(r)])), sent = [], asked = [], toasts = [], undos = [], bookingsRef = { current: structuredClone(rows) }, nop = async () => {};
+  const env = { useRef: current => ({ current }), run: (_k, fn) => fn(), bookingsRef, openGuests, withCodes, services, employees: staff, initialServiceIds, sameList, savedPayload, seenBase: createSeenBase(), savedChange, serviceLookup: () => () => null, guestsToast, againGuests, guestsUndone, undoProblem, undoPayload, runWithPrompts,
+    placementToast: () => 'Đã đổi giờ', loadBookings: nop, reloadNewest: nop, refreshDetail: nop, latestDetailRef: {}, ownSaves: { sent() {}, landed() {} }, describeError: e => e.message, needsReload: e => e.data?.code === 'BOOKING_CHANGED', phoneToast: t => toasts.push(t), undoToast: (t, fn) => { toasts.push(t); undos.push(fn); }, undoBookingActions: async () => ({ skipped: [] }),
+    takeSaved: saved => { bookingsRef.current = bookingsRef.current.map(b => placementOnto(b, saved)); },
+    updateBooking: async (id, p) => { const e = down[id]; if (e) throw e; if (answers[id] && !p.allow_conflict) throw Object.assign(new Error('x'), { status: 409, data: { code: 'BOOKING_CONFLICT', conflicts: [] } });
+      sent.push(id); const was = db.get(id), now = { ...was, start_time: `${p.start_time}:00`, end_time: `${p.end_time}:00`, ...(p.service_ids ? { service_id: p.service_ids[0], service_list: p.service_ids.map(service_id => ({ service_id })) } : {}) }; db.set(id, now); return { ...now, oldBooking: was }; } };
+  const [save, undo] = new Function(...Object.keys(env), `${src}\nreturn [saveGuestLine, undoGuestCodes];`)(...Object.values(env));
+  const ask = { conflict: async (_l, _p, { guest: g, onTime }) => { asked.push(g.name); const a = answers[g.name]; if (a === 'time') { onTime(); return null; } return a === 'no' ? null : { allow: true }; } };
+  return { save: async jobs => { const line = {}; return { ok: await save(jobs, ask, line), line }; }, undo, sent, asked, toasts, undos, down, starts: () => [...db.values()].map(b => b.start_time.slice(0, 5)) };
+};
+const at = (time, ...ids) => ids.map(id => ({ id, codes: { ids: [], time, staffId: null } }));
+const trio = () => ['a', 'b', 'c'].map(id => guest(id, { group_booking_id: 'G' }));
+test('"Chọn giờ khác" ở khách thứ hai: không ai đổi, khách sau không bị hỏi, cả dòng trở về ô', async () => {
+  const p = phone(trio(), { answers: { b: 'time', c: 'time' } }), r = await p.save(at('18:30', 'a', 'b', 'c'));
+  assert.deepEqual([r.ok, r.line.unsent, r.line.placed, p.asked, p.sent, p.starts()], [false, true, undefined, ['b'], ['a', 'a'], ['15:00', '15:00', '15:00']]);
+});
+test('"Chọn giờ khác" mà khách đã lưu không trả lại được: nói tên khách đó, còn "Hoàn tác"', async () => {
+  const p = phone(trio(), { answers: { b: 'time' } }), save = p.save(at('18:30', 'a', 'b', 'c'));
+  p.asked.push = function (x) { p.down.a = new TypeError('Failed to fetch'); return Array.prototype.push.call(this, x); };
+  const r = await save;
+  assert.deepEqual(r.line.placed.guests.map(g => g.name), ['a']);
+  assert.match(r.line.placed.text, /^Chưa trả lại được a/);
+});
+test('không lưu cho một khách: câu báo nói tên khách đó', async () => {
+  const p = phone(trio(), { answers: { b: 'no' } }), r = await p.save(at('18:30', 'a', 'b', 'c'));
+  assert.deepEqual([r.ok, r.line.placed.text, p.starts()], [true, 'Đã đổi giờ cho 2 khách, trừ b', ['18:30', '15:00', '18:30']]);
+});
+test('khách khác đã xong hoặc đã hủy: một khách đổi thì nói tên, không nói "cả nhóm"', async () => {
+  const p = phone([guest('a', { group_booking_id: 'G' }), guest('b', { group_booking_id: 'G', status: 'completed' }), guest('c', { group_booking_id: 'G', status: 'cancelled' })]);
+  assert.equal((await p.save(at('18:30', 'a'))).line.placed.text, 'Đã đổi giờ cho a');
+});
+test('lỗi ở khách thứ hai rồi Enter lại: "Hoàn tác" trả cả khách đã lưu lần đầu', async () => {
+  const p = phone(trio().slice(0, 2), { down: { b: Object.assign(new Error('x'), { status: 500 }) } }), jobs = at('18:30', 'a', 'b');
+  assert.equal((await p.save(jobs)).ok, false);
+  delete p.down.b;
+  const r = await p.save(jobs);
+  assert.deepEqual([r.ok, r.line.placed.text, p.starts()], [true, 'Đã đổi giờ cho cả nhóm', ['18:30', '18:30']]);
+  await p.undo(r.line.placed.guests);
+  assert.deepEqual([p.starts(), p.toasts.at(-1)], [['15:00', '15:00'], 'Đã hoàn tác']);
+});
+test('"Hoàn tác" gặp khách đã sửa ở nơi khác: giữ khách đó, trả tiếp các khách còn lại', async () => {
+  const p = phone(trio()), r = await p.save(at('18:30', 'a', 'b', 'c'));
+  p.down.c = Object.assign(new Error('x'), { status: 409, data: { code: 'BOOKING_CHANGED' } });
+  await p.undo(r.line.placed.guests);
+  assert.deepEqual([p.starts(), p.toasts.at(-1)], [['15:00', '15:00', '18:30'], 'Đã hoàn tác, trừ c vì đã được sửa sau đó']);
+  const q = phone(trio()), s = await q.save(at('18:30', 'a', 'b', 'c'));
+  q.down.b = Object.assign(new Error('x'), { status: 409, data: { code: 'BOOKING_CONFLICT' } });
+  await q.undo(s.line.placed.guests);
+  assert.deepEqual([q.starts(), q.toasts.at(-1)], [['15:00', '18:30', '15:00'], 'Đã hoàn tác. Giờ cũ của b đã có lịch khác nên giữ nguyên']);
+});
+test('"Hoàn tác" mất mạng giữa chừng: nói còn ai, bấm lại thì trả nốt', async () => {
+  const p = phone(trio()), r = await p.save(at('18:30', 'a', 'b', 'c'));
+  p.down.b = new TypeError('Failed to fetch');
+  await p.undo(r.line.placed.guests);
+  assert.deepEqual([p.starts(), p.toasts.at(-1)], [['18:30', '18:30', '15:00'], 'Mất mạng, chưa hoàn tác được cho a và b']);
+  delete p.down.b;
+  await p.undos.at(-1)();
+  assert.deepEqual([p.starts(), p.toasts.at(-1)], [['15:00', '15:00', '15:00'], 'Đã hoàn tác']);
+});
+test('không trả được khách nào: không nói "Đã hoàn tác"', () => {
+  const kept = ['a', 'b'].map(name => ({ guest: { name, before: { id: name } }, err: { status: 409, data: { code: 'BOOKING_CHANGED' } } }));
+  assert.equal(guestsUndone({ kept }), 'Không hoàn tác được. a và b đã được sửa sau đó');
+});

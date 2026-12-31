@@ -1,4 +1,5 @@
 import { describeError } from '../../utils/notify.js';
+import { undoneToast } from './autoSave.js';
 
 // Lời báo khi tự lưu tên / ghi chú / khách đặt không thành (Bookings.jsx › autoSaveContact).
 // Không có nút gửi lại: thông báo có thể nằm đó rất lâu, gửi lại lúc đó dễ đè lên bản mới hơn của máy khác.
@@ -45,4 +46,19 @@ export function undoProblem(err) {
     : code === 'BOOKING_CHANGED' ? 'lịch vừa được đổi ở nơi khác'
     : code === 'FIELD_CHANGED' ? 'phần này vừa được sửa ở nơi khác' : describeError(err);
   return `Không hoàn tác được: ${why}`;
+}
+
+// "Hoàn tác" một dòng gõ ở Lịch nhóm, từng khách một (Bookings.jsx › undoGuestCodes).
+// kept = [{ guest, err }] khách không trả được; left = khách còn lại khi mất mạng (err), thông báo đó có nút "Hoàn tác" cho họ
+export function guestsUndone({ guests = [], result = {}, undone = [], kept = [], left, contact, err }) {
+  const taken = kept.filter(k => k.err.data?.code === 'BOOKING_CONFLICT').map(k => k.guest), changed = kept.map(k => k.guest).filter(g => !taken.includes(g));
+  const listed = guests => (guests.length > 2 ? `${guests.length} khách` : guests.map(g => g.name).join(' và '));
+  const busy = taken.length ? `Giờ cũ của ${listed(taken)} đã có lịch khác nên giữ nguyên` : '';
+  if (left) {
+    const why = err?.status ? 'Máy chủ đang lỗi' : 'Mất mạng';
+    return [`${why}, chưa hoàn tác được${left.length && !contact ? ` cho ${listed(left)}` : ''}`, changed.length && `${listed(changed)} đã được sửa sau đó nên giữ nguyên`, busy].filter(Boolean).join('. ');
+  }
+  if (kept.length && !undone.length && !contact) return kept.length === 1 ? undoProblem(kept[0].err) : ['Không hoàn tác được', changed.length && `${listed(changed)} đã được sửa sau đó`, busy].filter(Boolean).join('. ');
+  const names = new Map(guests.map(g => [g.before.id, g.name]));
+  return [undoneToast({ ...result, skipped: [...new Set([...(result.skipped || []), ...changed.map(g => g.before.id)])] }, names), busy].filter(Boolean).join('. ');
 }

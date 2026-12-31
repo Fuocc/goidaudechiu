@@ -111,7 +111,8 @@ export default function EditBookingScreen({
   // Lịch nhóm: mỗi khách với phần mã của mình, hiện trước như các dòng của Chỉnh lịch
   const jobsOf = codes => open.map((b, i) => ({ id: b.id, codes: { time: codes.time, ...codes.each[i] } }));
   const guests = useMemo(() => {
-    const jobs = [sending, codesNow].filter(c => c?.each).flatMap(jobsOf);
+    // Đang lưu thì theo đúng các khách lúc Enter (jobs): máy khác vừa thêm khách, hay có khách vừa xong, thì không chia lại
+    const jobs = [sending, codesNow].filter(c => c?.each).flatMap(c => c.jobs || jobsOf(c));
     return jobs.length ? groupGuests(jobs.reduce((list, j) => list.map(b => (b.id === j.id ? withCodes(b, j.codes, { services, staff: employees }) : b)), members), services) : listed;
   }, [listed, sending, codesNow, members, services, employees, open]); // eslint-disable-line react-hooks/exhaustive-deps
   const guestsShown = useRef(guests);
@@ -225,7 +226,7 @@ export default function EditBookingScreen({
         ...conflictSheet(conflicts, { name: shownName, start: hhmm(editNow.current.start_time), end: hhmm(editNow.current.end_time), ...opts.guest, ...opts.times }),
         canPickStaff: opts.canPickStaff !== false, checkIn: !!opts.times
       });
-      if (r === 'pick_time') { wantTimeRef.current = true; return null; }
+      if (r === 'pick_time') { wantTimeRef.current = true; opts.onTime?.(); return null; }
       return r;
     }
   };
@@ -552,6 +553,7 @@ export default function EditBookingScreen({
     }
     setSending(null);
     if (ok === undefined) return null; // lần lưu khác giữ chỗ quá lâu: chưa gửi gì
+    if (codes.jobs && codes.time) wantTimeRef.current = false; // cả dòng đã về ô, giờ nằm ngay trong đó: sửa ở đó, không mở khay giờ
     afterPrompts();
     return ok === true;
   };

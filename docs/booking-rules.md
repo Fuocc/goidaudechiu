@@ -236,6 +236,9 @@ Words as in `GLOSSARY.md`: **Booking** = one guest, **Group** = Bookings of gues
     - A time moves every guest. Therapists go to guests in the order listed, as in "Lịch mới".
     - Guests who are cancelled or done get no codes and don't count.
     - The guests are saved one after another. If one fails, those already saved stay, a message says who, and the line comes back; sending it again adds nothing twice. One toast and one "Hoàn tác" for the customer, the name and every guest.
+    - **"Chọn giờ khác" for any guest means nobody moves (31/12):** the rest aren't asked, guests already saved from that line are put back, and the whole line returns to the field. "Không lưu" for one guest keeps the others, and the message names who was left out ("trừ Tí").
+    - **"Hoàn tác" goes guest by guest:** one changed elsewhere, or whose old time is taken, stays as it is and is named; the others go back. With no internet it stops and offers "Hoàn tác" again for the rest. After a line is sent again, "Hoàn tác" covers the guests saved the first time too.
+    - While a line is saving, the preview keeps to the guests who were there at Enter; a guest added on another phone meanwhile gets no codes.
 - **Customer row in "Chỉnh lịch" (owner 27/12):** "name · number" as in "Lịch mới", and "Lan · Không có SĐT" for a saved customer without a number.
 - **Time words** the app understands never stay in the guest's name: "bây giờ" (today, now), "sáng / trưa / chiều / tối nay", and those words before a time or a date ("tối 7h", "tối thứ 7"). "11h trưa" is 11:00. "Chị Sáng", "Sang" stay names.
   - **One line has one day and one hour, the first ones typed** (26/12). A second, different day or hour never wins by itself: ask which one ("Đặt cho ngày nào?", "Đặt lúc mấy giờ?") with both as the first choices; the one not picked goes to the note with the words next to it ("Lan ydc 5h mai 7h phải về"). Two ways to say one day ("thứ 7 ngày 2/1") are no question.
