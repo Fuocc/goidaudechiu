@@ -6,7 +6,7 @@ import { JSDOM } from 'jsdom';
 import { createServer } from 'vite';
 
 const S = (id, minutes) => ({ id, name: `Dịch vụ ${id}`, duration_minutes: minutes, price: 1000, is_active: true, shortcodes: [id] });
-const services = [S('goi', 60), S('yvn', 30), S('mat', 20)];
+const services = [S('goi', 60), S('yvn', 30), S('mat', 20), S('ydc', 40)];
 const guest = (id, name, more = {}) => ({ id, group_booking_id: 'G', branch_id: 'B1', booking_date: '2027-01-05', start_time: '15:00:00', end_time: '16:00:00', status: 'confirmed',
   service_id: 'goi', services: services[0], service_list: [{ ...services[0], service_id: 'goi' }], created_at: `2026-01-01T00:00:0${id}`, notes: '', customers: null, temporary_name: name, employee_id: null, ...more });
 const two = [guest('1', 'Khách Một'), guest('2', 'Khách Hai')], third = guest('3', 'Khách Ba');
@@ -144,9 +144,9 @@ test('"Lan 1yvn 1mat", Sen được khôi phục: nút ghi "Lan, Tú" thì đún
   const r = await askThen({ a: on, b: off, c: on, d: on }, 'Lan 1yvn 1mat', { b: on }, 'Lần lượt: Lan, Tú');
   assert.deepEqual([r.errors, r.got, r.field], [[], [['Lan', 'yvn'], ['Tú', 'mat']], 'Lan']);
 });
-test('"Lan 1yvn 1mat", Sen vừa xong: nút ghi "Lan, Sen" thì Lan nhận, nói Sen chưa lưu, dòng còn trong ô và không tự sang Tú', async () => {
+test('"Lan 1yvn 1mat", Sen vừa xong: nút ghi "Lan, Sen" thì Lan nhận, nói Sen chưa lưu, phần của Sen còn trong ô và không tự sang Tú', async () => {
   const r = await askThen({ a: on, b: on, c: on }, 'Lan 1yvn 1mat', { b: done }, 'Lần lượt: Lan, Sen');
-  assert.deepEqual([r.errors, r.got, r.said, r.field, r.late], [[], [['Lan', 'yvn']], ['Đã thêm dịch vụ cho Lan. Chưa lưu cho Sen (đã xong)'], 'Lan 1yvn 1mat', []]);
+  assert.deepEqual([r.errors, r.got, r.said, r.field, r.late], [[], [['Lan', 'yvn']], ['Đã thêm dịch vụ cho Lan. Chưa lưu cho Sen (đã xong)'], 'Lan 1mat', []]);
 });
 
 // Chia theo thứ tự khách mà gửi muộn: nhóm đổi trong lúc đợi thì không tự gửi, Enter mới gửi
@@ -191,11 +191,11 @@ test('gõ thêm "1yvn 1mat" lúc dòng trước còn đang lưu, Tú hủy và S
   assert.deepEqual([r.early, r.field], [1, 'Lan 1yvn 1mat']);
   assert.deepEqual(r.jobs.at(-1), [['Lan', 'yvn'], ['Sen', 'mat']], 'Enter thì gửi theo nhóm đang thấy');
 });
-test('nhân viên theo thứ tự khách: lưu lỗi, nhóm đổi, bấm quay lại thì không tự gửi; Enter thì gửi theo nhóm đang thấy', async () => {
+test('nhân viên theo thứ tự khách: lưu lỗi, nhóm đổi, bấm quay lại thì không tự gửi; Enter thì mỗi phần vẫn về đúng khách của nó', async () => {
   const employees = [{ id: 'e1', name: 'Vy', is_active: true }, { id: 'e2', name: 'Nhung', is_active: true }];
   const r = await sendLate(['Lan yvn vy nhung'], { fail: true, employees });
   assert.deepEqual([r.early, r.field], [1, 'Lan yvn vy nhung']);
-  assert.deepEqual(r.jobs, [[['Lan', 'e1'], ['Tú', 'e2']], [['Lan', 'e1'], ['Sen', 'e2'], ['Tú', 'yvn']]]);
+  assert.deepEqual(r.jobs, [[['Lan', 'e1'], ['Tú', 'e2']], [['Lan', 'e1'], ['Tú', 'e2']]], 'Nhung vẫn là của Tú, không sang Sen vừa được khôi phục');
 });
 test('dòng trước lưu lỗi đúng lúc Tú hủy và Sen được khôi phục: dòng sau không tự gửi theo thứ tự mới', async () => {
   const r = await sendLate(['Lan yvn', 'Lan 1yvn 1mat'], { fail: true, swap: true });
@@ -208,4 +208,127 @@ test('hai dòng giống hệt nhau, dòng trước lưu lỗi: vẫn theo khách
   // dòng trước: Lan, Tú. Dòng sau: Lan, Sen. Lúc gửi nhóm lại là Lan, Tú: không được gửi phần của Sen cho Tú
   const back = await sendLate([same, same], { fail: true, flip: true });
   assert.deepEqual([back.jobs[0], back.early, back.field], [[['Lan', 'yvn'], ['Tú', 'mat']], 1, same]);
+});
+
+// Enter lại sau khi có khách bị sót (tester 31/12): phần đã lưu không bao giờ được chia lần nữa. Màn thật, handleGuestCodes thật, máy chủ giả giữ dữ liệu
+async function story(list, { employees = [], onSave = () => {} } = {}) {
+  const names = { a: 'Lan', b: 'Sen', c: 'Tú', d: 'Mây', e: 'Na' }, rows = { current: list.map(id => guest(id, names[id], { status: on })) };
+  const w = dom.window, box = w.document.body.appendChild(w.document.createElement('div')), toasts = [], lines = [], sent = [];
+  const root = createRoot(box, { onUncaughtError: e => { throw e; } });
+  const draw = async () => { root.render(React.createElement(Confirm, null, React.createElement(Screen, {
+    group: true, booking: rows.current[0], members: rows.current, services, lookup: id => services.find(s => s.id === id) || null, employees, schedules: [], dayBookings: rows.current, loadedDate: '2027-01-05', busy: false, isModified: false,
+    edit: { ...rows.current[0], start_time: '15:00', end_time: '16:00', service_ids: ['goi'], employee_id: '' }, searchCustomers: async () => [], loadDay: async () => [], onSave: async () => true, onEditChange() {}, onClose() {},
+    onGuestCodes: save, onLineSaved: l => lines.push(l) }))); await tick(80); };
+  const env = { ...auto, ...codes, savedPayload, initialServiceIds, sameList, runWithPrompts, services, employees, bookingsRef: rows, run: (_k, fn) => fn(), useRef: current => ({ current }), serviceLookup: () => () => null, placementToast: () => 'Đã lưu',
+    seenBase: { baseFor: b => b.id, leftBy: id => id, landed() {} }, loadBookings() {}, phoneToast: t => toasts.push(t), undoToast: t => toasts.push(t), describeError: e => e.message, needsReload: () => false, guestsUndone: () => 'Đã hoàn tác', undoProblem: e => e.message, latestDetailRef: {}, reloadNewest() {}, refreshDetail() {},
+    takeSaved: x => { rows.current = rows.current.map(b => auto.placementOnto(b, x)); },
+    updateBooking: async (id, p) => { const was = rows.current.find(b => b.id === id); await onSave(api, id, sent.length); sent.push(names[id]); return { ...was, start_time: `${p.start_time}:00`, end_time: `${p.end_time}:00`, employee_id: p.employee_id === undefined ? was.employee_id : p.employee_id, ...(p.service_ids ? { service_id: p.service_ids[0], service_list: p.service_ids.map(service_id => ({ service_id })) } : {}), oldBooking: was }; } };
+  const [save, undo] = new Function(...Object.keys(env), `${jsx.slice(jsx.indexOf('  const handleGuestCodes ='), jsx.indexOf('  // Lịch nhóm (B4)'))}\nreturn [saveGuestLine, undoGuestCodes];`)(...Object.values(env));
+  const field = () => box.querySelector('.eb-name textarea'), sheet = () => [...w.document.querySelectorAll('.ebs-ov.open .ebs button, .ebs.open button')].filter(b => b.textContent);
+  const api = {
+    set: (id, status) => { rows.current = rows.current.map(b => (b.id === id ? { ...b, status } : b)); }, add: id => { rows.current = [...rows.current, guest(id, names[id], { status: on })]; }, draw,
+    type: async (text) => { const f = field(); f.focus(); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), 'value').set.call(f, text); f.setSelectionRange(text.length, text.length); f.dispatchEvent(new w.Event('input', { bubbles: true })); await tick(60); },
+    enter: async () => { field().focus(); field().dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await tick(200); await draw(); },
+    tap: async (label) => { const b = sheet().find(x => x.textContent === label); assert.ok(b, `không có nút ${label}: ${sheet().map(x => x.textContent)}`); b.click(); await tick(250); await draw(); },
+    buttons: () => sheet().map(b => b.textContent), field: () => field().value, toasts, lines, sent, undo,
+    has: () => Object.fromEntries(rows.current.map(b => [names[b.id], [...initialServiceIds(b).filter(x => x !== 'goi'), ...(b.employee_id ? [b.employee_id] : [])].join('+')])),
+    back: async () => { box.querySelector('.eb-back').click(); await tick(120); }, end: () => root.unmount()
+  };
+  await draw();
+  return api;
+}
+const crew2 = [{ id: 'e1', name: 'Vy', is_active: true }, { id: 'e2', name: 'Nhung', is_active: true }];
+test('"1ydc 1mat 1yvn", Sen xong lúc đang hỏi: chỉ phần của Sen ở lại; Enter lại thì hỏi, không ai nhận hai lần', async () => {
+  const s = await story(['a', 'b', 'c', 'd']);
+  await s.type('Lan 1ydc 1mat 1yvn');
+  await s.enter();
+  s.set('b', done);
+  await s.draw();
+  await s.tap('Lần lượt: Lan, Sen, Tú');
+  assert.deepEqual([s.has(), s.field()], [{ Lan: 'ydc', Sen: '', Tú: 'yvn', Mây: '' }, 'Lan 1mat']);
+  await s.enter();
+  assert.deepEqual([s.buttons(), s.sent.length], [['Mây', 'Lan', 'Tú', 'Bỏ phần này'], 2]);
+  await s.tap('Mây');
+  assert.deepEqual([s.has(), s.field()], [{ Lan: 'ydc', Sen: '', Tú: 'yvn', Mây: 'mat' }, 'Lan']);
+  await s.undo(s.lines.at(-1).placed.guests); // "Hoàn tác" của lần Enter thứ hai: chỉ phần vừa đưa cho Mây
+  assert.deepEqual(s.has(), { Lan: 'ydc', Sen: '', Tú: 'yvn', Mây: '' });
+  s.end();
+});
+test('không có câu hỏi: Sen xong lúc đang lưu và có khách mới → phần của Sen vẫn phải hỏi', async () => {
+  const s = await story(['a', 'b', 'c'], { onSave: async (x, _id, n) => { if (!n) { x.set('b', done); x.add('d'); await x.draw(); } } });
+  await s.type('Lan 1ydc 1mat 1yvn');
+  await s.enter();
+  assert.deepEqual([s.has(), s.field()], [{ Lan: 'ydc', Sen: '', Tú: 'yvn', Mây: '' }, 'Lan 1mat']);
+  await s.enter();
+  assert.deepEqual([s.has().Mây, s.buttons()[0]], ['', 'Mây']);
+  await s.tap('Bỏ phần này');
+  assert.deepEqual([s.has(), s.field()], [{ Lan: 'ydc', Sen: '', Tú: 'yvn', Mây: '' }, 'Lan']);
+  s.end();
+});
+test('phần còn thiếu là nhân viên: hỏi, không tự về khách đầu; bấm quay lại thì không gửi', async () => {
+  const s = await story(['a', 'b', 'c'], { employees: crew2, onSave: async (x, _id, n) => { if (!n) { x.set('b', done); await x.draw(); } } });
+  await s.type('Lan yvn vy nhung');
+  await s.enter();
+  assert.deepEqual([s.has(), s.field()], [{ Lan: 'yvn+e1', Sen: '', Tú: 'yvn' }, 'Lan 1yvn Nhung']);
+  await s.back();
+  assert.equal(s.sent.length, 2);
+  await s.enter();
+  assert.deepEqual([s.has(), s.buttons()], [{ Lan: 'yvn+e1', Sen: '', Tú: 'yvn' }, ['Tú', 'Lan', 'Bỏ phần này']]);
+  await s.tap('Tú');
+  assert.deepEqual(s.has(), { Lan: 'yvn+e1', Sen: '', Tú: 'yvn+e2' });
+  s.end();
+});
+test('chỉ còn một khách: vẫn hỏi, đóng khay thì không lưu gì', async () => {
+  const s = await story(['a', 'b'], { onSave: async (x, _id, n) => { if (!n) { x.set('b', off); await x.draw(); } } });
+  await s.type('Lan 1ydc 1mat');
+  await s.enter();
+  await s.enter();
+  assert.deepEqual([s.has(), s.buttons()], [{ Lan: 'ydc', Sen: '' }, ['Lan', 'Bỏ phần này']]);
+  await s.tap('Lan');
+  assert.deepEqual(s.has(), { Lan: 'ydc+mat', Sen: '' });
+  s.end();
+});
+test('hai khách cùng bị sót, lần sau khách được chọn lại vừa xong: hỏi từng phần, không phần nào mất hay nhân đôi', async () => {
+  const s = await story(['a', 'b', 'c', 'd', 'e'], { onSave: async (x, _id, n) => { if (!n) { x.set('b', done); x.set('c', off); await x.draw(); } } });
+  await s.type('Lan 1ydc 1mat 1yvn');
+  await s.enter();
+  await s.tap('Lần lượt: Lan, Sen, Tú');
+  assert.deepEqual([s.has(), s.field()], [{ Lan: 'ydc', Sen: '', Tú: '', Mây: '', Na: '' }, 'Lan 1mat 1yvn']);
+  await s.enter();
+  await s.tap('Mây');
+  s.set('d', done); // vừa được chọn thì xong
+  await s.draw();
+  await s.tap('Na');
+  assert.deepEqual([s.has(), s.field()], [{ Lan: 'ydc', Sen: '', Tú: '', Mây: '', Na: 'yvn' }, 'Lan 1mat']);
+  await s.enter();
+  assert.deepEqual(s.buttons(), ['Lan', 'Na', 'Bỏ phần này']);
+  s.end();
+});
+test('Lan đã lưu, Tú lỗi mạng, rồi nhóm đổi: Enter gửi đúng phần của Tú cho Tú, khách mới không nhận; sửa dòng thì không gửi', async () => {
+  let down = true;
+  const s = await story(['a', 'c'], { onSave: (_x, id) => { if (down && id === 'c') throw new TypeError('Failed to fetch'); } });
+  await s.type('Lan 1ydc 1mat');
+  await s.enter();
+  assert.deepEqual([s.has(), s.field()], [{ Lan: 'ydc', Tú: '' }, 'Lan 1ydc 1mat']);
+  s.set('a', done);
+  s.add('d');
+  await s.draw();
+  down = false;
+  await s.type('Lan 1ydc 1mat 1yvn');
+  await s.enter();
+  assert.deepEqual([s.has(), s.toasts.length], [{ Lan: 'ydc', Tú: '', Mây: '' }, 1]);
+  await s.type('Lan 1ydc 1mat');
+  await s.enter();
+  assert.deepEqual([s.has(), s.field()], [{ Lan: 'ydc', Tú: 'mat', Mây: '' }, 'Lan']);
+  s.end();
+});
+test('lỗi mạng, nhóm không đổi: Enter lại như cũ, không hỏi thêm', async () => {
+  let down = true;
+  const s = await story(['a', 'c'], { onSave: (_x, id) => { if (down && id === 'c') throw new TypeError('Failed to fetch'); } });
+  await s.type('Lan 1ydc 1mat');
+  await s.enter();
+  down = false;
+  await s.enter();
+  assert.deepEqual([s.has(), s.buttons(), s.field()], [{ Lan: 'ydc', Tú: 'mat' }, [], 'Lan']);
+  s.end();
 });

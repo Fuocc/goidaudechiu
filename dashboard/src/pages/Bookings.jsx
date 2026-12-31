@@ -1604,13 +1604,14 @@ function Bookings() {
   const handleGuestCodes = (jobs, ask, line) => run('saveDetailFlow', async () => {
     let done = [];
     const refused = []; // tên các khách đã trả lời không lưu
+    let settled = []; // id các khách đã xong phần của mình: đã lưu, đã có sẵn, hay đã chọn không lưu (groupParts.js)
     const gone = []; // khách vừa xong, vừa hủy hay vừa bị xóa ở máy khác từ lúc Enter: không lưu, và nói tên
     let failed = null, newTime = false;
     for (const { id, name, codes } of jobs) {
       const member = openGuests(bookingsRef.current).find(b => b.id === id);
       if (!member) { if (codes.ids.length || codes.time || codes.staffId) gone.push({ name, own: codes.own, status: bookingsRef.current.find(b => b.id === id)?.status }); continue; }
       const after = withCodes(member, codes, { services, staff: employees });
-      if (after === member) continue;
+      if (after === member) { settled.push(id); continue; }
       const start = after.start_time.substring(0, 5), end = after.end_time.substring(0, 5), ids = initialServiceIds(after);
       const guest = { name: member.temporary_name || member.customers?.name || 'Khách', start, end };
       const payload = {
@@ -1619,6 +1620,7 @@ function Bookings() {
       };
       try {
         const saved = await runWithPrompts(p => updateBooking(id, p), payload, { scope: () => Promise.resolve('booking'), conflict: (list, p) => ask.conflict(list, p, { guest, canPickStaff: false, onTime: () => { newTime = true; } }) });
+        settled.push(id);
         if (!saved) { refused.push(guest.name); if (newTime) break; continue; }
         seenBase.landed(member, saved);
         takeSaved(saved);
@@ -1636,9 +1638,11 @@ function Bookings() {
         try { await returnGuest(guest); } catch { stuck.unshift(guest); }
       }
       done = stuck;
+      settled = stuck.map(x => x.before.id);
       if (line) line.unsent = true;
       if (!stuck.length) phoneToast(jobs[0].codes.time ? 'Chưa đổi gì. Sửa giờ trong dòng tên rồi Enter' : 'Chưa đổi gì. Chọn giờ xong thì Enter lại dòng tên');
     }
+    if (line) line.settled = settled;
     const missed = gone.length ? `Chưa lưu cho ${gone.map(x => `${x.name || 'Khách'} (${{ completed: 'đã xong', cancelled: 'đã hủy' }[x.status] || 'không còn trong lịch'})`).join(', ')}` : '';
     if (done.length) {
       loadBookings();
@@ -1646,8 +1650,8 @@ function Bookings() {
       if (line) line.placed = { done, total, refused, missed, guests: done.filter(x => !x.already), text: guestsToast(done.map(x => x.text), done.map(x => x.name), total, { refused, missed, stuck: newTime }) };
     }
     if (newTime) return false;
-    if (!failed && gone.some(x => x.own || gone.length === jobs.length)) { // phần riêng của khách đó chưa lưu cho ai: cả dòng ở lại ô
-      if (line) line.unsent = true;
+    if (!failed && gone.some(x => x.own || gone.length === jobs.length)) { // phần riêng của khách đó chưa lưu cho ai: phần đó ở lại ô
+      if (line) Object.assign(line, { unsent: true, miss: true });
       if (!done.length) phoneToast(missed);
       return false;
     }
