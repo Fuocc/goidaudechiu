@@ -44,7 +44,7 @@ import { contactName, runWithPrompts, screenStatus, statusChange, staffAvailabil
 import { contactSave, savedPayload } from './bookings/contactSave';
 import { openGuests, withCodes } from './bookings/nameCodes';
 import { createSeenBase } from './bookings/seenBase';
-import { againGuests, guestsToast, joinText, placementOnto, placementToast, savedChange, statusToast, undoneToast, joinSaves, undoBase, undoPayload } from './bookings/autoSave';
+import { againGuests, guestsToast, joinText, placementDiffers, placementOnto, placementToast, savedChange, statusToast, undoneToast, joinSaves, undoBase, undoPayload } from './bookings/autoSave';
 import { phoneToast, undoToast } from '../components/phoneToast';
 import { cannotOpen } from '../utils/pushOpen';
 import { dayHours } from './bookings/timeOptions';
@@ -1635,7 +1635,7 @@ function Bookings() {
       }
       done = stuck;
       if (line) line.unsent = true;
-      phoneToast(jobs[0].codes.time ? 'Chưa đổi gì. Sửa giờ trong dòng tên rồi Enter' : 'Chưa đổi gì. Chọn giờ xong thì Enter lại dòng tên');
+      if (!stuck.length) phoneToast(jobs[0].codes.time ? 'Chưa đổi gì. Sửa giờ trong dòng tên rồi Enter' : 'Chưa đổi gì. Chọn giờ xong thì Enter lại dòng tên');
     }
     if (done.length) {
       loadBookings();
@@ -1655,8 +1655,9 @@ function Bookings() {
     const same = JSON.stringify(jobs), last = unfinished.current;
     const ok = await handleGuestCodes(jobs, ask, line);
     if (ok === undefined) return ok; // lần lưu khác đang giữ chỗ: chưa gửi gì
-    const again = last?.same === same && !!last.placed;
-    if (again && line) line.placed = againGuests(last.placed, line.placed);
+    // Khách đã được sửa riêng từ lần đó (VD thêm dịch vụ) thì không tính nữa: "Hoàn tác" không được lấy đi phần sửa đó
+    const kept = last?.same === same ? last.placed.done.filter(x => !placementDiffers(x.after, bookingsRef.current.find(b => b.id === x.before.id) || x.after)) : [];
+    if (kept.length && line) line.placed = againGuests({ ...last.placed, done: kept }, line.placed);
     unfinished.current = !ok && line?.placed ? { same, placed: line.placed } : null;
     return ok;
   };

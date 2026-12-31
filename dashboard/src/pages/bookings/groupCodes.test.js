@@ -74,7 +74,7 @@ test('một câu báo cho cả dòng', () => {
 });
 
 // Chạy đúng handleGuestCodes / undoGuestCodes trong Bookings.jsx với máy chủ giả. answers = câu trả lời khi vướng giờ của từng khách; down = lỗi khi gửi cho khách đó
-import { againGuests, undoPayload, placementOnto } from './autoSave.js';
+import { againGuests, undoPayload, placementDiffers, placementOnto } from './autoSave.js';
 import { guestsUndone, undoProblem } from './autoSaveProblem.js';
 import { createSeenBase } from './seenBase.js';
 import { runWithPrompts } from './editBooking.js';
@@ -82,14 +82,15 @@ const phone = (rows, { answers = {}, down = {} } = {}) => {
   const jsx = fs.readFileSync(new URL('../Bookings.jsx', import.meta.url), 'utf8');
   const src = jsx.slice(jsx.indexOf('  const handleGuestCodes ='), jsx.indexOf('  // Lịch nhóm (B4)'));
   const db = new Map(rows.map(r => [r.id, structuredClone(r)])), sent = [], asked = [], toasts = [], undos = [], bookingsRef = { current: structuredClone(rows) }, nop = async () => {};
-  const env = { useRef: current => ({ current }), run: (_k, fn) => fn(), bookingsRef, openGuests, withCodes, services, employees: staff, initialServiceIds, sameList, savedPayload, seenBase: createSeenBase(), savedChange, serviceLookup: () => () => null, guestsToast, againGuests, guestsUndone, undoProblem, undoPayload, runWithPrompts,
+  const env = { useRef: current => ({ current }), run: (_k, fn) => fn(), bookingsRef, openGuests, withCodes, services, employees: staff, initialServiceIds, sameList, savedPayload, seenBase: createSeenBase(), savedChange, serviceLookup: () => () => null, guestsToast, againGuests, placementDiffers, guestsUndone, undoProblem, undoPayload, runWithPrompts,
     placementToast: () => 'Đã đổi giờ', loadBookings: nop, reloadNewest: nop, refreshDetail: nop, latestDetailRef: {}, ownSaves: { sent() {}, landed() {} }, describeError: e => e.message, needsReload: e => e.data?.code === 'BOOKING_CHANGED', phoneToast: t => toasts.push(t), undoToast: (t, fn) => { toasts.push(t); undos.push(fn); }, undoBookingActions: async () => ({ skipped: [] }),
     takeSaved: saved => { bookingsRef.current = bookingsRef.current.map(b => placementOnto(b, saved)); },
     updateBooking: async (id, p) => { const e = down[id]; if (e) throw e; if (answers[id] && !p.allow_conflict) throw Object.assign(new Error('x'), { status: 409, data: { code: 'BOOKING_CONFLICT', conflicts: [] } });
       sent.push(id); const was = db.get(id), now = { ...was, start_time: `${p.start_time}:00`, end_time: `${p.end_time}:00`, ...(p.service_ids ? { service_id: p.service_ids[0], service_list: p.service_ids.map(service_id => ({ service_id })) } : {}) }; db.set(id, now); return { ...now, oldBooking: was }; } };
   const [save, undo] = new Function(...Object.keys(env), `${src}\nreturn [saveGuestLine, undoGuestCodes];`)(...Object.values(env));
   const ask = { conflict: async (_l, _p, { guest: g, onTime }) => { asked.push(g.name); const a = answers[g.name]; if (a === 'time') { onTime(); return null; } return a === 'no' ? null : { allow: true }; } };
-  return { save: async jobs => { const line = {}; return { ok: await save(jobs, ask, line), line }; }, undo, sent, asked, toasts, undos, down, starts: () => [...db.values()].map(b => b.start_time.slice(0, 5)) };
+  return { save: async jobs => { const line = {}; return { ok: await save(jobs, ask, line), line }; }, undo, sent, asked, toasts, undos, down, lists: () => [...db.values()].map(initialServiceIds),
+    edit: (id, change) => { db.set(id, { ...db.get(id), ...change }); bookingsRef.current = bookingsRef.current.map(b => (b.id === id ? { ...b, ...change } : b)); }, starts: () => [...db.values()].map(b => b.start_time.slice(0, 5)) };
 };
 const at = (time, ...ids) => ids.map(id => ({ id, codes: { ids: [], time, staffId: null } }));
 const trio = () => ['a', 'b', 'c'].map(id => guest(id, { group_booking_id: 'G' }));
@@ -103,6 +104,7 @@ test('"Chọn giờ khác" mà khách đã lưu không trả lại được: nó
   const r = await save;
   assert.deepEqual(r.line.placed.guests.map(g => g.name), ['a']);
   assert.match(r.line.placed.text, /^Chưa trả lại được a/);
+  assert.deepEqual(p.toasts, [], 'có người chưa trả lại được thì không nói "Chưa đổi gì"');
 });
 test('không lưu cho một khách: câu báo nói tên khách đó', async () => {
   const p = phone(trio(), { answers: { b: 'no' } }), r = await p.save(at('18:30', 'a', 'b', 'c'));
@@ -120,6 +122,17 @@ test('lỗi ở khách thứ hai rồi Enter lại: "Hoàn tác" trả cả khá
   assert.deepEqual([r.ok, r.line.placed.text, p.starts()], [true, 'Đã đổi giờ cho cả nhóm', ['18:30', '18:30']]);
   await p.undo(r.line.placed.guests);
   assert.deepEqual([p.starts(), p.toasts.at(-1)], [['15:00', '15:00'], 'Đã hoàn tác']);
+});
+test('lỗi ở Tí, thêm dịch vụ riêng cho Hoa, rồi gõ lại cả nhóm: "Hoàn tác" chỉ trả Tí, không lấy mất dịch vụ vừa thêm của Hoa', async () => {
+  const yvn = ['Hoa', 'Tí'].map(id => ({ id, codes: { ids: ['yvn'], time: null, staffId: null } }));
+  const p = phone(['Hoa', 'Tí'].map(id => guest(id, { group_booking_id: 'G' })), { down: { Tí: Object.assign(new Error('x'), { status: 500 }) } });
+  assert.equal((await p.save(yvn)).ok, false);
+  p.edit('Hoa', { service_list: ['yvv', 'yvn', 'ydc'].map(service_id => ({ service_id })), end_time: '17:00:00' });
+  delete p.down.Tí;
+  const r = await p.save(yvn);
+  assert.deepEqual([r.line.placed.guests.map(g => g.name), r.line.placed.text], [['Tí'], 'Đã đổi giờ cho Tí']);
+  await p.undo(r.line.placed.guests);
+  assert.deepEqual([p.lists(), p.toasts.at(-1)], [[['yvv', 'yvn', 'ydc'], ['yvv']], 'Đã hoàn tác']);
 });
 test('"Hoàn tác" gặp khách đã sửa ở nơi khác: giữ khách đó, trả tiếp các khách còn lại', async () => {
   const p = phone(trio()), r = await p.save(at('18:30', 'a', 'b', 'c'));

@@ -9,7 +9,7 @@ const employeeOf = b => b.employee_id || b.employees?.id || null;
 const customerOf = b => b.customer_id || b.customers?.id || null;
 
 // Phần đặt lịch (dịch vụ, chi nhánh, ngày giờ, nhân viên) có khác nhau không
-function placementDiffers(a, b) {
+export function placementDiffers(a, b) {
   return !sameList(serviceIds(a), serviceIds(b)) ||
     (a.branch_id || a.branches?.id) !== (b.branch_id || b.branches?.id) ||
     a.booking_date !== b.booking_date ||
