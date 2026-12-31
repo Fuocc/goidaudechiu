@@ -80,3 +80,7 @@ export const shareChoices = (parts, names) => [
   ...(parts === 1 ? names.map((name, i) => ({ key: i, label: name })) : parts < names.length ? [{ key: 'order', label: `Lần lượt: ${names.slice(0, parts).join(', ')}` }] : []),
   { key: 'all', label: 'Mỗi khách đều có' }
 ];
+// Nút của câu hỏi đó mang id khách, không mang số thứ tự: nhóm có thể đổi trong lúc đang hỏi. guests = [{ id, name }] lúc Enter
+export const shareActions = (parts, guests) => shareChoices(parts, guests.map(g => g.name)).map(a => (typeof a.key === 'number' ? { ...a, key: `guest:${guests[a.key].id}` } : a));
+// Trả lời → share của readCodes, theo đúng danh sách khách mà dòng được đọc
+export const shareOf = (key, ids) => (String(key).startsWith('guest:') ? ids.indexOf(ids.find(id => `guest:${id}` === key)) : key);

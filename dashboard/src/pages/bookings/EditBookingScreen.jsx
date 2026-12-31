@@ -36,7 +36,7 @@ import PhoneMark from '../../components/PhoneMark';
 import { dropHeldUndo, phoneToast } from '../../components/phoneToast';
 import { usePhoneMatch } from '../../hooks/usePhoneMatch';
 import { GroupSections } from './GroupGuests';
-import { customerLineTap, groupAction, groupStatus, groupGuests, groupTotal, shareChoices } from './groupView';
+import { customerLineTap, groupAction, groupStatus, groupGuests, groupTotal, shareActions, shareOf } from './groupView';
 import EditSheet, { SheetLine } from './EditSheet';
 import { useBackClose } from '../../hooks/useBackClose';
 import { LEVEL } from '../../utils/backLayers';
@@ -88,7 +88,9 @@ export default function EditBookingScreen({
   const contact = contactName(members) || name;
   const contactBooking = group ? (listed[0]?.booking || booking) : booking;
   const shownName = group ? (listed[0]?.name || contact) : name;
-  const open = useMemo(() => (group ? openGuests(members) : []), [group, members]); // khách nhận mã gõ ở Lịch nhóm
+  // Khách nhận mã gõ ở Lịch nhóm. Đang có câu hỏi về dòng vừa Enter (atEnter): giữ đúng các khách lúc Enter, để tên trên nút, phần hiện trước và lần lưu là cùng một người
+  const [atEnter, setAtEnter] = useState(null);
+  const open = useMemo(() => atEnter || (group ? openGuests(members) : []), [atEnter, group, members]);
   // Gõ tắt ngay trên dòng tên ("Chị Huỳnh 0361 yvn yvv", nameCodes.js), Chỉnh lịch và Lịch nhóm như nhau
   const [nameDraft, setNameDraft] = useState(null); // tên đang gõ (null = không sửa)
   const [said, setSaid] = useState(null); // { draft, text } đang lưu dòng có sửa cả tên: ô vẫn hiện chữ vừa gõ (text), còn draft là chữ sẽ lưu, mang tên cũ
@@ -109,11 +111,12 @@ export default function EditBookingScreen({
   // Các dòng dưới nói luôn điều sắp lưu: phần đang sửa cộng mã đã gõ xong
   const edit = useMemo(() => [sending, codesNow].reduce((e, codes) => (codes ? applyCodes(e, group ? { ids: [], time: open.length ? codes.time : null } : codes, { lookup, staff: employees }) : e), editing), [editing, sending, codesNow, lookup, employees, group, open.length]);
   // Lịch nhóm: mỗi khách với phần mã của mình, hiện trước như các dòng của Chỉnh lịch
-  const jobsOf = codes => open.map((b, i) => ({ id: b.id, codes: { time: codes.time, ...codes.each[i] } }));
+  const guestName = b => listed.find(g => g.id === b.id)?.name || 'Khách';
+  const jobsOf = codes => open.map((b, i) => ({ id: b.id, name: guestName(b), codes: { time: codes.time, ...codes.each[i] } }));
   const guests = useMemo(() => {
     // Đang lưu thì theo đúng các khách lúc Enter (jobs): máy khác vừa thêm khách, hay có khách vừa xong, thì không chia lại
     const jobs = [sending, codesNow].filter(c => c?.each).flatMap(c => c.jobs || jobsOf(c));
-    return jobs.length ? groupGuests(jobs.reduce((list, j) => list.map(b => (b.id === j.id ? withCodes(b, j.codes, { services, staff: employees }) : b)), members), services) : listed;
+    return jobs.length ? groupGuests(jobs.reduce((list, j) => list.map(b => (b.id === j.id && openGuests([b]).length ? withCodes(b, j.codes, { services, staff: employees }) : b)), members), services) : listed;
   }, [listed, sending, codesNow, members, services, employees, open]); // eslint-disable-line react-hooks/exhaustive-deps
   const guestsShown = useRef(guests);
   guestsShown.current = guests;
@@ -592,7 +595,21 @@ export default function EditBookingScreen({
     } else if (document.activeElement !== nameRef.current) morph.current = snapName(nameRef.current, now.text, { start: 0, end: 0 });
     sayAs(null);
   };
+  // Các khách lúc nhân viên rời ô với dòng này ("1ydc 1yvn" chia theo thứ tự). Dòng có thể được gửi sau đó: gõ thêm lúc dòng trước còn đang lưu,
+  // hay lưu lỗi rồi bấm quay lại. Nhóm đã đổi thì phần của khách này sẽ sang khách khác, nên không tự gửi, đợi Enter
+  const lineCrew = useRef(null); // { text, ids }
+  const idsOf = list => list.map(b => b.id).join();
+  const leaveName = () => {
+    if (group && lineCrew.current?.text !== nameDraft) lineCrew.current = { text: nameDraft, ids: idsOf(open) };
+    commitName();
+  };
   const commitCodes = (draft) => {
+    const crew = lineCrew.current;
+    if (group && crew?.text === draft && crew.ids !== idsOf(open) && readLine(draft).each?.some(x => x.own)) {
+      settle();
+      phoneToast(`Nhóm vừa đổi khách, chưa lưu "${draft.trim()}". Xem lại rồi Enter`);
+      return undefined;
+    }
     const mine = { draft, line: {} };
     const keep = (text, off) => { mine.draft = text; draftNow.current = text; setNameDraft(text); if (off) setNameOff(off); };
     sentName.current = mine;
@@ -601,9 +618,10 @@ export default function EditBookingScreen({
     const read = async () => {
       let r = readLine(text, { off });
       while (r.ask) {
-        const key = await ask(r.ask.kind === 'share' ? 'share' : 'code', r.ask);
+        if (group) setAtEnter(open);
+        const key = await ask(r.ask.kind === 'share' ? 'share' : 'code', r.ask.kind === 'share' ? { ...r.ask, guests: open.map(b => ({ id: b.id, name: guestName(b) })) } : r.ask);
         if (key === null || draftNow.current !== text) return null; // đóng khay: chữ ở lại trong ô, chưa lưu gì
-        if (r.ask.kind === 'share') { r = readLine(text, { off, share: key }); continue; }
+        if (r.ask.kind === 'share') { r = readLine(text, { off, share: shareOf(key, open.map(b => b.id)) }); continue; }
         ({ text, off } = answerAsk({ text, off, ask: r.ask, key, services }));
         keep(text, off);
         had = { ...editNow.current, guests: guestsShown.current };
@@ -612,6 +630,7 @@ export default function EditBookingScreen({
       return r;
     };
     const reading = read().then((r) => {
+      setAtEnter(null);
       if (!r) return null;
       const rest = r.rest || shownName;
       const back = { text, off, base: nameBase };
@@ -644,7 +663,7 @@ export default function EditBookingScreen({
       const { unsent } = mine.line;
       if (ok !== true) sweep.stop(); // không lưu được: các dòng đó không sáng
       else if (hushed.current && draftNow.current === mine.draft) mine.light(); // đã gõ tiếp thì thôi
-      if (ok === null || unsent) { mine.lost = true; giveBack(x, keep, unsent); }
+      if (ok === null || unsent) { mine.lost = true; giveBack(x, keep, unsent); lineCrew.current = { text: x.back.text, ids: idsOf(open) }; }
       return ok === true;
     });
     mine.job = mine.placed.then(async () => {
@@ -841,7 +860,7 @@ export default function EditBookingScreen({
   }, [edit.end_time]); // eslint-disable-line react-hooks/exhaustive-deps
   const dateText = dateLabel(edit.booking_date, edit.start_time);
   const timeGlow = sweep.of('time', dateText), staffGlow = employee && sweep.of('staff', employee.id);
-  const onNameKey = { enter: () => nameRef.current?.blur(), escape: () => { sayAs(null); setNameDraft(null); nameRef.current?.blur(); } };
+  const onNameKey = { enter: () => { lineCrew.current = null; nameRef.current?.blur(); }, escape: () => { sayAs(null); setNameDraft(null); nameRef.current?.blur(); } };
 
   return (
     <div className="eb" ref={frameRef} role="dialog" aria-modal="true" aria-label={group ? 'Lịch nhóm' : 'Chỉnh lịch'}>
@@ -871,7 +890,7 @@ export default function EditBookingScreen({
               <TitleField inputRef={nameRef} label="Tên khách" enterKeyHint="done" text={nameText} keep={nameKeep}
                 pills={lit.map(m => ({ start: m.start, end: m.end, marks: [m] }))} off={nameDraft === null ? [] : nameOff}
                 onChange={typeName} onToggle={nameDraft === null ? undefined : toggleName}
-                onEnter={onNameKey.enter} onEscape={onNameKey.escape} onBlur={commitName} />
+                onEnter={onNameKey.enter} onEscape={onNameKey.escape} onBlur={leaveName} />
             </div>
             <div className="eb-field tap" role="button" tabIndex={0} onClick={tapCustomerLine}
               onKeyDown={e => { if (e.key === 'Enter') tapCustomerLine(); }}>
@@ -1073,8 +1092,8 @@ export default function EditBookingScreen({
 
       {/* Lịch nhóm: "1ydc" cho nhóm 2 khách, số phần không khớp số khách */}
       <EditSheet open={sheetOpen && sheet.type === 'share'} onClose={() => answer(null)} icon={<Users size={24} />}
-        title="Làm cho khách nào?" subtitle={sheet?.type === 'share' ? `Bạn gõ ${sheet.data.parts} phần dịch vụ, nhóm có ${open.length} khách.` : ''}
-        actions={sheet?.type === 'share' ? shareChoices(sheet.data.parts, open.map(b => listed.find(g => g.id === b.id)?.name || 'Khách')) : []}
+        title="Làm cho khách nào?" subtitle={sheet?.type === 'share' ? `Bạn gõ ${sheet.data.parts} phần dịch vụ, nhóm có ${sheet.data.guests.length} khách.` : ''}
+        actions={sheet?.type === 'share' ? shareActions(sheet.data.parts, sheet.data.guests) : []}
         onAction={answer} />
 
       {/* Gõ tắt trên dòng tên có hai nghĩa */}

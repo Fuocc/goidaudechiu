@@ -6,7 +6,7 @@ import { JSDOM } from 'jsdom';
 import { createServer } from 'vite';
 
 const S = (id, minutes) => ({ id, name: `Dịch vụ ${id}`, duration_minutes: minutes, price: 1000, is_active: true, shortcodes: [id] });
-const services = [S('goi', 60), S('yvn', 30)];
+const services = [S('goi', 60), S('yvn', 30), S('mat', 20)];
 const guest = (id, name, more = {}) => ({ id, group_booking_id: 'G', branch_id: 'B1', booking_date: '2027-01-05', start_time: '15:00:00', end_time: '16:00:00', status: 'confirmed',
   service_id: 'goi', services: services[0], service_list: [{ ...services[0], service_id: 'goi' }], created_at: `2026-01-01T00:00:0${id}`, notes: '', customers: null, temporary_name: name, employee_id: null, ...more });
 const two = [guest('1', 'Khách Một'), guest('2', 'Khách Hai')], third = guest('3', 'Khách Ba');
@@ -79,4 +79,116 @@ test('đang lưu, khách đầu vừa xong ở máy khác → phần xem trướ
   assert.ok(s.shown().some(x => x.length === 2));
   s.done();
   s.close();
+});
+
+// "Lan 1ydc": hỏi "Làm cho khách nào?", trong lúc đó máy khác đổi nhóm. Nút ghi ai thì người đó nhận (tester 31/12).
+// Màn thật; lưu bằng đúng handleGuestCodes của Bookings.jsx với máy chủ giả
+import fs from 'node:fs';
+import * as auto from './autoSave.js';
+import * as codes from './nameCodes.js';
+import { savedPayload } from './contactSave.js';
+import { initialServiceIds, sameList } from './serviceList.js';
+import { runWithPrompts } from './editBooking.js';
+const jsx = fs.readFileSync(new URL('../Bookings.jsx', import.meta.url), 'utf8');
+const saver = (rows, toasts, got) => {
+  const env = { ...auto, ...codes, savedPayload, initialServiceIds, sameList, runWithPrompts, services, employees: [], bookingsRef: rows, run: (_k, fn) => fn(), useRef: current => ({ current }), serviceLookup: () => () => null, placementToast: () => 'Đã thêm dịch vụ',
+    seenBase: { baseFor: b => b.id, landed() {} }, loadBookings() {}, phoneToast: t => toasts.push(t), describeError: e => e.message, needsReload: () => false, takeSaved() {},
+    updateBooking: async (id, p) => { got.push([rows.current.find(b => b.id === id).temporary_name, p.service_ids.filter(s => s !== 'goi').join('+')]); return { id }; } };
+  return new Function(...Object.keys(env), `${jsx.slice(jsx.indexOf('  const handleGuestCodes ='), jsx.indexOf('  // Trả phần đặt lịch của một khách về'))}\nreturn saveGuestLine;`)(...Object.values(env));
+};
+async function askThen(status, text, change, button) {
+  const names = { a: 'Lan', b: 'Sen', c: 'Tú', d: 'Mây' }, rows = { current: Object.keys(status).map(id => guest(id, names[id], { status: status[id] })) };
+  const w = dom.window, box = w.document.body.appendChild(w.document.createElement('div')), errors = [], toasts = [], got = [], lines = [];
+  const root = createRoot(box, { onUncaughtError: e => errors.push(e.message) }), save = saver(rows, toasts, got);
+  const draw = () => root.render(React.createElement(Confirm, null, React.createElement(Screen, {
+    group: true, booking: rows.current[0], members: rows.current, services, lookup: id => services.find(s => s.id === id) || null, employees: [], schedules: [], dayBookings: rows.current, loadedDate: '2027-01-05', busy: false, isModified: false,
+    edit: { ...rows.current[0], start_time: '15:00', end_time: '16:00', service_ids: ['goi'], employee_id: '' }, searchCustomers: async () => [], loadDay: async () => [], onSave: async () => true, onEditChange() {}, onClose() {}, onGuestCodes: save, onLineSaved: l => lines.push(l) })));
+  draw();
+  await tick(60);
+  const field = box.querySelector('.eb-name textarea');
+  field.focus();
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, text);
+  field.setSelectionRange(text.length, text.length);
+  field.dispatchEvent(new w.Event('input', { bubbles: true }));
+  await tick(60);
+  field.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  await tick(80);
+  rows.current = rows.current.map(b => (change[b.id] ? { ...b, status: change[b.id] } : b));
+  draw();
+  await tick(80);
+  const buttons = [...w.document.querySelectorAll('.ebs button')].filter(b => b.textContent);
+  buttons.find(b => b.textContent === button)?.click();
+  for (let n = 0; n < 60 && !lines.length; n++) await tick(20);
+  await tick(60);
+  const field2 = box.querySelector('.eb-name textarea').value, back = box.querySelector('.eb-back');
+  const out = { buttons: buttons.map(b => b.textContent), got: [...got], field: field2, said: [...toasts, ...lines.map(l => l.placed?.text).filter(Boolean)], errors };
+  back.click(); // rời màn: dòng còn trong ô không được tự gửi sang khách khác
+  await tick(120);
+  root.unmount();
+  return { ...out, late: got.slice(out.got.length) };
+}
+const on = 'confirmed', off = 'cancelled', done = 'completed';
+test('"Lan 1yvn", Sen được khôi phục lúc đang hỏi: bấm Tú thì Tú nhận', async () => {
+  const r = await askThen({ a: on, b: off, c: on, d: on }, 'Lan 1yvn', { b: on }, 'Tú');
+  assert.deepEqual([r.errors, r.buttons, r.got, r.field], [[], ['Lan', 'Tú', 'Mây', 'Mỗi khách đều có'], [['Tú', 'yvn']], 'Lan']);
+});
+test('"Lan 1yvn", Sen vừa xong lúc đang hỏi: bấm Tú thì Tú nhận', async () => {
+  const r = await askThen({ a: on, b: on, c: on }, 'Lan 1yvn', { b: done }, 'Tú');
+  assert.deepEqual([r.errors, r.got, r.field], [[], [['Tú', 'yvn']], 'Lan']);
+});
+test('"Lan 1yvn", chọn đúng Sen mà Sen vừa xong: không lưu cho ai, nói tên, dòng còn trong ô', async () => {
+  const r = await askThen({ a: on, b: on, c: on }, 'Lan 1yvn', { b: done }, 'Sen');
+  assert.deepEqual([r.errors, r.got, r.said, r.field, r.late], [[], [], ['Chưa lưu cho Sen (đã xong)'], 'Lan 1yvn', []]);
+});
+test('"Lan 1yvn 1mat", Sen được khôi phục: nút ghi "Lan, Tú" thì đúng Lan và Tú nhận', async () => {
+  const r = await askThen({ a: on, b: off, c: on, d: on }, 'Lan 1yvn 1mat', { b: on }, 'Lần lượt: Lan, Tú');
+  assert.deepEqual([r.errors, r.got, r.field], [[], [['Lan', 'yvn'], ['Tú', 'mat']], 'Lan']);
+});
+test('"Lan 1yvn 1mat", Sen vừa xong: nút ghi "Lan, Sen" thì Lan nhận, nói Sen chưa lưu, dòng còn trong ô và không tự sang Tú', async () => {
+  const r = await askThen({ a: on, b: on, c: on }, 'Lan 1yvn 1mat', { b: done }, 'Lần lượt: Lan, Sen');
+  assert.deepEqual([r.errors, r.got, r.said, r.field, r.late], [[], [['Lan', 'yvn']], ['Đã thêm dịch vụ cho Lan. Chưa lưu cho Sen (đã xong)'], 'Lan 1yvn 1mat', []]);
+});
+
+// Chia theo thứ tự khách mà gửi muộn: nhóm đổi trong lúc đợi thì không tự gửi, Enter mới gửi
+async function sendLate(lines, { fail = false, swap = false, employees = [] } = {}) {
+  const w = dom.window, box = w.document.body.appendChild(w.document.createElement('div')), jobs = [];
+  let members = [guest('a', 'Lan'), guest('b', 'Sen', { status: off }), guest('c', 'Tú')], end;
+  const root = createRoot(box, { onUncaughtError: e => { throw e; } });
+  const draw = () => root.render(React.createElement(Confirm, null, React.createElement(Screen, {
+    group: true, booking: members[0], members, services, lookup: id => services.find(s => s.id === id) || null, employees, schedules: [], dayBookings: members, loadedDate: '2027-01-05', busy: false, isModified: false,
+    edit: { ...members[0], start_time: '15:00', end_time: '16:00', service_ids: ['goi'], employee_id: '' }, searchCustomers: async () => [], loadDay: async () => [], onSave: async () => true, onEditChange() {}, onClose() {},
+    onGuestCodes: (list, _ask, line) => { jobs.push(list.map(j => [j.name, j.codes.staffId || j.codes.ids.join('+')])); if (jobs.length > 1) return Promise.resolve(true); return new Promise(go => { end = () => { if (fail) line.unsent = true; go(!fail); }; }); } })));
+  const type = async (text) => {
+    const field = box.querySelector('.eb-name textarea');
+    field.focus();
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, text);
+    field.setSelectionRange(text.length, text.length);
+    field.dispatchEvent(new w.Event('input', { bubbles: true }));
+    await tick(60);
+  };
+  const enter = async () => { const f = box.querySelector('.eb-name textarea'); f.focus(); f.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await tick(120); };
+  draw();
+  await tick(60);
+  for (const line of lines) { await type(line); await enter(); }
+  members = members.map(b => ({ ...b, status: b.id === 'b' ? on : swap && b.id === 'c' ? off : on }));
+  draw();
+  await tick(60);
+  end();
+  await tick(200);
+  if (fail) { box.querySelector('.eb-back').click(); await tick(150); }
+  const early = jobs.length, field = box.querySelector('.eb-name textarea').value;
+  await enter();
+  root.unmount();
+  return { jobs, early, field };
+}
+test('gõ thêm "1yvn 1mat" lúc dòng trước còn đang lưu, Tú hủy và Sen được khôi phục: không tự gửi theo thứ tự mới', async () => {
+  const r = await sendLate(['Lan yvn', 'Lan 1yvn 1mat'], { swap: true });
+  assert.deepEqual([r.early, r.field], [1, 'Lan 1yvn 1mat']);
+  assert.deepEqual(r.jobs.at(-1), [['Lan', 'yvn'], ['Sen', 'mat']], 'Enter thì gửi theo nhóm đang thấy');
+});
+test('nhân viên theo thứ tự khách: lưu lỗi, nhóm đổi, bấm quay lại thì không tự gửi; Enter thì gửi theo nhóm đang thấy', async () => {
+  const employees = [{ id: 'e1', name: 'Vy', is_active: true }, { id: 'e2', name: 'Nhung', is_active: true }];
+  const r = await sendLate(['Lan yvn vy nhung'], { fail: true, employees });
+  assert.deepEqual([r.early, r.field], [1, 'Lan yvn vy nhung']);
+  assert.deepEqual(r.jobs, [[['Lan', 'e1'], ['Tú', 'e2']], [['Lan', 'e1'], ['Sen', 'e2'], ['Tú', 'yvn']]]);
 });

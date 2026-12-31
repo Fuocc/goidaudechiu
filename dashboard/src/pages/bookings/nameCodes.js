@@ -63,7 +63,7 @@ function nameAhead(text, saved) {
  *     typed: chữ còn thấy trong ô lúc đang lưu. Khác rest khi tên cũng bị sửa: tên vừa gõ đứng yên, không trở về tên cũ,
  *     phone { digits, name, start, end }: số để tìm khách,
  *     fills [{ type, value }]: từng mã đã rõ điền vào đâu, theo thứ tự trên dòng,
- *     each [{ ids, staffId }]: phần của từng khách, chỉ khi có guests; null = chưa rõ chia thế nào,
+ *     each [{ ids, staffId, own }]: phần của từng khách, chỉ khi có guests; null = chưa rõ chia thế nào; own = phần riêng của khách đó, không phải ai cũng có,
  *     growing: đoạn cuối có thể là mã đang gõ dở, ask: chỗ phải hỏi (chỉ khi đã gõ xong), hoặc null }
  */
 export function readCodes({ text, base = '', saved = base, linked = false, services = [], staff = [], off = [], caret, guests, share, ...clock }) {
@@ -101,7 +101,8 @@ export function readCodes({ text, base = '', saved = base, linked = false, servi
   const crew = has('staff') ? r.team || [r.staffId] : [];
   const every = [...new Set(served.flatMap(m => m.value))];
   const partOf = i => (!split || share === 'all' ? every : uneven && typeof share === 'number' ? (i === share ? every : []) : (split.perGuest ? split.perGuest[i] : split.serviceIds) || []);
-  const each = !guests || (uneven && share === undefined) ? null : Array.from({ length: guests }, (_, i) => ({ ids: partOf(i), staffId: crew[i] || null }));
+  const shared = !!split && share !== 'all' && (!!split.perGuest || (uneven && typeof share === 'number')); // chia cho từng khách, không phải ai cũng như ai
+  const each = !guests || (uneven && share === undefined) ? null : Array.from({ length: guests }, (_, i) => ({ ids: partOf(i), staffId: crew[i] || null, ...(crew[i] || (shared && partOf(i).length) ? { own: true } : {}) }));
   const ask = asks[0] ? { ...asks[0], word: text.slice(asks[0].start, asks[0].end) } : null;
 
   const lit = [...mine, ...maybe.filter(m => !mine.includes(m))].map(m => ({ start: m.start, end: m.end, vague: !!m.vague || maybe.includes(m) })).sort((a, b) => a.start - b.start);

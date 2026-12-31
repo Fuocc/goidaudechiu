@@ -1599,15 +1599,17 @@ function Bookings() {
     }
   });
 
-  // Lịch nhóm: mã gõ trên dòng tên. jobs = [{ id, codes }] phần của từng khách (nameCodes.js), lưu lần lượt, mỗi khách giữ danh sách của mình.
+  // Lịch nhóm: mã gõ trên dòng tên. jobs = [{ id, name, codes }] phần của từng khách (nameCodes.js), lưu lần lượt, mỗi khách giữ danh sách của mình.
   // Báo một lần cùng với khách / tên của dòng đó (finishPhoneLine). Đứt giữa chừng: khách đã lưu thì giữ, cả dòng trở về ô; gửi lại không thêm hai lần
   const handleGuestCodes = (jobs, ask, line) => run('saveDetailFlow', async () => {
     let done = [];
     const refused = []; // tên các khách đã trả lời không lưu
+    const gone = []; // khách vừa xong, vừa hủy hay vừa bị xóa ở máy khác từ lúc Enter: không lưu, và nói tên
     let failed = null, newTime = false;
-    for (const { id, codes } of jobs) {
+    for (const { id, name, codes } of jobs) {
       const member = openGuests(bookingsRef.current).find(b => b.id === id);
-      const after = member ? withCodes(member, codes, { services, staff: employees }) : member;
+      if (!member) { if (codes.ids.length || codes.time || codes.staffId) gone.push({ name, own: codes.own, status: bookingsRef.current.find(b => b.id === id)?.status }); continue; }
+      const after = withCodes(member, codes, { services, staff: employees });
       if (after === member) continue;
       const start = after.start_time.substring(0, 5), end = after.end_time.substring(0, 5), ids = initialServiceIds(after);
       const guest = { name: member.temporary_name || member.customers?.name || 'Khách', start, end };
@@ -1637,12 +1639,18 @@ function Bookings() {
       if (line) line.unsent = true;
       if (!stuck.length) phoneToast(jobs[0].codes.time ? 'Chưa đổi gì. Sửa giờ trong dòng tên rồi Enter' : 'Chưa đổi gì. Chọn giờ xong thì Enter lại dòng tên');
     }
+    const missed = gone.length ? `Chưa lưu cho ${gone.map(x => `${x.name || 'Khách'} (${{ completed: 'đã xong', cancelled: 'đã hủy' }[x.status] || 'không còn trong lịch'})`).join(', ')}` : '';
     if (done.length) {
       loadBookings();
       const total = bookingsRef.current.filter(b => b.group_booking_id === done[0].before.group_booking_id).length; // kể cả khách đã xong, đã hủy: họ không đổi thì không nói "cả nhóm"
-      if (line) line.placed = { done, total, refused, guests: done.filter(x => !x.already), text: guestsToast(done.map(x => x.text), done.map(x => x.name), total, { refused, stuck: newTime }) };
+      if (line) line.placed = { done, total, refused, missed, guests: done.filter(x => !x.already), text: guestsToast(done.map(x => x.text), done.map(x => x.name), total, { refused, missed, stuck: newTime }) };
     }
     if (newTime) return false;
+    if (!failed && gone.some(x => x.own || gone.length === jobs.length)) { // phần riêng của khách đó chưa lưu cho ai: cả dòng ở lại ô
+      if (line) line.unsent = true;
+      if (!done.length) phoneToast(missed);
+      return false;
+    }
     if (!failed) return done.length > 0 || !refused.length;
     phoneToast(describeError(failed));
     if (line && (done.length || !failed.status || failed.status >= 500)) line.unsent = true;
