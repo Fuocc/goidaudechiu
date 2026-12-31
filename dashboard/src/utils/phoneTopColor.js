@@ -1,5 +1,6 @@
 // Màu thanh trạng thái trên điện thoại = màu ở mép trên của màn đang hiện.
 // Android đọc <meta name="theme-color">; iPhone (iOS 26 trở lên) lấy theo nền của body → đặt cả hai.
+// Dải sau thanh vuốt của Android (app đã cài) không đổi được từ đây: Chrome lấy theme_color trong public/manifest.json.
 // Mỗi màn đang mở giữ một lớp; lớp cao nhất thắng (cùng mức thì lớp mở sau), nên mở / đóng theo thứ tự nào cũng đúng.
 
 // Mức của từng màn, theo đúng thứ tự chồng nhau (z-index) trong CSS

@@ -74,14 +74,23 @@ test('đặt theme-color + nền body; hết màn → trả lại như cũ', () 
   assert.equal(doc.body.style.backgroundColor, '');
 });
 
-test('index.html + manifest dùng đúng màu đầu trang Home; máy tính giữ màu cũ', () => {
+test('index.html dùng đúng màu đầu trang Home; máy tính giữ màu cũ', () => {
   const read = p => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
   const home = read('src/pages/home/phoneHome.css').match(/--ph-s100: (#\w+)/)[1];
   const html = read('index.html');
-  const manifest = JSON.parse(read('public/manifest.json'));
   assert.match(html, new RegExp(`<meta name="theme-color" content="${home}" />`));
   assert.match(html, /<meta name="theme-color" media="\(min-width: 769px\)" content="#333333" \/>/);
   assert.match(html, /viewport-fit=cover/);
-  assert.equal(manifest.theme_color, home);
-  assert.equal(manifest.background_color, home);
+});
+
+// App đã cài trên Android: Chrome tô dải sau thanh vuốt bằng một màu cố định trong manifest, trang không đổi được khi đang chạy.
+// Đáy Home và các màn chính đều trắng → manifest trắng. Thanh trạng thái phía trên vẫn theo <meta name="theme-color">.
+test('dải sau thanh vuốt (manifest) cùng màu đáy trang Home', () => {
+  const read = p => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
+  const hex = c => c.toLowerCase().replace(/^#(\w)(\w)(\w)$/, '#$1$1$2$2$3$3');
+  const sheet = hex(read('src/pages/home/phoneHome.css').match(/^\.ph-sheet \{[^}]*?background: (#\w+)/m)[1]);
+  const manifest = JSON.parse(read('public/manifest.json'));
+  assert.equal(manifest.theme_color, sheet);
+  assert.equal(manifest.background_color, sheet);
+  assert.equal(manifest.display, 'standalone'); // không dùng fullscreen: nhân viên cần giờ và pin
 });
