@@ -47,3 +47,8 @@ test('đầu trang đứng yên khi cuộn (chủ 27/12): nền kín cả vùng 
   assert.deepEqual(px('.ph-top::after', 'border-radius'), px('.ph-sheet', 'border-radius'));
   assert.ok(!/overflow/.test(rule('.ph-home')), 'khung bao mà cắt hoặc cuộn thì đầu trang không dính được nữa');
 });
+
+test('dải ngày: ô ngày nào cũng rộng bằng nhau, không theo số (chủ 1/1); máy hẹp thì vừa 1/7 màn', () => {
+  assert.match(rule('.ph-wday'), /width: 100%; max-width: 52px;/);
+  assert.equal(px('.ph-wday', 'padding')[1], 0, 'không còn rộng theo chữ');
+});

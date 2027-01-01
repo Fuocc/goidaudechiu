@@ -68,7 +68,7 @@
 
 /* Dải ngày (Week strip 58703:675): 7 ô đều nhau một màn, đệm ngang 12 nằm trong vùng cuộn; cuộn tự do và dừng đúng mép một ô;
    lúc dừng, ngày đầu và ngày cuối chạm lề 24, giữa cách đều (WeekStrip dời từng ngày trong ô).
-   Hai bên mờ dần 28px để biết là còn kéo được (chủ chốt 25/12). Mỗi ngày đệm 14/12, bo 12; số 22, thứ 10 */
+   Hai bên mờ dần 28px để biết là còn kéo được (chủ chốt 25/12). Ô ngày nào cũng rộng 52 = số rộng nhất (30) + đệm 12 mỗi bên, kể cả ngày một chữ số (chủ 1/1); máy hẹp thì vừa 1/7 màn. Đệm trên dưới 14, bo 12; số 22, thứ 10 */
 .ph-week { display: flex; padding: 0 12px; scroll-padding: 0 12px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scrollbar-width: none;
   overscroll-behavior-x: contain; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch;
   -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
@@ -81,7 +81,7 @@
 /* Mốc tháng: một ô trước ngày 1; vạch mảnh ngang tầm số ngày, chữ ngang hàng thứ (chủ chốt 25/12) */
 .ph-wmark { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 14px 12px; font-weight: 500; line-height: normal; white-space: nowrap; }
 .ph-wmark i { width: 1px; height: 20px; margin-top: 3px; background: var(--ph-s200); }
-.ph-wday { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 14px 12px; border: 0; border-radius: 12px;
+.ph-wday { flex: none; width: 100%; max-width: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 14px 0; border: 0; border-radius: 12px;
   background: transparent; font-family: inherit; font-weight: 500; line-height: normal; transition: background-color .15s, color .15s; }
 .ph-wday b { font-size: 22px; font-weight: 500; color: var(--ph-s400); }
 .ph-wday small, .ph-wmark small { font-size: 10px; color: var(--ph-s500); }

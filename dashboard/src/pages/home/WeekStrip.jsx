@@ -133,6 +133,7 @@ export default function WeekStrip({ date, week, onPick }) {
     const ro = new ResizeObserver(() => {
       if (el.clientWidth === width) return;
       width = el.clientWidth;
+      hugs.current.clear(); // máy hẹp: bề ngang ô theo màn
       latest.current();
     });
     ro.observe(el);

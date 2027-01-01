@@ -29,8 +29,8 @@ export const slotOf = (base, date) => (toUTC(date) - toUTC(base)) / 864e5 + mont
 export const SCREEN = 7;
 export const restSlot = (base, date) => Math.max(slotOf(base, weekStart(date)), slotOf(base, date) - (SCREEN - 1));
 
-// Căn dải theo lề 24 như Figma (Week strip 58706:782): các ô rộng 1/7 màn, còn bề ngang thật của ngày thì khác nhau
-// ("17" hẹp hơn "20"). spread: mỗi ngày trong 7 ngày đang thấy lệch khỏi giữa ô của nó bao nhiêu để ngày đầu và ngày cuối
+// Căn dải theo lề 24 như Figma (Week strip 58706:782): các ô rộng 1/7 màn; ngày nào cũng rộng bằng nhau,
+// chỉ mốc tháng rộng theo chữ. spread: mỗi ngày trong 7 ngày đang thấy lệch khỏi giữa ô của nó bao nhiêu để ngày đầu và ngày cuối
 // chạm lề, khoảng giữa các ngày đều nhau. hugs = bề ngang từng ngày, kể cả đệm.
 export const PAD = 12; // đệm hai bên của .ph-week
 export function spread(hugs, width) {
