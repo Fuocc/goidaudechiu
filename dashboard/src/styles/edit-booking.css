@@ -117,8 +117,10 @@
 .ebs-body { padding-bottom: 32px; }
 .ebs-text { padding: 0 24px 32px; font-size: 16px; line-height: 1.5; color: rgba(28, 26, 23, .5); }
 .ebs-text p { margin: 0; }
-.ebs-text ul { margin: 0; padding: 0 0 0 24px; }
-.ebs-text li { margin-bottom: 5px; }
+/* Chấm đầu dòng tự vẽ: chấm sẵn của trình duyệt không hiện trên máy của chủ (1/1) */
+.ebs-text ul { margin: 0; padding: 0 0 0 24px; list-style: none; }
+.ebs-text li { position: relative; margin-bottom: 5px; }
+.ebs-text li::before { content: '•'; position: absolute; left: -16px; }
 .ebs-text li b { font-weight: 500; color: #1c1a17; }
 .ebs-guest + .ebs-guest { margin-top: 16px; }
 .ebs-guest-h { font-weight: 500; color: #1c1a17; }

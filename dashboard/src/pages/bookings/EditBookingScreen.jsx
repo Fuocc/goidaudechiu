@@ -37,7 +37,7 @@ import { dropHeldUndo, phoneToast } from '../../components/phoneToast';
 import { usePhoneMatch } from '../../hooks/usePhoneMatch';
 import { GroupSections } from './GroupGuests';
 import { customerLineTap, groupAction, groupStatus, groupGuests, groupTotal, givenElsewhere, missedText, shareActions, shareOf } from './groupView';
-import EditSheet, { SheetLine } from './EditSheet';
+import EditSheet, { SheetLines } from './EditSheet';
 import { useBackClose } from '../../hooks/useBackClose';
 import { LEVEL } from '../../utils/backLayers';
 import { applyPicks, initialServiceIds, resetToPlaceholder, serviceLookup, summarize } from './serviceList';
@@ -1227,14 +1227,14 @@ function ConflictSheet({ open, data, staffRows, pick, setPick, onAnswer, employe
       subtitle={data.subtitle ? <span className="ebs-bullet">• {data.subtitle}</span> : null}
       actions={actions} onAction={onAction}>
       {variant === 'issues' && (
-        <div className="ebs-body ebs-text"><ul>{data.lines.map((l, i) => <SheetLine key={i} {...l} />)}</ul></div>
+        <div className="ebs-body ebs-text"><SheetLines lines={data.lines} /></div>
       )}
       {variant === 'group' && (
         <div className="ebs-body ebs-text">
           {data.groups.map(g => (
             <div key={g.guest} className="ebs-guest">
               <p className="ebs-guest-h">{g.guest}</p>
-              <ul>{g.lines.map((l, i) => <SheetLine key={i} {...l} />)}</ul>
+              <SheetLines lines={g.lines} />
             </div>
           ))}
         </div>

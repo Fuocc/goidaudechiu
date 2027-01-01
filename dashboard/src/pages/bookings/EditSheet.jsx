@@ -95,7 +95,10 @@ export default function EditSheet({ open, onClose, icon, title, subtitle, childr
   );
 }
 
-// Một dòng gạch đầu dòng: chữ xám + phần đậm (Figma: "Đổi 3:20 PM sang **5:30 PM**")
-export function SheetLine({ lead, value }) {
-  return <li><span className="ebs-lead">{lead}</span>{value ? <> <b>{value}</b></> : null}</li>;
-}
+// Các dòng có chấm đầu dòng: chữ xám + phần đậm (Figma: "Đổi 3:20 PM sang **5:30 PM**").
+// Chấm tự vẽ (edit-booking.css); role: bỏ list-style thì Safari không còn đọc là danh sách
+export const SheetLines = ({ lines }) => (
+  <ul role="list">
+    {lines.map(({ lead, value }, i) => <li key={i}><span className="ebs-lead">{lead}</span>{value ? <> <b>{value}</b></> : null}</li>)}
+  </ul>
+);

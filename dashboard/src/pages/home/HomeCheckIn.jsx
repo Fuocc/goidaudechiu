@@ -1,5 +1,5 @@
 import { Warning } from '@phosphor-icons/react';
-import EditSheet, { SheetLine } from '../bookings/EditSheet';
+import EditSheet, { SheetLines } from '../bookings/EditSheet';
 import ServicePickerSheet from '../bookings/ServicePickerSheet';
 import StaffPickerScreen from '../bookings/StaffPickerScreen';
 import { applyPicks, initialServiceIds, serviceLookup } from '../bookings/serviceList.js';
@@ -37,14 +37,14 @@ export default function HomeCheckIn({ step, services = [], staffRows = [], onRef
         actions={kind === 'conflict' ? [{ key: 'save', label: 'Vẫn lưu', primary: true }, { key: 'cancel', label: 'Không lưu' }] : []}
         onAction={key => onAnswer(key === 'save' ? true : null)}>
         {kind === 'conflict' && step.sheet.lines?.length > 0 && (
-          <div className="ebs-body ebs-text"><ul>{step.sheet.lines.map((l, i) => <SheetLine key={i} {...l} />)}</ul></div>
+          <div className="ebs-body ebs-text"><SheetLines lines={step.sheet.lines} /></div>
         )}
         {kind === 'conflict' && step.sheet.groups?.length > 0 && (
           <div className="ebs-body ebs-text">
             {step.sheet.groups.map(g => (
               <div key={g.guest} className="ebs-guest">
                 <p className="ebs-guest-h">{g.guest}</p>
-                <ul>{g.lines.map((l, i) => <SheetLine key={i} {...l} />)}</ul>
+                <SheetLines lines={g.lines} />
               </div>
             ))}
           </div>
