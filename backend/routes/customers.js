@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const supabase = require('../supabaseClient');
-const { matchesSearch, searchInDb } = require('../lib/customerSearch');
+const { matchesSearch, rankByName, searchInDb } = require('../lib/customerSearch');
 
 const SEARCH_MAX_ROWS = 20;
 const MAX_PAGE_SIZE = 100;
@@ -52,7 +52,7 @@ router.get('/', async (req, res) => {
 
     // Client-side filtering with Latin/diacritics normalization
     if (search) {
-      const filtered = data.filter(c => matchesSearch(c, search));
+      const filtered = rankByName(data.filter(c => matchesSearch(c, search)), search);
       if (paged) return sendPage(slicePage(filtered), filtered.length);
       return res.json(filtered);
     }
