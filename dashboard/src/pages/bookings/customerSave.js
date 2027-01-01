@@ -6,7 +6,7 @@ import { normalize } from './serviceList.js';
 /**
  * find(đuôi số, signal) → danh sách khách; create(dữ liệu, signal) → khách vừa tạo;
  * ask(khách trùng số) → 'use' (chọn khách này) | 'new' (vẫn tạo mới) | null (đóng khay).
- * Trả hàm save(dữ liệu) → { customer } | { unsure: true } hết giờ, chưa rõ đã lưu chưa | {} không làm gì. Máy chủ báo lỗi → ném lỗi.
+ * Trả hàm save(dữ liệu) → { customer } | { customer, existing: true } khách có sẵn mà người dùng chọn | { unsure: true } hết giờ, chưa rõ đã lưu chưa | {} không làm gì. Máy chủ báo lỗi → ném lỗi.
  * Lần lưu nào chưa chắc máy chủ đã nhận thì lần sau phải dò được số rồi mới tạo.
  * Mỗi lần mở form dùng một saver mới: nó nhớ lần lưu trước còn chưa rõ và các khách đã trả lời "Vẫn tạo mới".
  */
@@ -32,7 +32,7 @@ export function createSaver({ find, create, ask, limit = 12000, lookupLimit = 40
     if (saved) return { customer: saved };
     if (same.length) {
       const answer = await ask(same[0]);
-      if (answer === 'use') return { customer: same[0] };
+      if (answer === 'use') return { customer: same[0], existing: true };
       if (answer !== 'new') return {};
       same.forEach(c => known.add(c.id));
     }

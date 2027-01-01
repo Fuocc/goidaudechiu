@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const supabase = require('../supabaseClient');
 const { matchesSearch, rankByName, searchInDb } = require('../lib/customerSearch');
+const photo = require('../lib/customerPhoto');
 
 const SEARCH_MAX_ROWS = 20;
 const MAX_PAGE_SIZE = 100;
@@ -79,6 +80,10 @@ router.get('/:id', async (req, res) => {
   }
 });
 
+// Ảnh khách: chỉ người đã đăng nhập (middleware/security.js › ACCESS_RULES)
+router.get('/:id/photo', photo.read);
+router.put('/:id/photo', photo.readBody, photo.save);
+
 // POST create customer
 router.post('/', async (req, res) => {
   try {
@@ -139,6 +144,7 @@ router.delete('/:id', async (req, res) => {
       .eq('id', req.params.id);
 
     if (error) throw error;
+    await photo.remove(req.params.id);
     res.json({ message: 'Customer deleted successfully' });
   } catch (err) {
     res.status(500).json({ error: err.message });

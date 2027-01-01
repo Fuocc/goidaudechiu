@@ -40,7 +40,7 @@ export async function request(url, options = {}) {
     err.data = data;
     throw err;
   }
-  return res.json();
+  return options.as === 'blob' ? res.blob() : res.json();
 }
 
 // Ghép query string, bỏ qua giá trị rỗng; URLSearchParams tự encode (&, #, +, dấu cách...)
@@ -77,6 +77,8 @@ export const getCustomer = (id) => request(`/customers/${id}`);
 export const createCustomer = (data, options) => request('/customers', { ...options, method: 'POST', body: JSON.stringify(data) });
 export const findCustomers = (search, options) => request(withQuery('/customers', { search }), options);
 export const updateCustomer = (id, data) => request(`/customers/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+export const putCustomerPhoto = (id, blob, options) => request(`/customers/${id}/photo`, { ...options, method: 'PUT', body: blob, headers: { 'Content-Type': 'image/jpeg' } });
+export const getCustomerPhoto = (id) => request(`/customers/${id}/photo`, { as: 'blob' });
 export const deleteCustomer = (id) => request(`/customers/${id}`, { method: 'DELETE' });
 
 // Beds

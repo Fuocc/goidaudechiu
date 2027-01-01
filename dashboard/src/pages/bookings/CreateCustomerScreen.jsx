@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { CaretDown, Check, Pencil, User } from '@phosphor-icons/react';
+import { Camera, CaretDown, Check, Images, Pencil, Trash, User } from '@phosphor-icons/react';
 import SelectScreen from './SelectScreen';
 import EditSheet from './EditSheet';
 import { COUNTRY_CODES, customerPayload, formError, formStart, isTyped, splitCode } from './customerForm';
 import { createSaver } from './customerSave';
+import { sendPhoto, shrinkPhoto } from './customerPhoto';
 import { useConfirm } from '../../components/ConfirmDialog';
 import { holdUndoToasts, phoneToast } from '../../components/phoneToast';
 import { useBackClose } from '../../hooks/useBackClose';
 import { LEVEL } from '../../utils/backLayers';
+import { within } from '../../utils/timeLimit';
 import { createCustomer, findCustomers } from '../../api';
 import art from '../../assets/edit-booking/sheet-customer.webp';
 
@@ -22,7 +24,7 @@ const takeCode = (form) => {
 // Màn "Thêm khách hàng mới" (Figma C1, #56), mở đè lên màn chọn khách; quay lại thì về đúng chỗ đang tìm.
 // query = chữ đang tìm, hoặc { name, phone }: điền sẵn vào tên và điện thoại. Lưu xong gọi onSaved(khách vừa tạo,
 // hoặc khách sẵn có cùng số nếu người dùng chọn khách đó).
-export default function CreateCustomerScreen({ open, query = '', onClose, onSaved, save = createCustomer, find = findCustomers }) {
+export default function CreateCustomerScreen({ open, query = '', onClose, onSaved, save = createCustomer, find = findCustomers, shrink = shrinkPhoto, savePhoto = sendPhoto }) {
   const [form, setForm] = useState(EMPTY);
   const [codeSheet, setCodeSheet] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -34,12 +36,36 @@ export default function CreateCustomerScreen({ open, query = '', onClose, onSave
   const answerRef = useRef(null);
   const [twin, setTwin] = useState({ open: false, customer: null }); // khay "Số này đã có"
   const confirm = useConfirm();
+  // Ảnh chỉ nằm trên máy cho tới khi khách đã lưu xong
+  const [photo, setPhoto] = useState(null); // { blob, url }
+  const [photoSheet, setPhotoSheet] = useState(false);
+  const photoRef = useRef(null);
+  const shrinking = useRef(null);
+  const cameraRef = useRef(null);
+  const libraryRef = useRef(null);
+  const keepPhoto = (blob) => {
+    if (photoRef.current) URL.revokeObjectURL(photoRef.current.url);
+    photoRef.current = blob && { blob, url: URL.createObjectURL(blob) };
+    setPhoto(photoRef.current);
+  };
+  const pickPhoto = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // chọn lại đúng ảnh đó vẫn nhận
+    setPhotoSheet(false);
+    if (!file) return;
+    const turn = shrink(file).then(
+      blob => { if (shrinking.current === turn) keepPhoto(blob); },
+      err => { console.error('[Ảnh khách]', err); if (shrinking.current === turn) phoneToast('Không mở được ảnh này, chọn ảnh khác nhé', { toastId: 'new-customer-photo' }); });
+    shrinking.current = turn;
+  };
+  const dropPhoto = () => { setPhotoSheet(false); shrinking.current = null; keepPhoto(null); };
 
   useLayoutEffect(() => {
     if (!open) return;
     startRef.current = takeCode({ ...EMPTY, ...formStart(query) });
     setForm(startRef.current);
     setCodeSheet(false);
+    dropPhoto();
     saverRef.current = createSaver({
       find: (q, signal) => find(q, { signal }),
       create: (data, signal) => save(data, { signal }),
@@ -67,7 +93,7 @@ export default function CreateCustomerScreen({ open, query = '', onClose, onSave
   const back = async () => {
     if (savingRef.current) return;
     document.activeElement?.blur?.();
-    if (isTyped(startRef.current, takeCode(form)) && !(await confirm({
+    if ((photoRef.current || isTyped(startRef.current, takeCode(form))) && !(await confirm({
       message: 'Khách đang nhập chưa được lưu. Bỏ khách này?',
       confirmText: 'Bỏ khách',
       cancelText: 'Tiếp tục nhập',
@@ -91,9 +117,18 @@ export default function CreateCustomerScreen({ open, query = '', onClose, onSave
     savingRef.current = true;
     setSaving(true);
     try {
-      const { customer, unsure } = await saverRef.current(customerPayload(ready));
-      if (customer) onSaved(customer);
-      else if (unsure) phoneToast('Mạng chậm, chưa rõ đã lưu chưa', { toastId: 'new-customer-slow' });
+      await within(4000, () => shrinking.current).catch(() => {}); // bấm Lưu khi ảnh còn đang thu nhỏ
+      const { customer, existing, unsure } = await saverRef.current(customerPayload(ready));
+      if (unsure) phoneToast('Mạng chậm, chưa rõ đã lưu chưa', { toastId: 'new-customer-slow' });
+      if (!customer) return; // ảnh vẫn giữ cho lần bấm sau
+      const picture = photoRef.current?.blob;
+      onSaved(customer);
+      if (!picture) return;
+      if (existing) { phoneToast('Khách này đã có sẵn, ảnh mới chưa được lưu', { toastId: 'new-customer-photo' }); return; }
+      savePhoto(customer.id, picture).catch((err) => { // khách đã lưu rồi: gửi ảnh ở phía sau, không bắt chờ
+        console.error('[Ảnh khách]', err);
+        phoneToast(`Đã lưu ${customer.name || 'khách'}, nhưng chưa lưu được ảnh`, { toastId: 'new-customer-photo' });
+      });
     } catch (err) {
       console.error('[Thêm khách hàng]', err);
       phoneToast('Không lưu được, vui lòng thử lại', { toastId: 'new-customer-save' });
@@ -120,8 +155,9 @@ export default function CreateCustomerScreen({ open, query = '', onClose, onSave
           <div className="cf-head">
             <h2 className="ss-title">Thêm khách hàng mới</h2>
             <div className="cf-av">
-              <User size={32} color="currentColor" />
-              <button type="button" className="cf-edit tap" aria-label="Đổi ảnh" onClick={() => phoneToast('Đổi ảnh sẽ có ở bản sau')}>
+              {photo ? <img className="cf-photo" src={photo.url} alt="Ảnh khách" /> : <User size={32} color="currentColor" />}
+              <button type="button" className="cf-edit tap" aria-label="Đổi ảnh" disabled={saving}
+                onClick={() => { document.activeElement?.blur?.(); setPhotoSheet(true); }}>
                 <Pencil size={16} color="currentColor" />
               </button>
             </div>
@@ -159,6 +195,24 @@ export default function CreateCustomerScreen({ open, query = '', onClose, onSave
         title={`Số này đã có: ${twin.customer?.name || 'Khách'}`} subtitle={twin.customer?.phone}
         actions={[{ key: 'use', label: 'Chọn khách này', primary: true }, { key: 'new', label: 'Vẫn tạo mới' }]}
         onAction={answer} />
+
+      <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={pickPhoto} />
+      <input ref={libraryRef} type="file" accept="image/*" hidden onChange={pickPhoto} />
+      <EditSheet open={open && photoSheet} onClose={() => setPhotoSheet(false)} label="Ảnh khách">
+        <div className="eb-qa-grp plain">
+          <button type="button" className="eb-qa-row tap" onClick={() => cameraRef.current.click()}>
+            <Camera size={20} color="currentColor" /><span>Chụp ảnh</span>
+          </button>
+          <button type="button" className="eb-qa-row tap" onClick={() => libraryRef.current.click()}>
+            <Images size={20} color="currentColor" /><span>Chọn từ thư viện</span>
+          </button>
+          {photo && (
+            <button type="button" className="eb-qa-row tap danger" onClick={dropPhoto}>
+              <Trash size={20} color="currentColor" /><span>Xóa ảnh</span>
+            </button>
+          )}
+        </div>
+      </EditSheet>
 
       <EditSheet open={open && codeSheet} onClose={() => setCodeSheet(false)} title="Mã quốc gia">
         <div className="ebs-opts cc-list" role="radiogroup" aria-label="Mã quốc gia">

@@ -4,9 +4,21 @@ import SelectScreen from './SelectScreen';
 import { useBackClose } from '../../hooks/useBackClose';
 import { LEVEL } from '../../utils/backLayers';
 import { staffTone } from './editBooking';
+import { usePhoto } from './customerPhoto';
 import { getCustomersPage } from '../../api';
 import { getInitial } from '../../utils/format';
 import art from '../../assets/edit-booking/sheet-customer.webp';
+
+// Ảnh khách nếu có; đang tải, không có hoặc tải lỗi thì vẫn là chữ cái đầu
+function Avatar({ customer }) {
+  const tone = staffTone(customer.id);
+  const src = usePhoto(customer);
+  return (
+    <span className="ss-av" style={{ background: tone.bg, color: tone.fg }}>
+      {src ? <img className="ss-photo" src={src} alt="" /> : getInitial(customer.name, '?', { upper: true })}
+    </span>
+  );
+}
 
 export const findCustomers = q => getCustomersPage({ page: 1, pageSize: 20, search: q || undefined }).then(r => r?.data || []);
 
@@ -67,11 +79,10 @@ export default function CustomerPickerScreen({ open, query = '', currentId = nul
       </div>
       <div className="ss-people">
         {rows.map(c => {
-          const tone = staffTone(c.id);
           const on = c.id === currentId;
           return (
             <button key={c.id} type="button" className={`ss-person tap ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => onPick(c)}>
-              <span className="ss-av" style={{ background: tone.bg, color: tone.fg }}>{getInitial(c.name, '?', { upper: true })}</span>
+              <Avatar customer={c} />
               <span className="ss-person-t">
                 <span className="ss-nm">{c.name}</span>
                 {c.phone && <span className="ss-info">{c.phone}</span>}
