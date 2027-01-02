@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { choose, digitsIn, lookUp, nameFit, newPhone, phoneInName, phoneParts } from './phoneMatch.js';
+import { choose, digitsIn, findGuests, hasDigits, lookUp, nameFit, newPhone, phoneInName, phoneParts } from './phoneMatch.js';
 
 // Tên và số bịa
 const c = (id, name, phone) => ({ id, name, phone });
@@ -132,4 +132,28 @@ test('"Tìm lại": xem lại lịch bị lỗi mạng thì nút "Tìm lại" tr
   const next = s.again();
   await s.reading(2); s.reads[1].ok(); await next;
   assert.deepEqual([s.linked, s.choices], [['Chị Dương Liên'], null]);
+});
+
+// Ô tìm "Chọn khách hàng" (chủ 2/1): tên và số gõ chung. Chỉ là danh sách để bấm, không tự chọn ai
+test('danh sách: 0 và +84 là một khi tìm, còn lúc tự chọn khách thì vẫn so đúng số đang hiện', () => {
+  for (const phone of ['+84905123456', '84 905 123 456', '0905.123.456']) for (const q of ['0905', '905', '+84905', '84905', '3456', '0905123456']) assert.ok(hasDigits(phone, q), `${phone} / ${q}`);
+  assert.deepEqual([hasDigits('+84913905123', '0905'), hasDigits('0905123456', '2138'), hasDigits(null, '2138'), hasDigits('0912384905', '84905')], [false, false, false, true]);
+  assert.equal(digitsIn('+84905123456', '0905'), null);
+});
+test('tên và số gõ chung: có đúng số đó; đúng tên đứng trước, người khác cùng số đứng sau', async () => {
+  const db = [c(1, 'Anh Bảo', '0944 343 456'), c(2, 'Chị Yến Nhi', '0933343456'), c(3, 'Chị Yến', '+84922343456'), c(4, 'Chị Yến', '0900000111'), c(5, 'Chị Huỳnh 0361', null), c(6, 'Mai', '0900000361')];
+  const asked = [], page = async (q) => { asked.push(q); return { rows: db.filter(x => (/^[+\d]+$/.test(q) ? hasDigits(x.phone, q) || x.name.includes(q) : x.name.includes(q))), more: false }; };
+  const ids = async (q, forms) => (await findGuests(q, page, forms)).map(x => x.id);
+  for (const q of ['Yến 3456', '3456 Yến', 'yen - 3456', 'Chị Yến 3456']) assert.deepEqual(await ids(q), [3, 2, 1], q);
+  assert.deepEqual(await ids('Yến 0922343456'), [3]);
+  assert.deepEqual(await ids('Yến 0922'), [3]);
+  assert.deepEqual(await ids('Huỳnh 0361'), [5, 6], 'số nằm trong tên vẫn ra, và đứng đầu');
+  assert.deepEqual(await ids('Yến 9999'), []);
+  asked.length = 0;
+  assert.deepEqual(await ids('3456'), [1, 2, 3]);
+  assert.deepEqual(await ids('Yến', ['Chị Yến', 'C Yến']), [3, 4, 2].sort());
+  assert.deepEqual(asked, ['3456', 'Chị Yến', 'C Yến'], 'chỉ số, hoặc chỉ tên: tìm như cũ, không hỏi thêm');
+});
+test('một trong các lần tìm lỗi thì báo lỗi, không coi là không có ai', async () => {
+  await assert.rejects(findGuests('Yến 3456', async (q) => { if (q === '3456') throw new Error('x'); return { rows: [], more: false }; }));
 });

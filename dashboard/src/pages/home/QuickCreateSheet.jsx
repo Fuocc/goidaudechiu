@@ -32,7 +32,7 @@ const dmy = d => d.split('-').reverse().map(Number).join('/'); // '2027-12-25' �
 const dayNow = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 // Tìm khách theo cả "Chị Thuỷ" lẫn "C Thuỷ" (hồ sơ cũ)
-const findBoth = q => Promise.all(bothTitles(q).map(findCustomers)).then(lists => [...new Map(lists.flat().map(c => [c.id, c])).values()]);
+const findBoth = q => findCustomers(q, bothTitles(q));
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // Ghi chú: ô tự cao theo chữ

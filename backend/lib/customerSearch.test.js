@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { matchesSearch, phoneDigits, rankByName, searchInDb, spacedPattern, wordPattern } = require('./customerSearch');
+const { matchesSearch, phoneDigits, phonePattern, rankByName, searchInDb, spacedPattern, wordPattern } = require('./customerSearch');
 
 const MAI = { id: 'a1', name: 'Mai Thử', phone: '0955 717 733' }, BA = { id: 'a2', name: 'Ba Thử', phone: '0955.717.799' }, TAM = { id: 'a3', name: 'Tám 5717', phone: null };
 
@@ -33,7 +33,7 @@ test('trong DB: đủ số dòng tối đa ở lần nào cũng là "còn nữa"
   assert.deepEqual(await searchInDb(db({ rpc: [MAI, BA], rows: [TAM] }), '5717', 2), { rows: [MAI, BA], limited: true });
   assert.equal((await searchInDb(db({ rpc: [MAI], rows: [BA, TAM] }), '5717', 2)).limited, true);
   assert.deepEqual(await searchInDb(db({ rpc: [MAI], error: { message: 'x' } }), '5717', 20), { rows: [MAI], limited: true });
-  assert.equal(await searchInDb(db({ rpcError: { message: 'x' } }), '5717', 20), null);
+  assert.equal(await searchInDb(db({ rpcError: { code: 'PGRST202', message: 'x' } }), '5717', 20), null);
 });
 
 const C = (...names) => names.map(name => ({ id: name, name }));
@@ -66,4 +66,27 @@ test('trong DB: hàm cũ trả đủ 20 dòng mà chưa có Yến → tìm thêm
   assert.equal(few.asked.length, 0);
   const broken = await searchInDb(db({ rpc: many, error: { message: 'x' } }), 'Yến', 20);
   assert.deepEqual([broken.rows, broken.limited], [many, true], 'tìm thêm lỗi thì như cũ');
+});
+
+// Chủ 2/1: số lưu +84 / 84 phải ra khi gõ số 0 ở đầu, và ngược lại
+test('đầu số 0, +84, 84, 0084 là một, chỉ ở đầu số', () => {
+  const hit = (phone, q) => new RegExp(phonePattern(phoneDigits(q))).test(phone);
+  const forms = ['+84905123456', '84905123456', '+84 905 123 456', '+84 (0) 905.123.456', '0084905123456', '0905123456', '0905 123 456'];
+  for (const phone of forms) for (const q of ['0905', '090', '905', '+84905', '84905', '0084905', '0905123456', '+84 905 123 456', '3456']) assert.ok(hit(phone, q), `${phone} / ${q}`);
+  for (const [phone, q] of [['+84913905123', '0905'], ['0912384905', '0905'], ['+84915123456', '0905'], ['0912345678', '84905'], ['+84912000111', '2138']]) assert.ok(!hit(phone, q), `${phone} / ${q}`);
+  assert.ok(hit('0912384905', '84905'), 'ở giữa số thì đúng dãy đã gõ');
+  const PLUS = { id: 'p', name: 'Chị Cộng', phone: '+84905123456' };
+  assert.deepEqual(['0905', '0905123456', '905'].map(q => matchesSearch(PLUS, q)), [true, true, true], 'cách cũ cũng vậy');
+});
+test('dấu cách lạ, gạch dài hay ký tự ẩn giữa các số vẫn ra', () => {
+  for (const gap of ['\u00a0', '\u200b', '\u202c', '\u2011', '\u2013', '\t', '/']) assert.ok(new RegExp(phonePattern('2138')).test(`0912${gap}1${gap}3${gap}8000`), escape(gap));
+});
+test('lần tìm theo số lỗi mà hàm SQL không thấy ai: báo lỗi, không nói là không có ai', async () => {
+  await assert.rejects(searchInDb(db({ error: { message: 'bận' } }), '2138', 20), /bận/);
+});
+test('hàm SQL lỗi tạm thời: không âm thầm tìm trong danh sách bị cắt còn 1000 khách', async () => {
+  const rpcError = { code: '57014', message: 'statement timeout' };
+  await assert.rejects(searchInDb(db({ rpcError }), 'Yến', 20), /timeout/);
+  assert.deepEqual(await searchInDb(db({ rpcError, rows: [MAI] }), '5717', 20), { rows: [MAI], limited: true }, 'tìm số thì vẫn có lần tìm theo số');
+  await assert.rejects(searchInDb(db({ rpcError, error: { message: 'x' } }), '5717', 20), /timeout/);
 });

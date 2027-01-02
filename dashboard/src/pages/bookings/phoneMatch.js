@@ -127,3 +127,23 @@ export async function lookUp({ digits, name }, search) {
   const byName = await search(first);
   return { rows: [...new Map([...byPhone.rows, ...byName.rows].map(c => [c.id, c])).values()], more: byName.more, byName: true }; // đủ mọi người mang tên đó là đủ để chọn
 }
+
+// ---- Ô tìm của "Chọn khách hàng" ----
+// Chỉ để liệt kê, người dùng tự bấm: ở đầu số thì 0, +84 và 84 là một (chủ 2/1). Tự chọn khách vẫn theo digitsIn
+const nums = s => String(s ?? '').replace(/\D/g, '');
+const home = d => d.replace(/^(?:00)?84(?=\d{9})0?/, '0');
+export function hasDigits(phone, typed) {
+  const own = nums(phone), d = nums(typed), rest = /^(?:00)?840?([1-9]\d{2,})$/.exec(d)?.[1];
+  return !!d && (own.includes(d) || home(own).includes(d) || (!!rest && home(own).startsWith(`0${rest}`)));
+}
+/**
+ * Khách cho chữ đang tìm. page(chữ) → { rows, more }; forms = các cách viết của chữ đó ("Chị Yến", "C Yến").
+ * Có cả tên lẫn số ("Yến 3456") → thêm những khách có số đó, tên khớp đứng trước. Tên đầy đủ có sẵn số ("Huỳnh 0361") thì đứng đầu.
+ */
+export async function findGuests(text, page, forms = [text]) {
+  const typed = phoneInName(text);
+  const [plain, near] = await Promise.all([Promise.all(forms.map(page)), typed?.name ? lookUp(typed, page) : null]);
+  const fit = c => (nameFit(typed.name, c.name) || (plainName(c.name).includes(split(typed.name).own.join(' ')) ? 0.5 : 0));
+  const same = (near?.rows || []).filter(c => hasDigits(c.phone, typed.digits)).map(c => [fit(c), c]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+  return [...new Map([...plain.flatMap(r => r.rows), ...same].map(c => [c.id, c])).values()];
+}

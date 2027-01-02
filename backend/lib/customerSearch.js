@@ -9,12 +9,18 @@ const phoneDigits = (search) => {
 };
 // Giữa hai chữ số có thể có dấu cách, dấu chấm…: "571" → "5[^0-9]*7[^0-9]*1". Dùng được cả trong Postgres lẫn JS
 const spacedPattern = digits => [...digits].join('[^0-9]*');
+// Ở đầu số thì 0, +84, 84 và 0084 là một (chủ 2/1): "0905" ra "+84 905…", "84905" ra "0905…"
+const phonePattern = (digits) => {
+  const own = spacedPattern(digits), rest = /^(?:(?:00)?84)0?([1-9]\d{2,})$|^0([1-9]\d+)$/.exec(digits);
+  const gap = '[^0-9]*';
+  return rest ? `${own}|^${gap}(0${gap}0${gap})?(8${gap}4${gap})?(0${gap})?${spacedPattern(rest[1] || rest[2])}` : own;
+};
 
 // Cách cũ, khi máy chủ chưa có hàm search_customers: lọc trong danh sách đã tải
 const matchesSearch = (customer, search) => {
   const text = normalize(search), digits = phoneDigits(search);
   return normalize(customer.name).includes(text) || String(customer.phone || '').toLowerCase().includes(text)
-    || String(customer.id || '').toLowerCase().includes(text) || (!!digits && onlyDigits(customer.phone).includes(digits));
+    || String(customer.id || '').toLowerCase().includes(text) || (!!digits && new RegExp(phonePattern(digits)).test(String(customer.phone || '')));
 };
 
 // Thứ tự kết quả khi tìm theo tên (chủ 1/1): gõ "Yến" thì "Chị Yến" trước, Huyền, Nguyên sau.
@@ -47,7 +53,7 @@ const wordPattern = (search) => {
 const WORD_ROWS = 200; // hơn chừng này người cùng có từ đó thì chỉ xếp trong 200 người mới nhất
 
 /**
- * Tìm trong DB: hàm search_customers như cũ, và nếu đang tìm số thì thêm những khách có số lưu kèm dấu cách, dấu chấm.
+ * Tìm trong DB: hàm search_customers như cũ, và nếu đang tìm số thì thêm những khách có số lưu kèm dấu cách, dấu chấm, hoặc đầu +84.
  * → { rows, limited } hoặc null khi chưa có hàm đó. Lần tìm thêm mà lỗi thì vẫn trả kết quả như trước đây,
  * nhưng limited = true: có thể còn người khác mang số đó, app phải hỏi chứ không tự chọn người duy nhất nó thấy.
  * Hàm cũ không xếp theo độ khớp và dừng ở max dòng: tìm tên mà đầy thì hỏi thêm những ai có đúng từ đó, rồi xếp lại.
@@ -56,10 +62,16 @@ async function searchInDb(supabase, search, max) {
   const digits = phoneDigits(search);
   const [found, spaced] = await Promise.all([
     supabase.rpc('search_customers', { q: search, max_rows: max }),
-    digits ? supabase.from('customers').select('*').filter('phone', 'match', spacedPattern(digits)).order('created_at', { ascending: false }).limit(max) : { data: [] }
+    digits ? supabase.from('customers').select('*').filter('phone', 'match', phonePattern(digits)).order('created_at', { ascending: false }).limit(max) : { data: [] }
   ]);
-  if (found.error) return null;
+  if (['PGRST202', '42883'].includes(found.error?.code)) return null; // chưa có hàm đó
+  // Hàm lỗi tạm thời: tìm số thì còn lần tìm theo số, tìm tên thì báo lỗi. Cách cũ chỉ tải được 1000 khách mới nhất, dễ nói nhầm là không có ai
+  if (found.error) {
+    console.error('[customers] search_customers lỗi:', found.error.message);
+    if (!digits || spaced.error) throw new Error(found.error.message);
+  }
   if (spaced.error) console.warn('[customers] Không tìm thêm được số có dấu cách:', spaced.error.message);
+  if (spaced.error && !found.data?.length) throw new Error(spaced.error.message); // chưa xem được hết thì không nói là không có ai
   const main = found.data || [], more = spaced.data || [], seen = new Set(main.map(c => c.id));
   const rows = [...main, ...more.filter(c => !seen.has(c.id))];
   const word = main.length >= max && wordPattern(search);
@@ -68,7 +80,7 @@ async function searchInDb(supabase, search, max) {
     if (named.error) console.warn('[customers] Không tìm thêm được theo cả tên:', named.error.message);
     rows.push(...(named.data || []).filter(c => !seen.has(c.id)));
   }
-  return { rows: rankByName(rows, search).slice(0, max), limited: !!spaced.error || main.length >= max || more.length >= max || rows.length > max };
+  return { rows: rankByName(rows, search).slice(0, max), limited: !!found.error || !!spaced.error || main.length >= max || more.length >= max || rows.length > max };
 }
 
-module.exports = { matchesSearch, phoneDigits, rankByName, searchInDb, spacedPattern, wordPattern };
+module.exports = { matchesSearch, phoneDigits, phonePattern, rankByName, searchInDb, spacedPattern, wordPattern };

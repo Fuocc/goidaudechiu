@@ -5,6 +5,7 @@ import { useBackClose } from '../../hooks/useBackClose';
 import { LEVEL } from '../../utils/backLayers';
 import { staffTone } from './editBooking';
 import { usePhoto } from './customerPhoto';
+import { findGuests } from './phoneMatch';
 import { getCustomersPage } from '../../api';
 import { getInitial } from '../../utils/format';
 import art from '../../assets/edit-booking/sheet-customer.webp';
@@ -20,7 +21,8 @@ function Avatar({ customer }) {
   );
 }
 
-export const findCustomers = q => getCustomersPage({ page: 1, pageSize: 20, search: q || undefined }).then(r => r?.data || []);
+const page = q => getCustomersPage({ page: 1, pageSize: 20, search: q || undefined }).then(r => ({ rows: r?.data || [], more: !!r?.limited }));
+export const findCustomers = (q, forms) => findGuests(q, page, forms);
 
 // Màn "Chọn khách hàng" (Figma Select S1), mở từ dòng khách trong Chỉnh lịch.
 // Ô tìm điền sẵn tên đang có. Bấm một khách: gắn lịch với hồ sơ đó rồi đóng (tự lưu, có thông báo).
