@@ -89,7 +89,24 @@
 .ss-wait { display: flex; align-items: center; gap: 12px; box-sizing: border-box; height: 72px; padding: 12px; }
 .ss-wait i { display: block; height: 24px; width: 140px; border-radius: 6px; background: #f5f5f4; animation: ph-pulse 1.4s ease-in-out var(--pulse, 0s) infinite; }
 .ss-wait i:first-child { width: 48px; height: 48px; border-radius: 15px; }
-@media (prefers-reduced-motion: reduce) { .ss-wait i { animation: none; } }
+/* Chọn khách hàng, như Home: vạch nằm đè đúng chỗ các dòng (thêm vạch số điện thoại bên phải), mờ đi khi dòng thật hiện tại chỗ */
+.ss-cust .ss-people { position: relative; }
+.ss-people.wait { box-sizing: border-box; min-height: 403px; }
+.ss-bars { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 4px; padding: inherit; pointer-events: none; animation: ss-appear .2s ease backwards; }
+.ss-bars .ss-wait { flex-shrink: 0; }
+.ss-wait i:nth-child(3) { width: 84px; margin-left: auto; }
+.ss-bars.out .ss-wait { animation: ss-leave .25s ease var(--d) both; }
+/* Trong lúc chờ tới lượt thì chưa bấm được (visibility), bắt đầu hiện là bấm được */
+.ss-person.in { animation: ss-row-in .32s ease calc(var(--d) + 60ms) backwards; }
+.ss-cust .ss-empty { animation: ss-appear .2s ease backwards; }
+.ss-say { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@keyframes ss-appear { from { opacity: 0; } }
+@keyframes ss-row-in { from { opacity: 0; visibility: hidden; } }
+@keyframes ss-leave { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ss-wait i, .ss-bars, .ss-person.in, .ss-cust .ss-empty { animation: none; }
+  .ss-bars.out { display: none; }
+}
 .ss-person-t { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ss-tile { background: #f5f5f4; }
 .ss-act-l { flex: 1; min-width: 0; font-size: 18px; font-weight: 500; line-height: 22px; color: #1c1a17; }
